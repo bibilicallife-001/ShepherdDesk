@@ -1,0 +1,618 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated ShepherdDesk user profile record without administrative roles.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "lastName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "avatarUrl": { "type": "string", "maxLength": 110000 },
+        "preferredLanguage": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "timezone": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "activeChurchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "onboardingStatus": { "type": "string", "enum": ["incomplete", "completed"] },
+        "termsAcceptedAt": { "type": "string", "format": "date-time", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "firstName", "lastName", "displayName", "avatarUrl", "preferredLanguage", "timezone", "activeChurchId", "onboardingStatus", "termsAcceptedAt", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "PII-isolated personal contact and residential location details.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "phoneDialCode": { "type": "string", "minLength": 2, "maxLength": 12 },
+        "phoneNumber": { "type": "string", "minLength": 5, "maxLength": 25 },
+        "fullPhone": { "type": "string", "minLength": 7, "maxLength": 35 },
+        "countryCode": { "type": "string", "minLength": 2, "maxLength": 2 },
+        "countryName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "subdivisionLabel": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "subdivisionCode": { "type": "string", "maxLength": 20 },
+        "subdivisionName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "addressLine": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "phoneDialCode", "phoneNumber", "fullPhone", "countryCode", "countryName", "subdivisionLabel", "subdivisionCode", "subdivisionName", "city", "addressLine", "updatedAt"]
+    },
+    "UserChurchMembershipIndex": {
+      "title": "UserChurchMembershipIndex",
+      "description": "User-scoped index of authorized church workspace memberships.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "churchName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "churchShortName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "churchCity": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "churchCountry": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "permanentPosition": { "type": "string", "enum": ["Church Overseer", "Assistant Pastor", "Minister", "Group Leader", "Team Leader", "Team Member", "Guest"] },
+        "status": { "type": "string", "enum": ["Active", "Suspended", "Revoked"] },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "churchId", "churchName", "churchShortName", "churchCity", "churchCountry", "permanentPosition", "status", "joinedAt", "updatedAt"]
+    },
+    "ChurchWorkspace": {
+      "title": "ChurchWorkspace",
+      "description": "Tenant-isolated church workspace record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "shortName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "overseerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "countryCode": { "type": "string", "minLength": 2, "maxLength": 2 },
+        "countryName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "subdivisionLabel": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "subdivisionCode": { "type": "string", "maxLength": 20 },
+        "subdivisionName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "addressLine": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "locationNotes": { "type": "string", "maxLength": 300 },
+        "contactDialCode": { "type": "string", "minLength": 2, "maxLength": 12 },
+        "contactPhone": { "type": "string", "minLength": 5, "maxLength": 25 },
+        "fullContactPhone": { "type": "string", "minLength": 7, "maxLength": 35 },
+        "contactEmail": { "type": "string", "maxLength": 254 },
+        "website": { "type": "string", "maxLength": 200 },
+        "logoUrl": { "type": "string", "maxLength": 110000 },
+        "denominationOrNetwork": { "type": "string", "maxLength": 120 },
+        "primaryVenue": { "type": "string", "maxLength": 120 },
+        "motto": { "type": "string", "maxLength": 200 },
+        "establishedYear": { "type": "integer" },
+        "timezone": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "shortName", "overseerUid", "countryCode", "countryName", "subdivisionLabel", "subdivisionCode", "subdivisionName", "city", "addressLine", "locationNotes", "contactDialCode", "contactPhone", "fullContactPhone", "contactEmail", "website", "logoUrl", "denominationOrNetwork", "primaryVenue", "motto", "establishedYear", "timezone", "createdAt", "updatedAt"]
+    },
+    "ChurchMembership": {
+      "title": "ChurchMembership",
+      "description": "Authoritative role and active status for a member within a church workspace.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "lastName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "permanentPosition": { "type": "string", "enum": ["Church Overseer", "Assistant Pastor", "Minister", "Group Leader", "Team Leader", "Team Member", "Guest"] },
+        "status": { "type": "string", "enum": ["Active", "Suspended", "Revoked"] },
+        "appointedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "churchId", "firstName", "lastName", "displayName", "permanentPosition", "status", "appointedByUid", "joinedAt", "updatedAt"]
+    },
+    "ChurchSettingsRecord": {
+      "title": "ChurchSettingsRecord",
+      "description": "Church-specific operational governance configuration.",
+      "type": "object",
+      "properties": {
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tagline": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "timezone": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "weekStartsOn": { "type": "string", "enum": ["Sunday", "Monday"] },
+        "defaultServiceDurationMins": { "type": "integer" },
+        "allowMonthlyLeaderGuestAppointment": { "type": "boolean" },
+        "requireTaskAcknowledgement": { "type": "boolean" },
+        "serviceCategories": { "type": "array" },
+        "groupCategories": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["churchId", "tagline", "timezone", "weekStartsOn", "defaultServiceDurationMins", "allowMonthlyLeaderGuestAppointment", "requireTaskAcknowledgement", "serviceCategories", "groupCategories", "updatedAt"]
+    },
+    "LeaderProfile": {
+      "title": "LeaderProfile",
+      "description": "Church leadership and ministry personnel directory record scoped to a church workspace.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "linkedUid": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "avatarUrl": { "type": "string", "maxLength": 110000 },
+        "permanentPosition": { "type": "string", "enum": ["Church Overseer", "Assistant Pastor", "Minister", "Group Leader", "Team Leader", "Team Member", "Guest"] },
+        "customPositionTitle": { "type": "string", "maxLength": 100 },
+        "reportsToId": { "type": "string", "maxLength": 128 },
+        "isGuest": { "type": "boolean" },
+        "guestOrganization": { "type": "string", "maxLength": 140 },
+        "groupIds": { "type": "array" },
+        "responsibilities": { "type": "array" },
+        "bio": { "type": "string", "maxLength": 1000 },
+        "joinedDate": { "type": "string", "maxLength": 40 },
+        "activeStatus": { "type": "string", "enum": ["Active", "On Leave", "Visiting"] },
+        "assignmentHistory": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["id", "churchId", "fullName", "email", "phone", "permanentPosition", "isGuest", "groupIds", "responsibilities", "bio", "joinedDate", "activeStatus", "assignmentHistory", "createdAt", "updatedAt", "createdByUid"]
+    },
+    "ChurchGroup": {
+      "title": "ChurchGroup",
+      "description": "Church ministry group or department under assigned leadership.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "leaderId": { "type": "string", "maxLength": 128 },
+        "leaderUid": { "type": "string", "maxLength": 128 },
+        "assistantLeaderId": { "type": "string", "maxLength": 128 },
+        "memberIds": { "type": "array" },
+        "meetingSchedule": { "type": "string", "maxLength": 160 },
+        "activities": { "type": "array" },
+        "status": { "type": "string", "enum": ["Active", "Archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["id", "churchId", "name", "category", "description", "leaderId", "memberIds", "meetingSchedule", "activities", "createdAt", "updatedAt", "createdByUid"]
+    },
+    "GroupMembershipRecord": {
+      "title": "GroupMembershipRecord",
+      "description": "Membership record tying a leader or member to a specific ministry group.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "leaderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "memberUid": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["Group Leader", "Assistant Leader", "Member"] },
+        "status": { "type": "string", "enum": ["Active", "Removed"] },
+        "joinedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "churchId", "groupId", "leaderId", "role", "status", "joinedAt", "createdAt", "updatedAt", "createdByUid"]
+    },
+    "MonthlyServicePlan": {
+      "title": "MonthlyServicePlan",
+      "description": "Monthly ministry and service coordination cycle with explicit delegation flags.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "month": { "type": "integer" },
+        "year": { "type": "integer" },
+        "theme": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "monthlyLeaderId": { "type": "string", "maxLength": 128 },
+        "monthlyLeaderUid": { "type": "string", "maxLength": 128 },
+        "appointedById": { "type": "string", "maxLength": 128 },
+        "delegatedWeeklyAuthority": { "type": "boolean" },
+        "allowGuestAppointmentByMonthlyLeader": { "type": "boolean" },
+        "publicationStatus": { "type": "string", "enum": ["Draft", "Published"] },
+        "publishedAt": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 1200 },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "churchId", "month", "year", "theme", "appointedById", "delegatedWeeklyAuthority", "allowGuestAppointmentByMonthlyLeader", "publicationStatus", "notes", "history", "createdAt", "updatedAt", "createdByUid"]
+    },
+    "LeadershipAppointment": {
+      "title": "LeadershipAppointment",
+      "description": "Scoped temporary leadership appointment (Monthly, Weekly, Guest) with revocation support.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "appointmentType": { "type": "string", "enum": ["Monthly Service Leader", "Weekly Service Leader", "Guest Leader"] },
+        "targetLeaderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetLeaderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "planId": { "type": "string", "maxLength": 128 },
+        "serviceId": { "type": "string", "maxLength": 128 },
+        "month": { "type": "integer" },
+        "year": { "type": "integer" },
+        "delegatedWeeklyAuthority": { "type": "boolean" },
+        "allowGuestAppointment": { "type": "boolean" },
+        "appointedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "appointedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "validFrom": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "validUntil": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Active", "Completed", "Revoked", "Replaced"] },
+        "revokedAt": { "type": "string", "maxLength": 40 },
+        "revokedByUid": { "type": "string", "maxLength": 128 },
+        "revocationReason": { "type": "string", "maxLength": 280 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "churchId", "appointmentType", "targetLeaderId", "targetLeaderName", "delegatedWeeklyAuthority", "allowGuestAppointment", "appointedByUid", "appointedByName", "validFrom", "status", "createdAt", "updatedAt", "createdByUid"]
+    },
+    "WeeklyService": {
+      "title": "WeeklyService",
+      "description": "Church service schedule entry with assigned leadership, groups, and readiness checklist.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "monthlyPlanId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "weekNumber": { "type": "integer" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "startTime": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "endTime": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "venue": { "type": "string", "maxLength": 160 },
+        "monthlyLeaderId": { "type": "string", "maxLength": 128 },
+        "monthlyLeaderUid": { "type": "string", "maxLength": 128 },
+        "weeklyLeaderId": { "type": "string", "maxLength": 128 },
+        "weeklyLeaderUid": { "type": "string", "maxLength": 128 },
+        "guestLeaderIds": { "type": "array" },
+        "guestLeaderUids": { "type": "array" },
+        "assignedGroupIds": { "type": "array" },
+        "description": { "type": "string", "maxLength": 1200 },
+        "checklist": { "type": "array" },
+        "status": { "type": "string", "enum": ["Draft", "Scheduled", "Confirmed", "Completed"] },
+        "appointmentStatus": { "type": "string", "enum": ["Unassigned", "Pending Confirmation", "Confirmed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "churchId", "monthlyPlanId", "weekNumber", "title", "category", "date", "startTime", "endTime", "venue", "monthlyLeaderId", "guestLeaderIds", "assignedGroupIds", "description", "checklist", "status", "appointmentStatus", "createdAt", "updatedAt", "createdByUid"]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Church-wide calendar event entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "type": { "type": "string", "enum": ["Regular Service", "Midweek Service", "Special Service", "Conference", "Meeting", "Rehearsal", "Group Activity", "Leadership Appointment", "Task Deadline", "Guest Engagement"] },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "startTime": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "endTime": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "venue": { "type": "string", "maxLength": 160 },
+        "organizerId": { "type": "string", "maxLength": 128 },
+        "organizerUid": { "type": "string", "maxLength": 128 },
+        "relatedGroupId": { "type": "string", "maxLength": 128 },
+        "relatedServiceId": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "attendeeCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["Scheduled", "Completed", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "churchId", "title", "type", "date", "startTime", "endTime", "venue", "organizerId", "description", "createdAt", "updatedAt", "createdByUid"]
+    },
+    "MinistryTask": {
+      "title": "MinistryTask",
+      "description": "Delegated ministry responsibility with acknowledgement and status tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "assigneeId": { "type": "string", "maxLength": 128 },
+        "assigneeUid": { "type": "string", "maxLength": 128 },
+        "assigningLeaderId": { "type": "string", "maxLength": 128 },
+        "assigningLeaderUid": { "type": "string", "maxLength": 128 },
+        "groupId": { "type": "string", "maxLength": 128 },
+        "serviceId": { "type": "string", "maxLength": 128 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "deadline": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] },
+        "status": { "type": "string", "enum": ["Not Started", "Acknowledgement Pending", "In Progress", "Completed", "Overdue", "Cancelled"] },
+        "acknowledgedAt": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 1200 },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "churchId", "title", "description", "assigneeId", "assigningLeaderId", "deadline", "priority", "status", "notes", "history", "createdAt", "updatedAt", "createdByUid"]
+    },
+    "Meeting": {
+      "title": "Meeting",
+      "description": "Leadership or ministry coordination meeting with agenda, minutes, and action items.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "startTime": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "endTime": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "venue": { "type": "string", "maxLength": 160 },
+        "organizerId": { "type": "string", "maxLength": 128 },
+        "organizerUid": { "type": "string", "maxLength": 128 },
+        "participantIds": { "type": "array" },
+        "agenda": { "type": "array" },
+        "minutes": { "type": "string", "maxLength": 5000 },
+        "actionItems": { "type": "array" },
+        "status": { "type": "string", "enum": ["Scheduled", "In Progress", "Completed", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "churchId", "title", "description", "date", "startTime", "endTime", "venue", "organizerId", "participantIds", "agenda", "minutes", "actionItems", "status", "createdAt", "updatedAt", "createdByUid"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Internal church leadership or ministry group announcement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 3000 },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "audience": { "type": "string", "enum": ["All Church Leadership", "Assistant Pastors", "Ministers", "Selected Groups", "Selected Leaders", "Specific Service Teams"] },
+        "targetGroupIds": { "type": "array" },
+        "targetLeaderIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["Published", "Scheduled"] },
+        "publishDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "expirationDate": { "type": "string", "maxLength": 20 },
+        "isPinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "churchId", "title", "body", "authorId", "audience", "status", "publishDate", "isPinned", "createdAt", "updatedAt", "createdByUid"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Workspace operational notification item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "enum": ["Appointments", "Task Assignments", "Acknowledgements", "Deadlines", "Schedule Changes", "Events", "Announcements", "Completed Duties"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "timestamp": { "type": "string", "maxLength": 40 },
+        "isRead": { "type": "boolean" },
+        "targetRoute": { "type": "string", "maxLength": 40 },
+        "targetRecordId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["Unread", "Read"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["id", "churchId", "category", "title", "message", "timestamp", "isRead", "targetRoute", "createdAt", "updatedAt", "createdByUid"]
+    },
+    "ActivityFeedItem": {
+      "title": "ActivityFeedItem",
+      "description": "Append-only operational activity feed record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["appointment", "task", "completion", "schedule", "announcement", "meeting"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "timestamp": { "type": "string", "maxLength": 40 },
+        "route": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["id", "churchId", "type", "title", "detail", "actorName", "timestamp", "route", "createdAt", "createdByUid"]
+    },
+    "OperationalReportRecord": {
+      "title": "OperationalReportRecord",
+      "description": "Non-financial church operational readiness and ministry coordination snapshot.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "periodLabel": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["Generated", "Archived"] },
+        "summaryMetrics": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "churchId", "title", "periodLabel", "status", "summaryMetrics", "createdAt", "updatedAt", "createdByUid"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Immutable operational and security audit log entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetCollection": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetRecordId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 280 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "churchId", "action", "actorUid", "targetCollection", "targetRecordId", "targetUid", "summary", "createdAt"]
+    },
+    "ChurchInvitation": {
+      "title": "ChurchInvitation",
+      "description": "Overseer-authorized church membership invitation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invitedEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "targetPosition": { "type": "string", "enum": ["Assistant Pastor", "Minister", "Group Leader", "Team Leader", "Team Member"] },
+        "invitedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["Pending", "Accepted", "Revoked", "Expired"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "churchId", "invitedEmail", "targetPosition", "invitedByUid", "status", "createdAt", "updatedAt"]
+    },
+    "JoinRequest": {
+      "title": "JoinRequest",
+      "description": "Restricted request by an authenticated user to join an existing church.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "requestedPosition": { "type": "string", "enum": ["Team Member"] },
+        "note": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "churchId", "fullName", "requestedPosition", "note", "status", "createdAt", "updatedAt"]
+    },
+    "OnboardingIdempotencyRecord": {
+      "title": "OnboardingIdempotencyRecord",
+      "description": "Idempotency lock preventing duplicate church creation during retries.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "submissionKey": { "type": "string", "minLength": 8, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "submissionKey", "churchId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User-owned public account profile without roles."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Strictly owner-only PII record."
+    },
+    "/users/{userId}/memberships/{churchId}": {
+      "schema": { "$ref": "#/entities/UserChurchMembershipIndex" },
+      "description": "User's authorized church workspace memberships."
+    },
+    "/churches/{churchId}": {
+      "schema": { "$ref": "#/entities/ChurchWorkspace" },
+      "description": "Tenant-isolated church workspace metadata."
+    },
+    "/churches/{churchId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/ChurchMembership" },
+      "description": "Authoritative tenant membership and operational role."
+    },
+    "/churches/{churchId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ChurchSettingsRecord" },
+      "description": "Church governance settings and categories."
+    },
+    "/churches/{churchId}/leaders/{leaderId}": {
+      "schema": { "$ref": "#/entities/LeaderProfile" },
+      "description": "Leadership directory profiles scoped to a church workspace."
+    },
+    "/churches/{churchId}/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/ChurchGroup" },
+      "description": "Ministry groups and coordination teams."
+    },
+    "/churches/{churchId}/groups/{groupId}/members/{membershipId}": {
+      "schema": { "$ref": "#/entities/GroupMembershipRecord" },
+      "description": "Group membership assignments."
+    },
+    "/churches/{churchId}/monthlyPlans/{planId}": {
+      "schema": { "$ref": "#/entities/MonthlyServicePlan" },
+      "description": "Monthly ministry and service coordination plans."
+    },
+    "/churches/{churchId}/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/LeadershipAppointment" },
+      "description": "Scoped temporary appointments with revocation history."
+    },
+    "/churches/{churchId}/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/WeeklyService" },
+      "description": "Weekly and special services with readiness checklists."
+    },
+    "/churches/{churchId}/calendarEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEvent" },
+      "description": "Church calendar events."
+    },
+    "/churches/{churchId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/MinistryTask" },
+      "description": "Delegated ministry duties and tasks."
+    },
+    "/churches/{churchId}/meetings/{meetingId}": {
+      "schema": { "$ref": "#/entities/Meeting" },
+      "description": "Leadership and ministry meetings."
+    },
+    "/churches/{churchId}/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Internal church announcements."
+    },
+    "/churches/{churchId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Workspace operational notifications."
+    },
+    "/churches/{churchId}/activityFeed/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityFeedItem" },
+      "description": "Append-only operational activity feed."
+    },
+    "/churches/{churchId}/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/OperationalReportRecord" },
+      "description": "Saved non-financial operational report snapshots."
+    },
+    "/churches/{churchId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Immutable church audit log records."
+    },
+    "/churches/{churchId}/invitations/{inviteId}": {
+      "schema": { "$ref": "#/entities/ChurchInvitation" },
+      "description": "Overseer-managed church membership invitations."
+    },
+    "/churches/{churchId}/joinRequests/{requestUid}": {
+      "schema": { "$ref": "#/entities/JoinRequest" },
+      "description": "Restricted join requests for existing churches."
+    },
+    "/onboardingIdempotency/{idempotencyDocId}": {
+      "schema": { "$ref": "#/entities/OnboardingIdempotencyRecord" },
+      "description": "Idempotency tracking for atomic workspace onboarding."
+    }
+  }
+}

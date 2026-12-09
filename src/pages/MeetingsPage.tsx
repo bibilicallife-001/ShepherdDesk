@@ -1,0 +1,538 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  CheckSquare,
+  Clock,
+  MapPin,
+  Plus,
+  Square,
+  Users,
+  Video,
+} from 'lucide-react';
+import { Avatar } from '../components/ui/Avatar';
+import { EmptyState } from '../components/ui/EmptyState';
+import { Modal } from '../components/ui/Modal';
+import { PageHeader } from '../components/ui/PageHeader';
+import { useShepherdDesk } from '../state/ShepherdDeskContext';
+import { Meeting, TaskPriority, TaskStatus } from '../types/domain';
+import { formatDayMonth } from '../utils/permissions';
+
+export const MeetingsPage: React.FC = () => {
+  const {
+    activeChurch,
+    meetings,
+    leaders,
+    capabilities,
+    currentDemoLeader,
+    getLeaderById,
+    createMeeting,
+    updateMeeting,
+    createTask,
+    selectedRecordId,
+    clearSelectedRecord,
+  } = useShepherdDesk();
+
+  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const [selectedMeetingId, setSelectedMeetingId] = useState<string>(meetings[0]?.id || '');
+  const [createOpen, setCreateOpen] = useState(false);
+
+  // Create meeting form
+  const [title, setTitle] = useState('');
+  const [desc, setDesc] = useState('');
+  const [date, setDate] = useState(todayStr);
+  const [startTime, setStartTime] = useState('10:00');
+  const [endTime, setEndTime] = useState('11:00');
+  const [venue, setVenue] = useState(activeChurch.primaryVenue || '');
+  const [agendaInput, setAgendaInput] = useState('');
+
+  // Active meeting editing
+  const [minutesDraft, setMinutesDraft] = useState('');
+  const [newAgendaItem, setNewAgendaItem] = useState('');
+  const [newActionTitle, setNewActionTitle] = useState('');
+  const [newActionOwner, setNewActionOwner] = useState(leaders[0]?.id || '');
+  const [newActionDue, setNewActionDue] = useState(todayStr);
+
+  useEffect(() => {
+    if (!newActionOwner && leaders[0]?.id) {
+      setNewActionOwner(leaders[0].id);
+    }
+  }, [leaders, newActionOwner]);
+
+  useEffect(() => {
+    if (selectedRecordId) {
+      const found = meetings.find((m) => m.id === selectedRecordId);
+      if (found) setSelectedMeetingId(found.id);
+      clearSelectedRecord();
+    }
+  }, [selectedRecordId, meetings, clearSelectedRecord]);
+
+  const activeMeeting = useMemo(
+    () => meetings.find((m) => m.id === selectedMeetingId) || meetings[0] || null,
+    [meetings, selectedMeetingId]
+  );
+
+  useEffect(() => {
+    if (activeMeeting) {
+      setMinutesDraft(activeMeeting.minutes);
+    }
+  }, [activeMeeting]);
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        contextLabel={`${activeChurch.name} · Councils & Briefings`}
+        title="Meetings & Action Items"
+        description="Schedule leadership councils, manage agendas, record minutes, and assign follow-up action items."
+        actions={
+          capabilities.canManageMeetings ? (
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#1D4BB8] whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              Schedule Meeting
+            </button>
+          ) : null
+        }
+      />
+
+      {meetings.length === 0 ? (
+        <EmptyState
+          icon={Video}
+          title="No meetings have been scheduled."
+          description="Schedule a leadership council or ministry briefing. Meetings automatically appear on the church calendar."
+          actionLabel={capabilities.canManageMeetings ? 'Schedule Meeting' : undefined}
+          onAction={capabilities.canManageMeetings ? () => setCreateOpen(true) : undefined}
+        />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Left Meeting List */}
+          <aside className="lg:col-span-4 rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] divide-y divide-[#DCE6F5] dark:divide-[#27354D] overflow-hidden self-start">
+            {meetings.map((m) => {
+              const isSelected = m.id === activeMeeting?.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setSelectedMeetingId(m.id)}
+                  className={`w-full text-left px-4 py-3.5 transition-colors ${
+                    isSelected
+                      ? 'bg-[#EAF2FF] dark:bg-[#245BDB]/20'
+                      : 'hover:bg-[#F5F8FC] dark:hover:bg-[#245BDB]/10'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-[11px] tabular-nums">
+                    <span className="font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                      {formatDayMonth(m.date)} · {m.startTime}
+                    </span>
+                    <span className="text-[#64748B] dark:text-[#94A3B8]">{m.status}</span>
+                  </div>
+                  <p className="mt-1 font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                    {m.title}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8] truncate">
+                    {m.venue} · {m.participantIds.length} participants
+                  </p>
+                </button>
+              );
+            })}
+          </aside>
+
+          {/* Right Meeting Workspace */}
+          {activeMeeting && (
+            <div className="lg:col-span-8 space-y-5">
+              <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                  <div>
+                    <h2 className="font-heading text-xl font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                      {activeMeeting.title}
+                    </h2>
+                    <p className="mt-1 text-sm text-[#64748B] dark:text-[#94A3B8]">
+                      {activeMeeting.description}
+                    </p>
+                  </div>
+                  <select
+                    aria-label="Meeting status"
+                    value={activeMeeting.status}
+                    onChange={(e) =>
+                      updateMeeting(activeMeeting.id, {
+                        status: e.target.value as Meeting['status'],
+                      })
+                    }
+                    className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-1.5 text-xs font-semibold shrink-0"
+                  >
+                    <option value="Scheduled">Scheduled</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Completed">Completed</option>
+                    <option value="Cancelled">Cancelled</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-wrap gap-4 pt-3 border-t border-[#DCE6F5] dark:border-[#27354D] text-xs text-[#26364A] dark:text-[#CBD5E1]">
+                  <span className="inline-flex items-center gap-1.5 tabular-nums">
+                    <Clock className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                    {formatDayMonth(activeMeeting.date)} · {activeMeeting.startTime}–{activeMeeting.endTime}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                    {activeMeeting.venue}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                    Organizer: {getLeaderById(activeMeeting.organizerId)?.fullName || 'Church Office'}
+                  </span>
+                </div>
+
+                {/* Participants */}
+                {activeMeeting.participantIds.length > 0 && (
+                  <div className="pt-2">
+                    <p className="text-xs font-semibold mb-2">Participants</p>
+                    <div className="flex flex-wrap gap-2">
+                      {activeMeeting.participantIds.map((pid) => {
+                        const p = getLeaderById(pid);
+                        if (!p) return null;
+                        return (
+                          <div
+                            key={pid}
+                            className="inline-flex items-center gap-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1 text-xs"
+                          >
+                            <Avatar name={p.fullName} src={p.avatarUrl} size="xs" />
+                            <span>{p.fullName}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Agenda & Minutes */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-3">
+                  <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                    Agenda Items
+                  </h3>
+                  {activeMeeting.agenda.length === 0 ? (
+                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                      No agenda items added yet.
+                    </p>
+                  ) : (
+                    <ol className="list-decimal list-inside space-y-1.5 text-xs text-[#26364A] dark:text-[#CBD5E1]">
+                      {activeMeeting.agenda.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ol>
+                  )}
+                  {capabilities.canManageMeetings && (
+                    <form
+                      className="flex gap-2 pt-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!newAgendaItem.trim()) return;
+                        updateMeeting(activeMeeting.id, {
+                          agenda: [...activeMeeting.agenda, newAgendaItem.trim()],
+                        });
+                        setNewAgendaItem('');
+                      }}
+                    >
+                      <input
+                        value={newAgendaItem}
+                        onChange={(e) => setNewAgendaItem(e.target.value)}
+                        placeholder="Add agenda point..."
+                        className="flex-1 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-2.5 py-1.5 text-xs"
+                      />
+                      <button
+                        type="submit"
+                        className="rounded-lg bg-[#245BDB] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4BB8]"
+                      >
+                        Add
+                      </button>
+                    </form>
+                  )}
+                </div>
+
+                <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-3">
+                  <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                    Meeting Minutes
+                  </h3>
+                  <textarea
+                    rows={5}
+                    value={minutesDraft}
+                    onChange={(e) => setMinutesDraft(e.target.value)}
+                    placeholder="Record key decisions and pastoral coordination notes..."
+                    className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-2 text-xs"
+                  />
+                  {capabilities.canManageMeetings && (
+                    <button
+                      type="button"
+                      onClick={() => updateMeeting(activeMeeting.id, { minutes: minutesDraft })}
+                      className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-3 py-1.5 text-xs font-semibold hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+                    >
+                      Save Minutes
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Action Items */}
+              <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-3">
+                <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                  Meeting Action Items ({activeMeeting.actionItems.length})
+                </h3>
+                {activeMeeting.actionItems.length === 0 ? (
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    No action items logged yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+                    {activeMeeting.actionItems.map((ai) => (
+                      <div key={ai.id} className="py-2.5 flex items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateMeeting(activeMeeting.id, {
+                              actionItems: activeMeeting.actionItems.map((x) =>
+                                x.id === ai.id ? { ...x, completed: !x.completed } : x
+                              ),
+                            })
+                          }
+                          className="flex items-center gap-2.5 text-left min-w-0"
+                        >
+                          {ai.completed ? (
+                            <CheckSquare className="w-4 h-4 text-[#16A36A] shrink-0" />
+                          ) : (
+                            <Square className="w-4 h-4 text-[#64748B] shrink-0" />
+                          )}
+                          <div className="min-w-0">
+                            <p
+                              className={`text-sm font-medium truncate ${
+                                ai.completed ? 'line-through text-[#64748B]' : ''
+                              }`}
+                            >
+                              {ai.title}
+                            </p>
+                            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                              Owner: {getLeaderById(ai.ownerId)?.fullName || 'Unassigned'} · Due {ai.dueDate}
+                            </p>
+                          </div>
+                        </button>
+                        {!ai.linkedTaskId && capabilities.canAssignTasks && ai.ownerId && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const created = createTask({
+                                title: ai.title,
+                                description: `Action item from meeting: ${activeMeeting.title}`,
+                                assigneeId: ai.ownerId,
+                                assigningLeaderId: currentDemoLeader?.id || activeChurch.overseerId || '',
+                                deadline: ai.dueDate,
+                                priority: TaskPriority.Medium,
+                                status: TaskStatus.AcknowledgementPending,
+                                notes: '',
+                              });
+                              updateMeeting(activeMeeting.id, {
+                                actionItems: activeMeeting.actionItems.map((x) =>
+                                  x.id === ai.id ? { ...x, linkedTaskId: created.id } : x
+                                ),
+                              });
+                            }}
+                            className="shrink-0 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+                          >
+                            Convert to Task
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {capabilities.canManageMeetings && (
+                  <form
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-[#DCE6F5] dark:border-[#27354D]"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!newActionTitle.trim()) return;
+                      updateMeeting(activeMeeting.id, {
+                        actionItems: [
+                          ...activeMeeting.actionItems,
+                          {
+                            id: `mai-${Date.now()}`,
+                            title: newActionTitle.trim(),
+                            ownerId: newActionOwner,
+                            dueDate: newActionDue,
+                            completed: false,
+                          },
+                        ],
+                      });
+                      setNewActionTitle('');
+                    }}
+                  >
+                    <input
+                      value={newActionTitle}
+                      onChange={(e) => setNewActionTitle(e.target.value)}
+                      placeholder="New action item..."
+                      className="sm:col-span-5 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-2.5 py-1.5 text-xs"
+                    />
+                    <select
+                      value={newActionOwner}
+                      onChange={(e) => setNewActionOwner(e.target.value)}
+                      className="sm:col-span-3 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-2.5 py-1.5 text-xs"
+                    >
+                      {leaders.length === 0 ? (
+                        <option value="">Unassigned</option>
+                      ) : (
+                        leaders.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.fullName}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                    <input
+                      type="date"
+                      value={newActionDue}
+                      onChange={(e) => setNewActionDue(e.target.value)}
+                      className="sm:col-span-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-2 py-1.5 text-xs"
+                    />
+                    <button
+                      type="submit"
+                      className="sm:col-span-2 rounded-lg bg-[#245BDB] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4BB8]"
+                    >
+                      Add Item
+                    </button>
+                  </form>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Create Meeting Modal */}
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Schedule Leadership Meeting"
+        subtitle="Automatically syncs with the Church Calendar"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(false)}
+              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="create-meeting-form"
+              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] text-white text-sm font-semibold hover:bg-[#1D4BB8]"
+            >
+              Schedule Meeting
+            </button>
+          </>
+        }
+      >
+        <form
+          id="create-meeting-form"
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!title.trim()) return;
+            const created = createMeeting({
+              title: title.trim(),
+              description: desc.trim() || 'Ministry leadership coordination meeting.',
+              date,
+              startTime,
+              endTime,
+              venue: venue.trim() || activeChurch.primaryVenue || 'Main Venue',
+              organizerId: currentDemoLeader?.id || activeChurch.overseerId || '',
+              participantIds: leaders.slice(0, 5).map((l) => l.id),
+              agenda: agendaInput
+                .split('\n')
+                .map((s) => s.trim())
+                .filter(Boolean),
+              minutes: '',
+              actionItems: [],
+              status: 'Scheduled',
+            });
+            setSelectedMeetingId(created.id);
+            setTitle('');
+            setDesc('');
+            setAgendaInput('');
+            setCreateOpen(false);
+          }}
+        >
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">Meeting Title *</label>
+            <input
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Enter meeting title"
+              className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Date</label>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Start</label>
+              <input
+                type="time"
+                value={startTime}
+                onChange={(e) => setStartTime(e.target.value)}
+                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">End</label>
+              <input
+                type="time"
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">Venue</label>
+            <input
+              value={venue}
+              onChange={(e) => setVenue(e.target.value)}
+              placeholder="Meeting venue"
+              className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">Description</label>
+            <textarea
+              rows={2}
+              value={desc}
+              onChange={(e) => setDesc(e.target.value)}
+              placeholder="Outline meeting objectives..."
+              className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">Agenda Points (one per line)</label>
+            <textarea
+              rows={3}
+              value={agendaInput}
+              onChange={(e) => setAgendaInput(e.target.value)}
+              placeholder="Enter one agenda point per line..."
+              className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+            />
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+};

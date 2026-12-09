@@ -1,0 +1,2668 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  firestoreActivityFeedRepository,
+  firestoreAnnouncementRepository,
+  firestoreAppointmentRepository,
+  firestoreAuditLogRepository,
+  firestoreCalendarRepository,
+  firestoreChurchRepository,
+  firestoreGroupRepository,
+  firestoreLeaderRepository,
+  firestoreMeetingRepository,
+  firestoreNotificationRepository,
+  firestoreReportRepository,
+  firestoreServicePlanRepository,
+  firestoreTaskRepository,
+} from '../repositories/firestore';
+import {
+  createBlankWorkspace,
+  INITIAL_ACTIVITY_FEED,
+  INITIAL_ANNOUNCEMENTS,
+  INITIAL_CALENDAR_EVENTS,
+  INITIAL_GROUPS,
+  INITIAL_LEADERS,
+  INITIAL_MEETINGS,
+  INITIAL_MONTHLY_PLANS,
+  INITIAL_NOTIFICATIONS,
+  INITIAL_SERVICES,
+  INITIAL_TASKS,
+  INITIAL_WORKSPACES,
+} from '../repositories/mockData';
+import {
+  ActivityFeedItem,
+  Announcement,
+  AppNotification,
+  AppRoute,
+  AuditLogEntry,
+  CalendarEvent,
+  ChurchGroup,
+  ChurchSettings,
+  ChurchWorkspace,
+  DemoRole,
+  GroupActivity,
+  LeaderProfile,
+  LeadershipAppointment,
+  Meeting,
+  MinistryTask,
+  MonthlyServicePlan,
+  OperationalReportRecord,
+  PermanentPosition,
+  ShepherdDeskUserProfile,
+  TaskStatus,
+  TemporaryAppointmentType,
+  UserChurchMembership,
+  WeeklyService,
+} from '../types/domain';
+import {
+  canAppointGuestLeaderInScope,
+  canAppointWeeklyLeaderInScope,
+  computeEffectiveWorkspaceCapabilities,
+  getRoleCapabilities,
+  RoleCapabilities,
+} from '../utils/permissions';
+
+export interface ToastMessage {
+  id: string;
+  title: string;
+  description?: string;
+  variant: 'success' | 'info' | 'warning';
+}
+
+interface ShepherdDeskContextValue {
+  // Navigation & Theme & Role Controls
+  activeRoute: AppRoute;
+  navigate: (route: AppRoute, recordId?: string) => void;
+  selectedRecordId: string | null;
+  clearSelectedRecord: () => void;
+  theme: 'light' | 'dark';
+  toggleTheme: () => void;
+  demoRole: DemoRole;
+  setDemoRole: (role: DemoRole) => void;
+  capabilities: RoleCapabilities;
+  currentDemoLeader: LeaderProfile | undefined;
+  actorUid: string;
+  userEmail: string;
+
+  // Live Sync Status
+  isLoadingWorkspaceData: boolean;
+  workspaceDataError: string | null;
+  isOffline: boolean;
+  clearWorkspaceDataError: () => void;
+
+  // Multi-Church Tenant Context
+  workspaces: ChurchWorkspace[];
+  activeChurch: ChurchWorkspace;
+  switchChurch: (churchId: string) => void;
+  createWorkspace: (input: {
+    name: string;
+    city?: string;
+    country?: string;
+    primaryVenue?: string;
+  }) => ChurchWorkspace;
+  updateChurchProfile: (updates: Partial<ChurchWorkspace>) => void;
+  updateChurchSettings: (updates: Partial<ChurchSettings>) => void;
+
+  // Tenant-filtered Data Collections
+  leaders: LeaderProfile[];
+  groups: ChurchGroup[];
+  monthlyPlans: MonthlyServicePlan[];
+  appointments: LeadershipAppointment[];
+  services: WeeklyService[];
+  calendarEvents: CalendarEvent[];
+  tasks: MinistryTask[];
+  notifications: AppNotification[];
+  announcements: Announcement[];
+  meetings: Meeting[];
+  activityFeed: ActivityFeedItem[];
+  reports: OperationalReportRecord[];
+  auditLogs: AuditLogEntry[];
+
+  // Lookup Helpers
+  getLeaderById: (id?: string) => LeaderProfile | undefined;
+  getGroupById: (id?: string) => ChurchGroup | undefined;
+
+  // Operational Actions
+  addLeader: (leader: Omit<LeaderProfile, 'id' | 'churchId' | 'assignmentHistory'>) => LeaderProfile;
+  updateLeader: (leaderId: string, updates: Partial<LeaderProfile>) => void;
+
+  createGroup: (group: Omit<ChurchGroup, 'id' | 'churchId' | 'activities' | 'createdAt'>) => ChurchGroup;
+  updateGroup: (groupId: string, updates: Partial<ChurchGroup>) => void;
+  addGroupActivity: (groupId: string, activity: Omit<GroupActivity, 'id' | 'churchId' | 'groupId'>) => void;
+
+  ensureMonthlyPlan: (month: number, year: number, theme?: string) => MonthlyServicePlan;
+  appointMonthlyLeader: (
+    planId: string,
+    leaderId: string,
+    delegatedWeeklyAuthority: boolean,
+    allowGuestAppointment: boolean
+  ) => void;
+  revokeMonthlyPlanDelegation: (
+    planId: string,
+    options: {
+      revokeWeeklyAuthority?: boolean;
+      revokeGuestAuthority?: boolean;
+      clearMonthlyLeader?: boolean;
+      reason: string;
+    }
+  ) => void;
+  publishMonthlyPlan: (planId: string) => void;
+
+  createWeeklyService: (service: Omit<WeeklyService, 'id' | 'churchId'>) => WeeklyService;
+  appointWeeklyLeader: (serviceId: string, leaderId: string) => void;
+  appointGuestLeader: (serviceId: string, guestLeaderId: string) => void;
+  revokeServiceAppointment: (
+    serviceId: string,
+    targetType: 'weekly' | 'guest',
+    guestLeaderId?: string,
+    reason?: string
+  ) => void;
+  updateService: (serviceId: string, updates: Partial<WeeklyService>) => void;
+  toggleServiceChecklistItem: (serviceId: string, itemId: string) => void;
+  addServiceChecklistItem: (serviceId: string, label: string, assignedGroupId?: string) => void;
+
+  createCalendarEvent: (event: Omit<CalendarEvent, 'id' | 'churchId'>) => CalendarEvent;
+  updateCalendarEvent: (eventId: string, updates: Partial<CalendarEvent>) => void;
+
+  createTask: (task: Omit<MinistryTask, 'id' | 'churchId' | 'createdAt' | 'history'>) => MinistryTask;
+  updateTaskStatus: (taskId: string, status: TaskStatus, note?: string) => void;
+  acknowledgeTask: (taskId: string) => void;
+  updateTask: (taskId: string, updates: Partial<MinistryTask>) => void;
+
+  markNotificationRead: (notificationId: string) => void;
+  markAllNotificationsRead: () => void;
+
+  createAnnouncement: (announcement: Omit<Announcement, 'id' | 'churchId' | 'createdAt'>) => Announcement;
+  toggleAnnouncementPin: (announcementId: string) => void;
+
+  createMeeting: (meeting: Omit<Meeting, 'id' | 'churchId'>) => Meeting;
+  updateMeeting: (meetingId: string, updates: Partial<Meeting>) => void;
+
+  saveOperationalReportSnapshot: (title: string, periodLabel: string) => OperationalReportRecord | null;
+
+  // Feedback Toasts
+  toasts: ToastMessage[];
+  pushToast: (title: string, description?: string, variant?: ToastMessage['variant']) => void;
+  dismissToast: (id: string) => void;
+}
+
+const ShepherdDeskContext = createContext<ShepherdDeskContextValue | null>(null);
+
+function makeId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+interface ShepherdDeskProviderProps {
+  children: React.ReactNode;
+  authorizedWorkspaces?: ChurchWorkspace[];
+  memberships?: UserChurchMembership[];
+  userProfile?: ShepherdDeskUserProfile | null;
+  actorUid?: string;
+}
+
+function mapPositionToDemoRole(pos?: PermanentPosition): DemoRole {
+  switch (pos) {
+    case PermanentPosition.ChurchOverseer:
+      return DemoRole.ChurchOverseer;
+    case PermanentPosition.AssistantPastor:
+      return DemoRole.AssistantPastor;
+    case PermanentPosition.Minister:
+      return DemoRole.Minister;
+    case PermanentPosition.GroupLeader:
+      return DemoRole.GroupLeader;
+    case PermanentPosition.TeamLeader:
+      return DemoRole.TeamLeader;
+    case PermanentPosition.TeamMember:
+      return DemoRole.TeamMember;
+    case PermanentPosition.Guest:
+      return DemoRole.GuestLeader;
+    default:
+      return DemoRole.TeamMember;
+  }
+}
+
+function formatSyncError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  if (raw.toLowerCase().includes('permission-denied') || raw.toLowerCase().includes('missing or insufficient permissions')) {
+    return 'You do not have permission for that workspace operation.';
+  }
+  if (raw.toLowerCase().includes('offline') || raw.toLowerCase().includes('unavailable')) {
+    return 'Connection is currently offline. Changes cannot sync until connectivity is restored.';
+  }
+  return 'Unable to complete the requested operation. Please try again.';
+}
+
+export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
+  children,
+  authorizedWorkspaces,
+  memberships,
+  userProfile,
+  actorUid: propActorUid,
+}) => {
+  const actorUid = propActorUid || userProfile?.uid || '';
+  const persistenceEnabled = Boolean(
+    authorizedWorkspaces && authorizedWorkspaces.length > 0 && actorUid
+  );
+
+  const [activeRoute, setActiveRoute] = useState<AppRoute>('dashboard');
+  const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = localStorage.getItem('shepherddesk-theme');
+      if (saved === 'dark') return 'dark';
+    } catch {
+      // ignore storage access issues
+    }
+    return 'light';
+  });
+
+  const [demoRole, setDemoRoleState] = useState<DemoRole>(DemoRole.TeamMember);
+  const [workspaces, setWorkspaces] = useState<ChurchWorkspace[]>(
+    authorizedWorkspaces && authorizedWorkspaces.length > 0 ? authorizedWorkspaces : INITIAL_WORKSPACES
+  );
+  const [activeChurchId, setActiveChurchId] = useState<string>(
+    (authorizedWorkspaces && authorizedWorkspaces[0]?.id) || INITIAL_WORKSPACES[0].id
+  );
+
+  const [isLoadingWorkspaceData, setIsLoadingWorkspaceData] = useState<boolean>(persistenceEnabled);
+  const [workspaceDataError, setWorkspaceDataError] = useState<string | null>(null);
+  const [isOffline, setIsOffline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (authorizedWorkspaces && authorizedWorkspaces.length > 0) {
+      setWorkspaces(authorizedWorkspaces);
+      setActiveChurchId((prev) =>
+        authorizedWorkspaces.some((w) => w.id === prev)
+          ? prev
+          : userProfile?.activeChurchId &&
+              authorizedWorkspaces.some((w) => w.id === userProfile.activeChurchId)
+            ? userProfile.activeChurchId
+            : authorizedWorkspaces[0].id
+      );
+    }
+  }, [authorizedWorkspaces, userProfile?.activeChurchId]);
+
+  const currentMembership = useMemo(
+    () => memberships?.find((m) => m.churchId === activeChurchId),
+    [memberships, activeChurchId]
+  );
+
+  const currentPermanentPosition = useMemo(
+    () => currentMembership?.permanentPosition || PermanentPosition.TeamMember,
+    [currentMembership]
+  );
+
+  useEffect(() => {
+    if (memberships && memberships.length > 0) {
+      setDemoRoleState(mapPositionToDemoRole(currentMembership?.permanentPosition));
+    }
+  }, [memberships, currentMembership]);
+
+  const [allLeaders, setAllLeaders] = useState<LeaderProfile[]>(INITIAL_LEADERS);
+  const [allGroups, setAllGroups] = useState<ChurchGroup[]>(INITIAL_GROUPS);
+  const [allMonthlyPlans, setAllMonthlyPlans] = useState<MonthlyServicePlan[]>(INITIAL_MONTHLY_PLANS);
+  const [allAppointments, setAllAppointments] = useState<LeadershipAppointment[]>([]);
+  const [allServices, setAllServices] = useState<WeeklyService[]>(INITIAL_SERVICES);
+  const [allEvents, setAllEvents] = useState<CalendarEvent[]>(INITIAL_CALENDAR_EVENTS);
+  const [allTasks, setAllTasks] = useState<MinistryTask[]>(INITIAL_TASKS);
+  const [allNotifications, setAllNotifications] = useState<AppNotification[]>(INITIAL_NOTIFICATIONS);
+  const [allAnnouncements, setAllAnnouncements] = useState<Announcement[]>(INITIAL_ANNOUNCEMENTS);
+  const [allMeetings, setAllMeetings] = useState<Meeting[]>(INITIAL_MEETINGS);
+  const [allActivity, setAllActivity] = useState<ActivityFeedItem[]>(INITIAL_ACTIVITY_FEED);
+  const [allReports, setAllReports] = useState<OperationalReportRecord[]>([]);
+  const [allAuditLogs, setAllAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const pushToast = useCallback(
+    (title: string, description?: string, variant: ToastMessage['variant'] = 'success') => {
+      const id = makeId('toast');
+      setToasts((prev) => [...prev, { id, title, description, variant }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 4200);
+    },
+    []
+  );
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const clearWorkspaceDataError = useCallback(() => setWorkspaceDataError(null), []);
+
+  // Tenant-isolated live Firestore subscriptions with clean teardown on workspace switch
+  useEffect(() => {
+    if (!persistenceEnabled || !activeChurchId) {
+      setIsLoadingWorkspaceData(false);
+      return;
+    }
+
+    const isAuthorized = (authorizedWorkspaces || []).some((w) => w.id === activeChurchId);
+    if (!isAuthorized) {
+      setWorkspaceDataError('Selected church workspace is not authorized for your account.');
+      setIsLoadingWorkspaceData(false);
+      return;
+    }
+
+    // Immediately clear previous workspace state to guarantee zero cross-tenant leakage
+    setAllLeaders([]);
+    setAllGroups([]);
+    setAllMonthlyPlans([]);
+    setAllAppointments([]);
+    setAllServices([]);
+    setAllEvents([]);
+    setAllTasks([]);
+    setAllNotifications([]);
+    setAllAnnouncements([]);
+    setAllMeetings([]);
+    setAllActivity([]);
+    setAllReports([]);
+    setAllAuditLogs([]);
+    setWorkspaceDataError(null);
+    setIsLoadingWorkspaceData(true);
+
+    let settled = false;
+    const markSettled = () => {
+      if (!settled) {
+        settled = true;
+        setIsLoadingWorkspaceData(false);
+      }
+    };
+
+    const handleSubError = (err: Error) => {
+      markSettled();
+      const friendly = formatSyncError(err);
+      setWorkspaceDataError(friendly);
+    };
+
+    const unsubscribers: Array<() => void> = [];
+
+    try {
+      unsubscribers.push(
+        firestoreLeaderRepository.subscribeByChurch(
+          activeChurchId,
+          (items) => {
+            markSettled();
+            setAllLeaders(items);
+          },
+          handleSubError
+        )
+      );
+      unsubscribers.push(
+        firestoreGroupRepository.subscribeByChurch(
+          activeChurchId,
+          (items) => {
+            markSettled();
+            setAllGroups(items);
+          },
+          handleSubError
+        )
+      );
+      unsubscribers.push(
+        firestoreServicePlanRepository.subscribePlansByChurch(
+          activeChurchId,
+          (items) => {
+            markSettled();
+            setAllMonthlyPlans(items);
+          },
+          handleSubError
+        )
+      );
+      unsubscribers.push(
+        firestoreServicePlanRepository.subscribeServicesByChurch(
+          activeChurchId,
+          (items) => {
+            markSettled();
+            setAllServices(items);
+          },
+          handleSubError
+        )
+      );
+      unsubscribers.push(
+        firestoreAppointmentRepository.subscribeByChurch(
+          activeChurchId,
+          (items) => {
+            markSettled();
+            setAllAppointments(items);
+          },
+          handleSubError
+        )
+      );
+      unsubscribers.push(
+        firestoreCalendarRepository.subscribeByChurch(
+          activeChurchId,
+          (items) => {
+            markSettled();
+            setAllEvents(items);
+          },
+          handleSubError
+        )
+      );
+      unsubscribers.push(
+        firestoreTaskRepository.subscribeByChurch(
+          activeChurchId,
+          (items) => {
+            markSettled();
+            setAllTasks(items);
+          },
+          handleSubError
+        )
+      );
+      unsubscribers.push(
+        firestoreNotificationRepository.subscribeByChurch(
+          activeChurchId,
+          (items) => {
+            markSettled();
+            setAllNotifications(items);
+          },
+          handleSubError
+        )
+      );
+      unsubscribers.push(
+        firestoreAnnouncementRepository.subscribeByChurch(
+          activeChurchId,
+          (items) => {
+            markSettled();
+            setAllAnnouncements(items);
+          },
+          handleSubError
+        )
+      );
+      unsubscribers.push(
+        firestoreMeetingRepository.subscribeByChurch(
+          activeChurchId,
+          (items) => {
+            markSettled();
+            setAllMeetings(items);
+          },
+          handleSubError
+        )
+      );
+      unsubscribers.push(
+        firestoreActivityFeedRepository.subscribeByChurch(
+          activeChurchId,
+          (items) => {
+            markSettled();
+            setAllActivity(items);
+          },
+          handleSubError
+        )
+      );
+
+      if (
+        currentPermanentPosition === PermanentPosition.ChurchOverseer ||
+        currentPermanentPosition === PermanentPosition.AssistantPastor ||
+        currentPermanentPosition === PermanentPosition.Minister
+      ) {
+        unsubscribers.push(
+          firestoreReportRepository.subscribeByChurch(
+            activeChurchId,
+            (items) => {
+              markSettled();
+              setAllReports(items);
+            },
+            handleSubError
+          )
+        );
+      }
+
+      if (currentPermanentPosition === PermanentPosition.ChurchOverseer) {
+        unsubscribers.push(
+          firestoreAuditLogRepository.subscribeByChurch(
+            activeChurchId,
+            (items) => {
+              markSettled();
+              setAllAuditLogs(items);
+            },
+            handleSubError
+          )
+        );
+      }
+    } catch (err) {
+      handleSubError(err instanceof Error ? err : new Error(String(err)));
+    }
+
+    const fallbackTimer = setTimeout(markSettled, 2500);
+
+    return () => {
+      clearTimeout(fallbackTimer);
+      for (const unsub of unsubscribers) {
+        try {
+          unsub();
+        } catch {
+          // ignore cleanup failures
+        }
+      }
+    };
+  }, [persistenceEnabled, activeChurchId, authorizedWorkspaces, currentPermanentPosition]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      localStorage.setItem('shepherddesk-theme', theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+  }, []);
+
+  const navigate = useCallback((route: AppRoute, recordId?: string) => {
+    setActiveRoute(route);
+    setSelectedRecordId(recordId ?? null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const clearSelectedRecord = useCallback(() => {
+    setSelectedRecordId(null);
+  }, []);
+
+  const activeChurch = useMemo(
+    () => workspaces.find((w) => w.id === activeChurchId) || workspaces[0],
+    [workspaces, activeChurchId]
+  );
+
+  const leaders = useMemo(
+    () => allLeaders.filter((l) => l.churchId === activeChurch.id),
+    [allLeaders, activeChurch.id]
+  );
+  const groups = useMemo(
+    () => allGroups.filter((g) => g.churchId === activeChurch.id),
+    [allGroups, activeChurch.id]
+  );
+  const monthlyPlans = useMemo(
+    () => allMonthlyPlans.filter((p) => p.churchId === activeChurch.id),
+    [allMonthlyPlans, activeChurch.id]
+  );
+  const appointments = useMemo(
+    () => allAppointments.filter((a) => a.churchId === activeChurch.id),
+    [allAppointments, activeChurch.id]
+  );
+  const services = useMemo(
+    () =>
+      allServices
+        .filter((s) => s.churchId === activeChurch.id)
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    [allServices, activeChurch.id]
+  );
+  const calendarEvents = useMemo(
+    () =>
+      allEvents
+        .filter((e) => e.churchId === activeChurch.id)
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    [allEvents, activeChurch.id]
+  );
+  const tasks = useMemo(
+    () => allTasks.filter((t) => t.churchId === activeChurch.id),
+    [allTasks, activeChurch.id]
+  );
+  const notifications = useMemo(
+    () => allNotifications.filter((n) => n.churchId === activeChurch.id),
+    [allNotifications, activeChurch.id]
+  );
+  const announcements = useMemo(
+    () => allAnnouncements.filter((a) => a.churchId === activeChurch.id),
+    [allAnnouncements, activeChurch.id]
+  );
+  const meetings = useMemo(
+    () =>
+      allMeetings
+        .filter((m) => m.churchId === activeChurch.id)
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    [allMeetings, activeChurch.id]
+  );
+  const activityFeed = useMemo(
+    () => allActivity.filter((a) => a.churchId === activeChurch.id),
+    [allActivity, activeChurch.id]
+  );
+  const reports = useMemo(
+    () => allReports.filter((r) => r.churchId === activeChurch.id),
+    [allReports, activeChurch.id]
+  );
+  const auditLogs = useMemo(
+    () => allAuditLogs.filter((log) => log.churchId === activeChurch.id),
+    [allAuditLogs, activeChurch.id]
+  );
+
+  const currentDemoLeader = useMemo(() => {
+    if (leaders.length === 0) return undefined;
+    if (actorUid) {
+      const linked = leaders.find((l) => l.linkedUid === actorUid || l.id === actorUid);
+      if (linked) return linked;
+    }
+    if (userProfile?.email) {
+      const byEmail = leaders.find(
+        (l) => l.email.trim().toLowerCase() === userProfile.email.trim().toLowerCase()
+      );
+      if (byEmail) return byEmail;
+    }
+    const matchByRole: Record<DemoRole, (l: LeaderProfile) => boolean> = {
+      [DemoRole.ChurchOverseer]: (l) => l.permanentPosition === PermanentPosition.ChurchOverseer,
+      [DemoRole.AssistantPastor]: (l) => l.permanentPosition === PermanentPosition.AssistantPastor,
+      [DemoRole.Minister]: (l) => l.permanentPosition === PermanentPosition.Minister,
+      [DemoRole.MonthlyLeader]: (l) =>
+        l.permanentPosition === PermanentPosition.AssistantPastor ||
+        l.permanentPosition === PermanentPosition.Minister,
+      [DemoRole.WeeklyLeader]: (l) =>
+        l.permanentPosition === PermanentPosition.Minister ||
+        l.permanentPosition === PermanentPosition.AssistantPastor,
+      [DemoRole.GroupLeader]: (l) => l.permanentPosition === PermanentPosition.GroupLeader,
+      [DemoRole.TeamLeader]: (l) => l.permanentPosition === PermanentPosition.TeamLeader,
+      [DemoRole.TeamMember]: (l) => l.permanentPosition === PermanentPosition.TeamMember,
+      [DemoRole.GuestLeader]: (l) => l.isGuest,
+    };
+    return leaders.find(matchByRole[demoRole]) || leaders[0];
+  }, [leaders, demoRole, actorUid, userProfile?.email]);
+
+  const capabilities = useMemo(
+    () =>
+      computeEffectiveWorkspaceCapabilities({
+        role: demoRole,
+        permanentPosition:
+          memberships && memberships.length > 0
+            ? currentPermanentPosition
+            : (demoRole as unknown as PermanentPosition),
+        uid: actorUid || undefined,
+        leaderId: currentDemoLeader?.id,
+        monthlyPlans,
+        services,
+        appointments,
+      }),
+    [
+      demoRole,
+      memberships,
+      currentPermanentPosition,
+      actorUid,
+      currentDemoLeader?.id,
+      monthlyPlans,
+      services,
+      appointments,
+    ]
+  );
+
+  const actorDisplayName =
+    userProfile?.displayName || currentDemoLeader?.fullName || demoRole;
+
+  const persistAsync = useCallback(
+    (operation: () => Promise<unknown>, errorPrefix: string) => {
+      if (!persistenceEnabled || !actorUid) return;
+      void operation().catch((err) => {
+        const msg = formatSyncError(err);
+        setWorkspaceDataError(msg);
+        pushToast(errorPrefix, msg, 'warning');
+      });
+    },
+    [persistenceEnabled, actorUid, pushToast]
+  );
+
+  const setDemoRole = useCallback(
+    (role: DemoRole) => {
+      if (memberships && memberships.length > 0) {
+        return;
+      }
+      setDemoRoleState(role);
+      const caps = getRoleCapabilities(role);
+      if (!caps.visibleNavRoutes.includes(activeRoute)) {
+        setActiveRoute('dashboard');
+      }
+      pushToast(`Switched preview role to ${role}`, caps.roleSummary, 'info');
+    },
+    [memberships, activeRoute, pushToast]
+  );
+
+  const switchChurch = useCallback(
+    (churchId: string) => {
+      const target = workspaces.find((w) => w.id === churchId);
+      if (!target) {
+        pushToast('Workspace switch blocked', 'You do not have access to that church workspace.', 'warning');
+        return;
+      }
+      setActiveChurchId(churchId);
+      setSelectedRecordId(null);
+      setActiveRoute('dashboard');
+      pushToast(
+        `Workspace switched to ${target.name}`,
+        target.city ? `${target.city}${target.country ? `, ${target.country}` : ''}` : undefined,
+        'info'
+      );
+    },
+    [workspaces, pushToast]
+  );
+
+  const createWorkspace = useCallback(
+    (input: { name: string; city?: string; country?: string; primaryVenue?: string }) => {
+      const created = createBlankWorkspace({
+        name: input.name,
+        shortName: input.name.trim().slice(0, 20),
+        city: input.city,
+        country: input.country,
+        primaryVenue: input.primaryVenue,
+      });
+      setWorkspaces((prev) => [...prev, created]);
+      setActiveChurchId(created.id);
+      setSelectedRecordId(null);
+      setActiveRoute('dashboard');
+      pushToast('New church workspace created', created.name);
+      return created;
+    },
+    [pushToast]
+  );
+
+  const getLeaderById = useCallback(
+    (id?: string) => (id ? leaders.find((l) => l.id === id) : undefined),
+    [leaders]
+  );
+
+  const getGroupById = useCallback(
+    (id?: string) => (id ? groups.find((g) => g.id === id) : undefined),
+    [groups]
+  );
+
+  const appendActivityAndNotification = useCallback(
+    (
+      activity: Omit<ActivityFeedItem, 'id' | 'churchId'>,
+      notification?: Omit<AppNotification, 'id' | 'churchId' | 'isRead' | 'timestamp'>
+    ) => {
+      const actItem: ActivityFeedItem = {
+        ...activity,
+        id: makeId('af'),
+        churchId: activeChurch.id,
+        createdByUid: actorUid || 'system',
+      };
+      setAllActivity((prev) => [actItem, ...prev]);
+      persistAsync(
+        () => firestoreActivityFeedRepository.append(activeChurch.id, actItem, actorUid),
+        'Failed to save activity feed item'
+      );
+
+      if (notification) {
+        const ntfItem: AppNotification = {
+          ...notification,
+          id: makeId('ntf'),
+          churchId: activeChurch.id,
+          isRead: false,
+          timestamp: 'Just now',
+          createdByUid: actorUid || 'system',
+        };
+        setAllNotifications((prev) => [ntfItem, ...prev]);
+        persistAsync(
+          () => firestoreNotificationRepository.create(activeChurch.id, ntfItem, actorUid),
+          'Failed to save notification'
+        );
+      }
+    },
+    [activeChurch.id, actorUid, persistAsync]
+  );
+
+  const updateChurchProfile = useCallback(
+    (updates: Partial<ChurchWorkspace>) => {
+      if (!capabilities.canEditChurchSettings) {
+        pushToast('Permission denied', 'Only the Church Overseer can update workspace profile settings.', 'warning');
+        return;
+      }
+      setWorkspaces((prev) =>
+        prev.map((w) => (w.id === activeChurch.id ? { ...w, ...updates } : w))
+      );
+      persistAsync(
+        () => firestoreChurchRepository.updateWorkspace(activeChurch.id, updates, actorUid),
+        'Failed to update church profile'
+      );
+      pushToast('Church workspace profile updated');
+    },
+    [activeChurch.id, actorUid, capabilities.canEditChurchSettings, persistAsync, pushToast]
+  );
+
+  const updateChurchSettings = useCallback(
+    (updates: Partial<ChurchSettings>) => {
+      if (!capabilities.canEditChurchSettings) {
+        pushToast('Permission denied', 'Only the Church Overseer can update governance preferences.', 'warning');
+        return;
+      }
+      setWorkspaces((prev) =>
+        prev.map((w) =>
+          w.id === activeChurch.id ? { ...w, settings: { ...w.settings, ...updates } } : w
+        )
+      );
+      persistAsync(
+        () => firestoreChurchRepository.updateSettings(activeChurch.id, updates, actorUid),
+        'Failed to save workspace preferences'
+      );
+      pushToast('Workspace preferences saved');
+    },
+    [activeChurch.id, actorUid, capabilities.canEditChurchSettings, persistAsync, pushToast]
+  );
+
+  const addLeader = useCallback(
+    (input: Omit<LeaderProfile, 'id' | 'churchId' | 'assignmentHistory'>): LeaderProfile => {
+      const emailMatchesCurrent =
+        Boolean(userProfile?.email) &&
+        input.email.trim().toLowerCase() === userProfile?.email.trim().toLowerCase();
+
+      const created: LeaderProfile = {
+        ...input,
+        id: makeId('ldr'),
+        churchId: activeChurch.id,
+        linkedUid: input.linkedUid || (emailMatchesCurrent ? actorUid : undefined),
+        createdByUid: actorUid || undefined,
+        assignmentHistory: [
+          {
+            id: makeId('ah'),
+            type: input.isGuest ? TemporaryAppointmentType.GuestLeader : 'Permanent Role',
+            title: input.customPositionTitle || input.permanentPosition,
+            periodLabel: `${input.joinedDate} – Present`,
+            appointedByName: actorDisplayName,
+            status: 'Active',
+            date: new Date().toISOString().slice(0, 10),
+          },
+        ],
+      };
+
+      setAllLeaders((prev) => [...prev, created]);
+      persistAsync(
+        () => firestoreLeaderRepository.create(activeChurch.id, created, actorUid),
+        'Failed to save leader profile'
+      );
+
+      appendActivityAndNotification(
+        {
+          type: 'appointment',
+          title: `Leader Added: ${created.fullName}`,
+          detail: `${created.permanentPosition} added to ${activeChurch.shortName} directory.`,
+          actorName: actorDisplayName,
+          timestamp: 'Just now',
+          route: 'leadership',
+        },
+        {
+          category: 'Appointments',
+          title: `New Leader Profile: ${created.fullName}`,
+          message: `Added as ${created.permanentPosition}.`,
+          targetRoute: 'leadership',
+          targetRecordId: created.id,
+        }
+      );
+      pushToast('Leader added to directory', created.fullName);
+      return created;
+    },
+    [activeChurch.id, activeChurch.shortName, actorDisplayName, actorUid, appendActivityAndNotification, persistAsync, pushToast, userProfile?.email]
+  );
+
+  const updateLeader = useCallback(
+    (leaderId: string, updates: Partial<LeaderProfile>) => {
+      setAllLeaders((prev) =>
+        prev.map((l) => (l.id === leaderId ? { ...l, ...updates } : l))
+      );
+      persistAsync(
+        () => firestoreLeaderRepository.update(activeChurch.id, leaderId, updates, actorUid),
+        'Failed to update leader profile'
+      );
+      pushToast('Leader profile updated');
+    },
+    [activeChurch.id, actorUid, persistAsync, pushToast]
+  );
+
+  const createGroup = useCallback(
+    (input: Omit<ChurchGroup, 'id' | 'churchId' | 'activities' | 'createdAt'>): ChurchGroup => {
+      const assignedLead = getLeaderById(input.leaderId);
+      const created: ChurchGroup = {
+        ...input,
+        id: makeId('grp'),
+        churchId: activeChurch.id,
+        leaderUid: input.leaderUid || assignedLead?.linkedUid || '',
+        activities: [],
+        status: 'Active',
+        createdAt: new Date().toISOString().slice(0, 10),
+        createdByUid: actorUid || undefined,
+      };
+      setAllGroups((prev) => [...prev, created]);
+
+      persistAsync(
+        async () => {
+          await firestoreGroupRepository.upsert(activeChurch.id, created, {
+            actorUid,
+            action: 'GROUP_CREATED',
+            targetUid: created.leaderUid || '',
+            summary: `Created ministry group "${created.name}".`,
+          });
+          if (created.leaderId) {
+            await firestoreGroupRepository.syncMembershipRecord(
+              activeChurch.id,
+              created.id,
+              {
+                id: `${created.id}-${created.leaderId}`,
+                churchId: activeChurch.id,
+                groupId: created.id,
+                leaderId: created.leaderId,
+                memberUid: created.leaderUid || '',
+                role: 'Group Leader',
+                status: 'Active',
+                joinedAt: new Date().toISOString().slice(0, 10),
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+                createdByUid: actorUid,
+              },
+              actorUid
+            );
+          }
+        },
+        'Failed to save ministry group'
+      );
+
+      const memberSet = new Set([
+        created.leaderId,
+        ...(created.assistantLeaderId ? [created.assistantLeaderId] : []),
+        ...created.memberIds,
+      ]);
+      setAllLeaders((prev) =>
+        prev.map((l) => {
+          if (memberSet.has(l.id) && !l.groupIds.includes(created.id)) {
+            const nextGroupIds = [...l.groupIds, created.id];
+            persistAsync(
+              () =>
+                firestoreLeaderRepository.update(
+                  activeChurch.id,
+                  l.id,
+                  { groupIds: nextGroupIds },
+                  actorUid
+                ),
+              'Failed to sync group membership'
+            );
+            return { ...l, groupIds: nextGroupIds };
+          }
+          return l;
+        })
+      );
+
+      appendActivityAndNotification({
+        type: 'schedule',
+        title: `Ministry Group Created: ${created.name}`,
+        detail: `${created.category} group established under ${assignedLead?.fullName || 'assigned leader'}.`,
+        actorName: actorDisplayName,
+        timestamp: 'Just now',
+        route: 'groups',
+      });
+      pushToast('Ministry group created', created.name);
+      return created;
+    },
+    [activeChurch.id, actorDisplayName, actorUid, appendActivityAndNotification, getLeaderById, persistAsync, pushToast]
+  );
+
+  const updateGroup = useCallback(
+    (groupId: string, updates: Partial<ChurchGroup>) => {
+      let updatedGroup: ChurchGroup | undefined;
+      setAllGroups((prev) =>
+        prev.map((g) => {
+          if (g.id !== groupId) return g;
+          updatedGroup = { ...g, ...updates };
+          return updatedGroup;
+        })
+      );
+      if (updatedGroup) {
+        const snapshot = updatedGroup;
+        persistAsync(
+          () =>
+            firestoreGroupRepository.upsert(activeChurch.id, snapshot, {
+              actorUid,
+              action: 'GROUP_UPDATED',
+              targetUid: snapshot.leaderUid || '',
+              summary: `Updated ministry group "${snapshot.name}".`,
+            }),
+          'Failed to update group'
+        );
+      }
+      pushToast('Group updated');
+    },
+    [activeChurch.id, actorUid, persistAsync, pushToast]
+  );
+
+  const addGroupActivity = useCallback(
+    (groupId: string, activity: Omit<GroupActivity, 'id' | 'churchId' | 'groupId'>) => {
+      const created: GroupActivity = {
+        ...activity,
+        id: makeId('act'),
+        churchId: activeChurch.id,
+        groupId,
+      };
+      let nextGroupSnapshot: ChurchGroup | undefined;
+      setAllGroups((prev) =>
+        prev.map((g) => {
+          if (g.id !== groupId) return g;
+          nextGroupSnapshot = { ...g, activities: [created, ...g.activities] };
+          return nextGroupSnapshot;
+        })
+      );
+      if (nextGroupSnapshot) {
+        const snapshot = nextGroupSnapshot;
+        persistAsync(
+          () =>
+            firestoreGroupRepository.upsert(activeChurch.id, snapshot, {
+              actorUid,
+              action: 'GROUP_ACTIVITY_ADDED',
+              summary: `Scheduled group activity "${created.title}".`,
+            }),
+          'Failed to save group activity'
+        );
+      }
+
+      const calEvt: CalendarEvent = {
+        id: makeId('evt'),
+        churchId: activeChurch.id,
+        title: created.title,
+        type: 'Group Activity',
+        date: created.date,
+        startTime: created.time,
+        endTime: '20:00',
+        venue: created.venue,
+        organizerId: created.coordinatorId,
+        organizerUid: getLeaderById(created.coordinatorId)?.linkedUid || '',
+        relatedGroupId: groupId,
+        description: created.notes,
+        status: 'Scheduled',
+      };
+      setAllEvents((prev) => [...prev, calEvt]);
+      persistAsync(
+        () =>
+          firestoreCalendarRepository.upsert(activeChurch.id, calEvt, {
+            actorUid,
+            action: 'CALENDAR_EVENT_CREATED',
+            summary: `Synced group activity "${calEvt.title}" to church calendar.`,
+          }),
+        'Failed to sync calendar event'
+      );
+
+      pushToast('Group activity scheduled', created.title);
+    },
+    [activeChurch.id, actorUid, getLeaderById, persistAsync, pushToast]
+  );
+
+  const ensureMonthlyPlan = useCallback(
+    (month: number, year: number, theme?: string): MonthlyServicePlan => {
+      const existing = allMonthlyPlans.find(
+        (p) => p.churchId === activeChurch.id && p.month === month && p.year === year
+      );
+      if (existing) return existing;
+      const created: MonthlyServicePlan = {
+        id: `plan-${activeChurch.id}-${year}-${String(month).padStart(2, '0')}`,
+        churchId: activeChurch.id,
+        month,
+        year,
+        theme: theme?.trim() || 'Monthly Service Plan',
+        appointedById: activeChurch.overseerId || currentDemoLeader?.id || actorUid,
+        delegatedWeeklyAuthority: false,
+        allowGuestAppointmentByMonthlyLeader: false,
+        publicationStatus: 'Draft',
+        notes: 'Draft monthly plan ready for leadership appointments and service scheduling.',
+        history: [],
+        createdByUid: actorUid || undefined,
+      };
+      setAllMonthlyPlans((prev) => [...prev, created]);
+      persistAsync(
+        () =>
+          firestoreServicePlanRepository.upsertPlan(activeChurch.id, created, {
+            actorUid,
+            action: 'MONTHLY_PLAN_INITIALIZED',
+            summary: `Initialized ${month}/${year} monthly service plan.`,
+          }),
+        'Failed to save monthly service plan'
+      );
+      return created;
+    },
+    [allMonthlyPlans, activeChurch, currentDemoLeader, actorUid, persistAsync]
+  );
+
+  const appointMonthlyLeader = useCallback(
+    (
+      planId: string,
+      leaderId: string,
+      delegatedWeeklyAuthority: boolean,
+      allowGuestAppointment: boolean
+    ) => {
+      if (!capabilities.canAppointMonthlyLeader) {
+        pushToast('Permission denied', 'Only the Church Overseer can appoint Monthly Service Leaders.', 'warning');
+        return;
+      }
+
+      const targetLeader = getLeaderById(leaderId);
+      const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+      const todayIso = new Date().toISOString().slice(0, 10);
+      let updatedPlan: MonthlyServicePlan | undefined;
+
+      setAllMonthlyPlans((prev) =>
+        prev.map((p) => {
+          if (p.id !== planId) return p;
+          updatedPlan = {
+            ...p,
+            monthlyLeaderId: leaderId,
+            monthlyLeaderUid: targetLeader?.linkedUid || '',
+            delegatedWeeklyAuthority,
+            allowGuestAppointmentByMonthlyLeader: allowGuestAppointment,
+            history: [
+              {
+                id: makeId('mph'),
+                action: p.monthlyLeaderId
+                  ? 'Updated Monthly Service Leader'
+                  : 'Appointed Monthly Service Leader',
+                actorName: actorDisplayName,
+                targetName: targetLeader?.fullName || 'Leader',
+                timestamp: nowStamp,
+                note: delegatedWeeklyAuthority
+                  ? 'Weekly appointment authority delegated.'
+                  : 'Weekly appointments retained by Overseer.',
+              },
+              ...p.history,
+            ],
+          };
+          return updatedPlan;
+        })
+      );
+
+      if (updatedPlan) {
+        const planSnap = updatedPlan;
+        persistAsync(
+          () =>
+            firestoreServicePlanRepository.upsertPlan(activeChurch.id, planSnap, {
+              actorUid,
+              action: 'MONTHLY_LEADER_APPOINTED',
+              targetUid: targetLeader?.linkedUid || '',
+              summary: `Appointed ${targetLeader?.fullName || leaderId} as Monthly Service Leader for ${planSnap.month}/${planSnap.year}.`,
+            }),
+          'Failed to save Monthly Leader appointment'
+        );
+
+        const apptRecord: LeadershipAppointment = {
+          id: `appt-m-${planId}-${Date.now().toString(36)}`,
+          churchId: activeChurch.id,
+          appointmentType: TemporaryAppointmentType.MonthlyServiceLeader,
+          targetLeaderId: leaderId,
+          targetLeaderName: targetLeader?.fullName || 'Leader',
+          targetUid: targetLeader?.linkedUid || '',
+          planId,
+          month: planSnap.month,
+          year: planSnap.year,
+          delegatedWeeklyAuthority,
+          allowGuestAppointment,
+          appointedByUid: actorUid || activeChurch.overseerId || 'overseer',
+          appointedByName: actorDisplayName,
+          validFrom: todayIso,
+          status: 'Active',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          createdByUid: actorUid || activeChurch.overseerId || 'overseer',
+        };
+        setAllAppointments((prev) => [
+          apptRecord,
+          ...prev.map((a) =>
+            a.planId === planId &&
+            a.appointmentType === TemporaryAppointmentType.MonthlyServiceLeader &&
+            a.status === 'Active'
+              ? { ...a, status: 'Replaced' as const }
+              : a
+          ),
+        ]);
+        persistAsync(
+          () =>
+            firestoreAppointmentRepository.upsert(activeChurch.id, apptRecord, {
+              actorUid,
+              action: 'APPOINTMENT_CREATED',
+              targetUid: apptRecord.targetUid,
+              summary: `Issued Monthly Service Leader appointment to ${apptRecord.targetLeaderName}.`,
+            }),
+          'Failed to save appointment record'
+        );
+      }
+
+      setAllServices((prev) =>
+        prev.map((s) => {
+          if (s.monthlyPlanId !== planId) return s;
+          const updatedSvc: WeeklyService = {
+            ...s,
+            monthlyLeaderId: leaderId,
+            monthlyLeaderUid: targetLeader?.linkedUid || '',
+          };
+          persistAsync(
+            () =>
+              firestoreServicePlanRepository.upsertService(activeChurch.id, updatedSvc, {
+                actorUid,
+                action: 'SERVICE_MONTHLY_LEAD_SYNCED',
+                summary: `Synced Monthly Leader on service "${updatedSvc.title}".`,
+              }),
+            'Failed to update service monthly leader'
+          );
+          return updatedSvc;
+        })
+      );
+
+      if (targetLeader) {
+        const nextHistory = [
+          {
+            id: makeId('ah'),
+            type: TemporaryAppointmentType.MonthlyServiceLeader,
+            title: 'Monthly Service Leader Appointment',
+            periodLabel: 'Assigned Cycle',
+            appointedByName: actorDisplayName,
+            status: 'Active' as const,
+            date: todayIso,
+          },
+          ...targetLeader.assignmentHistory,
+        ];
+        setAllLeaders((prev) =>
+          prev.map((l) => (l.id === leaderId ? { ...l, assignmentHistory: nextHistory } : l))
+        );
+        persistAsync(
+          () =>
+            firestoreLeaderRepository.update(
+              activeChurch.id,
+              leaderId,
+              { assignmentHistory: nextHistory },
+              actorUid
+            ),
+          'Failed to update leader assignment history'
+        );
+      }
+
+      appendActivityAndNotification(
+        {
+          type: 'appointment',
+          title: `Monthly Leader Appointed: ${targetLeader?.fullName || 'Leader'}`,
+          detail: delegatedWeeklyAuthority
+            ? 'Authorized to coordinate weekly services and appoint weekly leaders.'
+            : 'Overseer retains direct weekly appointment control.',
+          actorName: actorDisplayName,
+          timestamp: 'Just now',
+          route: 'monthly-planning',
+        },
+        {
+          category: 'Appointments',
+          title: 'Monthly Service Leader Appointment',
+          message: `${targetLeader?.fullName || 'A leader'} was appointed Monthly Service Leader.`,
+          targetRoute: 'monthly-planning',
+          targetRecordId: planId,
+          recipientUid: targetLeader?.linkedUid || '',
+        }
+      );
+
+      pushToast('Monthly Service Leader appointed', targetLeader?.fullName);
+    },
+    [
+      capabilities.canAppointMonthlyLeader,
+      getLeaderById,
+      actorDisplayName,
+      actorUid,
+      activeChurch.id,
+      activeChurch.overseerId,
+      appendActivityAndNotification,
+      persistAsync,
+      pushToast,
+    ]
+  );
+
+  const revokeMonthlyPlanDelegation = useCallback(
+    (
+      planId: string,
+      options: {
+        revokeWeeklyAuthority?: boolean;
+        revokeGuestAuthority?: boolean;
+        clearMonthlyLeader?: boolean;
+        reason: string;
+      }
+    ) => {
+      if (!capabilities.canRevokeDelegations && !capabilities.canAppointMonthlyLeader) {
+        pushToast('Permission denied', 'Only the Church Overseer can revoke delegated authority.', 'warning');
+        return;
+      }
+
+      const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+      let updatedPlan: MonthlyServicePlan | undefined;
+
+      setAllMonthlyPlans((prev) =>
+        prev.map((p) => {
+          if (p.id !== planId) return p;
+          const prevLead = getLeaderById(p.monthlyLeaderId)?.fullName || 'Monthly Leader';
+          updatedPlan = {
+            ...p,
+            ...(options.clearMonthlyLeader ? { monthlyLeaderId: '', monthlyLeaderUid: '' } : {}),
+            delegatedWeeklyAuthority: options.clearMonthlyLeader
+              ? false
+              : options.revokeWeeklyAuthority
+                ? false
+                : p.delegatedWeeklyAuthority,
+            allowGuestAppointmentByMonthlyLeader: options.clearMonthlyLeader
+              ? false
+              : options.revokeGuestAuthority
+                ? false
+                : p.allowGuestAppointmentByMonthlyLeader,
+            history: [
+              {
+                id: makeId('mph'),
+                action: options.clearMonthlyLeader
+                  ? 'Revoked Monthly Leader Appointment'
+                  : 'Revoked Delegated Authority',
+                actorName: actorDisplayName,
+                targetName: prevLead,
+                timestamp: nowStamp,
+                note: options.reason || 'Authority revoked by Church Overseer.',
+              },
+              ...p.history,
+            ],
+          };
+          return updatedPlan;
+        })
+      );
+
+      if (updatedPlan) {
+        const planSnap = updatedPlan;
+        persistAsync(
+          () =>
+            firestoreServicePlanRepository.upsertPlan(activeChurch.id, planSnap, {
+              actorUid,
+              action: 'DELEGATION_REVOKED',
+              summary: `Revoked delegation on plan ${planSnap.month}/${planSnap.year}: ${options.reason}`,
+            }),
+          'Failed to save revocation'
+        );
+      }
+
+      if (options.clearMonthlyLeader) {
+        setAllAppointments((prev) =>
+          prev.map((a) => {
+            if (
+              a.planId === planId &&
+              a.appointmentType === TemporaryAppointmentType.MonthlyServiceLeader &&
+              a.status === 'Active'
+            ) {
+              persistAsync(
+                () =>
+                  firestoreAppointmentRepository.revoke(
+                    activeChurch.id,
+                    a.id,
+                    actorUid,
+                    options.reason || 'Revoked by Church Overseer'
+                  ),
+                'Failed to revoke appointment record'
+              );
+              return {
+                ...a,
+                status: 'Revoked' as const,
+                delegatedWeeklyAuthority: false,
+                allowGuestAppointment: false,
+                revokedAt: new Date().toISOString().slice(0, 10),
+                revokedByUid: actorUid,
+                revocationReason: options.reason,
+              };
+            }
+            return a;
+          })
+        );
+      }
+
+      appendActivityAndNotification({
+        type: 'appointment',
+        title: options.clearMonthlyLeader
+          ? 'Monthly Leader Appointment Revoked'
+          : 'Delegated Authority Updated',
+        detail: options.reason || 'Overseer updated monthly delegation scope.',
+        actorName: actorDisplayName,
+        timestamp: 'Just now',
+        route: 'monthly-planning',
+      });
+
+      pushToast(
+        options.clearMonthlyLeader ? 'Monthly Leader revoked' : 'Delegation revoked',
+        options.reason,
+        'info'
+      );
+    },
+    [
+      capabilities.canRevokeDelegations,
+      capabilities.canAppointMonthlyLeader,
+      getLeaderById,
+      actorDisplayName,
+      actorUid,
+      activeChurch.id,
+      appendActivityAndNotification,
+      persistAsync,
+      pushToast,
+    ]
+  );
+
+  const publishMonthlyPlan = useCallback(
+    (planId: string) => {
+      if (!capabilities.canPublishMonthlyPlan) {
+        pushToast('Permission denied', 'Only the Church Overseer can publish a monthly service plan.', 'warning');
+        return;
+      }
+      const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+      let updatedPlan: MonthlyServicePlan | undefined;
+
+      setAllMonthlyPlans((prev) =>
+        prev.map((p) => {
+          if (p.id !== planId) return p;
+          updatedPlan = {
+            ...p,
+            publicationStatus: 'Published',
+            publishedAt: new Date().toISOString().slice(0, 10),
+            history: [
+              {
+                id: makeId('mph'),
+                action: 'Published Monthly Service Plan',
+                actorName: actorDisplayName,
+                targetName: `${p.month}/${p.year} Service Plan`,
+                timestamp: nowStamp,
+              },
+              ...p.history,
+            ],
+          };
+          return updatedPlan;
+        })
+      );
+
+      if (updatedPlan) {
+        const planSnap = updatedPlan;
+        persistAsync(
+          () =>
+            firestoreServicePlanRepository.upsertPlan(activeChurch.id, planSnap, {
+              actorUid,
+              action: 'MONTHLY_PLAN_PUBLISHED',
+              summary: `Published ${planSnap.month}/${planSnap.year} monthly service plan.`,
+            }),
+          'Failed to publish monthly plan'
+        );
+      }
+
+      appendActivityAndNotification(
+        {
+          type: 'schedule',
+          title: 'Monthly Service Plan Published',
+          detail: 'Monthly plan has been published to all church leaders and ministry teams.',
+          actorName: actorDisplayName,
+          timestamp: 'Just now',
+          route: 'monthly-planning',
+        },
+        {
+          category: 'Schedule Changes',
+          title: 'Monthly Service Plan Published',
+          message: 'The monthly service schedule is now live across leadership workspaces.',
+          targetRoute: 'monthly-planning',
+          targetRecordId: planId,
+        }
+      );
+      pushToast('Monthly Service Plan published');
+    },
+    [
+      capabilities.canPublishMonthlyPlan,
+      actorDisplayName,
+      actorUid,
+      activeChurch.id,
+      appendActivityAndNotification,
+      persistAsync,
+      pushToast,
+    ]
+  );
+
+  const createWeeklyService = useCallback(
+    (input: Omit<WeeklyService, 'id' | 'churchId'>): WeeklyService => {
+      const monthlyLead = getLeaderById(input.monthlyLeaderId);
+      const weeklyLead = getLeaderById(input.weeklyLeaderId);
+      const created: WeeklyService = {
+        ...input,
+        id: makeId('svc'),
+        churchId: activeChurch.id,
+        monthlyLeaderUid: input.monthlyLeaderUid || monthlyLead?.linkedUid || '',
+        weeklyLeaderUid: input.weeklyLeaderUid || weeklyLead?.linkedUid || '',
+        guestLeaderUids: input.guestLeaderUids || [],
+        createdByUid: actorUid || undefined,
+      };
+      setAllServices((prev) => [...prev, created]);
+      persistAsync(
+        () =>
+          firestoreServicePlanRepository.upsertService(activeChurch.id, created, {
+            actorUid,
+            action: 'SERVICE_CREATED',
+            summary: `Scheduled service "${created.title}" on ${created.date}.`,
+          }),
+        'Failed to save weekly service'
+      );
+
+      const calEvt: CalendarEvent = {
+        id: makeId('evt'),
+        churchId: activeChurch.id,
+        title: created.title,
+        type: created.category.includes('Midweek') ? 'Midweek Service' : 'Regular Service',
+        date: created.date,
+        startTime: created.startTime,
+        endTime: created.endTime,
+        venue: created.venue,
+        organizerId: created.weeklyLeaderId || created.monthlyLeaderId || '',
+        organizerUid: created.weeklyLeaderUid || created.monthlyLeaderUid || '',
+        relatedServiceId: created.id,
+        description: created.description,
+        status: 'Scheduled',
+      };
+      setAllEvents((prev) => [...prev, calEvt]);
+      persistAsync(
+        () =>
+          firestoreCalendarRepository.upsert(activeChurch.id, calEvt, {
+            actorUid,
+            action: 'CALENDAR_EVENT_CREATED',
+            summary: `Calendar entry created for "${created.title}".`,
+          }),
+        'Failed to save service calendar entry'
+      );
+
+      appendActivityAndNotification({
+        type: 'schedule',
+        title: `Service Scheduled: ${created.title}`,
+        detail: `${created.date} · ${created.startTime}–${created.endTime}`,
+        actorName: actorDisplayName,
+        timestamp: 'Just now',
+        route: 'services',
+      });
+      pushToast('Service added to schedule', created.title);
+      return created;
+    },
+    [activeChurch.id, actorDisplayName, actorUid, appendActivityAndNotification, getLeaderById, persistAsync, pushToast]
+  );
+
+  const appointWeeklyLeader = useCallback(
+    (serviceId: string, leaderId: string) => {
+      const targetSvc = services.find((s) => s.id === serviceId);
+      const targetPlan = monthlyPlans.find((p) => p.id === targetSvc?.monthlyPlanId);
+      const permitted = canAppointWeeklyLeaderInScope({
+        permanentPosition:
+          memberships && memberships.length > 0
+            ? currentPermanentPosition
+            : (demoRole as unknown as PermanentPosition),
+        uid: actorUid || undefined,
+        leaderId: currentDemoLeader?.id,
+        plan: targetPlan,
+        appointments,
+      });
+
+      if (!permitted) {
+        pushToast(
+          'Delegation required',
+          'Weekly Service Leader appointments require Overseer authority or active monthly delegation.',
+          'warning'
+        );
+        return;
+      }
+
+      const targetLeader = getLeaderById(leaderId);
+      const todayIso = new Date().toISOString().slice(0, 10);
+      let updatedSvc: WeeklyService | undefined;
+
+      setAllServices((prev) =>
+        prev.map((s) => {
+          if (s.id !== serviceId) return s;
+          updatedSvc = {
+            ...s,
+            weeklyLeaderId: leaderId,
+            weeklyLeaderUid: targetLeader?.linkedUid || '',
+            appointmentStatus: 'Confirmed',
+            status: s.status === 'Draft' ? 'Scheduled' : s.status,
+          };
+          return updatedSvc;
+        })
+      );
+
+      if (updatedSvc) {
+        const svcSnap = updatedSvc;
+        persistAsync(
+          () =>
+            firestoreServicePlanRepository.upsertService(activeChurch.id, svcSnap, {
+              actorUid,
+              action: 'WEEKLY_LEADER_APPOINTED',
+              targetUid: targetLeader?.linkedUid || '',
+              summary: `Appointed ${targetLeader?.fullName || leaderId} as Weekly Service Leader for "${svcSnap.title}".`,
+            }),
+          'Failed to save Weekly Service Leader appointment'
+        );
+
+        const apptRecord: LeadershipAppointment = {
+          id: `appt-w-${serviceId}-${Date.now().toString(36)}`,
+          churchId: activeChurch.id,
+          appointmentType: TemporaryAppointmentType.WeeklyServiceLeader,
+          targetLeaderId: leaderId,
+          targetLeaderName: targetLeader?.fullName || 'Leader',
+          targetUid: targetLeader?.linkedUid || '',
+          planId: svcSnap.monthlyPlanId,
+          serviceId,
+          delegatedWeeklyAuthority: false,
+          allowGuestAppointment: false,
+          appointedByUid: actorUid || 'overseer',
+          appointedByName: actorDisplayName,
+          validFrom: svcSnap.date || todayIso,
+          validUntil: svcSnap.date || todayIso,
+          status: 'Active',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          createdByUid: actorUid || 'overseer',
+        };
+        setAllAppointments((prev) => [
+          apptRecord,
+          ...prev.map((a) =>
+            a.serviceId === serviceId &&
+            a.appointmentType === TemporaryAppointmentType.WeeklyServiceLeader &&
+            a.status === 'Active'
+              ? { ...a, status: 'Replaced' as const }
+              : a
+          ),
+        ]);
+        persistAsync(
+          () =>
+            firestoreAppointmentRepository.upsert(activeChurch.id, apptRecord, {
+              actorUid,
+              action: 'WEEKLY_APPOINTMENT_CREATED',
+              targetUid: apptRecord.targetUid,
+              summary: `Issued Weekly Service Leader appointment for "${svcSnap.title}".`,
+            }),
+          'Failed to record Weekly Leader appointment'
+        );
+      }
+
+      if (targetLeader) {
+        const nextHistory = [
+          {
+            id: makeId('ah'),
+            type: TemporaryAppointmentType.WeeklyServiceLeader,
+            title: updatedSvc?.title || 'Weekly Service',
+            periodLabel: updatedSvc?.date || todayIso,
+            appointedByName: actorDisplayName,
+            status: 'Active' as const,
+            date: todayIso,
+          },
+          ...targetLeader.assignmentHistory,
+        ];
+        setAllLeaders((prev) =>
+          prev.map((l) => (l.id === leaderId ? { ...l, assignmentHistory: nextHistory } : l))
+        );
+        persistAsync(
+          () =>
+            firestoreLeaderRepository.update(
+              activeChurch.id,
+              leaderId,
+              { assignmentHistory: nextHistory },
+              actorUid
+            ),
+          'Failed to update leader assignment history'
+        );
+      }
+
+      appendActivityAndNotification(
+        {
+          type: 'appointment',
+          title: `Weekly Leader Appointed: ${targetLeader?.fullName || 'Leader'}`,
+          detail: `Assigned to lead ${updatedSvc?.title || 'Weekly Service'}.`,
+          actorName: actorDisplayName,
+          timestamp: 'Just now',
+          route: 'services',
+        },
+        {
+          category: 'Appointments',
+          title: `Weekly Service Appointment: ${updatedSvc?.title || 'Weekly Service'}`,
+          message: `${targetLeader?.fullName || 'Leader'} assigned as Weekly Service Leader.`,
+          targetRoute: 'services',
+          targetRecordId: serviceId,
+          recipientUid: targetLeader?.linkedUid || '',
+        }
+      );
+
+      pushToast('Weekly Service Leader appointed', `${targetLeader?.fullName} → ${updatedSvc?.title || 'Service'}`);
+    },
+    [
+      services,
+      monthlyPlans,
+      memberships,
+      currentPermanentPosition,
+      demoRole,
+      actorUid,
+      currentDemoLeader?.id,
+      appointments,
+      getLeaderById,
+      actorDisplayName,
+      activeChurch.id,
+      appendActivityAndNotification,
+      persistAsync,
+      pushToast,
+    ]
+  );
+
+  const appointGuestLeader = useCallback(
+    (serviceId: string, guestLeaderId: string) => {
+      const targetSvc = services.find((s) => s.id === serviceId);
+      const targetPlan = monthlyPlans.find((p) => p.id === targetSvc?.monthlyPlanId);
+      const permitted = canAppointGuestLeaderInScope({
+        permanentPosition:
+          memberships && memberships.length > 0
+            ? currentPermanentPosition
+            : (demoRole as unknown as PermanentPosition),
+        uid: actorUid || undefined,
+        leaderId: currentDemoLeader?.id,
+        plan: targetPlan,
+        appointments,
+      });
+
+      if (!permitted) {
+        pushToast(
+          'Guest appointment blocked',
+          'Guest Leader appointments require Church Overseer authorization on this monthly plan.',
+          'warning'
+        );
+        return;
+      }
+
+      const guestLeader = getLeaderById(guestLeaderId);
+      if (!targetSvc || !guestLeader) return;
+      if (targetSvc.guestLeaderIds.includes(guestLeaderId)) return;
+
+      const updatedSvc: WeeklyService = {
+        ...targetSvc,
+        guestLeaderIds: [...targetSvc.guestLeaderIds, guestLeaderId],
+        guestLeaderUids: Array.from(
+          new Set([
+            ...(targetSvc.guestLeaderUids || []),
+            ...(guestLeader.linkedUid ? [guestLeader.linkedUid] : []),
+          ])
+        ),
+      };
+
+      setAllServices((prev) => prev.map((s) => (s.id === serviceId ? updatedSvc : s)));
+      persistAsync(
+        () =>
+          firestoreServicePlanRepository.upsertService(activeChurch.id, updatedSvc, {
+            actorUid,
+            action: 'GUEST_LEADER_APPOINTED',
+            targetUid: guestLeader.linkedUid || '',
+            summary: `Appointed guest leader ${guestLeader.fullName} to "${targetSvc.title}".`,
+          }),
+        'Failed to assign guest leader'
+      );
+
+      const apptRecord: LeadershipAppointment = {
+        id: `appt-g-${serviceId}-${guestLeaderId}-${Date.now().toString(36)}`,
+        churchId: activeChurch.id,
+        appointmentType: TemporaryAppointmentType.GuestLeader,
+        targetLeaderId: guestLeaderId,
+        targetLeaderName: guestLeader.fullName,
+        targetUid: guestLeader.linkedUid || '',
+        planId: targetSvc.monthlyPlanId,
+        serviceId,
+        delegatedWeeklyAuthority: false,
+        allowGuestAppointment: false,
+        appointedByUid: actorUid || 'overseer',
+        appointedByName: actorDisplayName,
+        validFrom: targetSvc.date,
+        validUntil: targetSvc.date,
+        status: 'Active',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        createdByUid: actorUid || 'overseer',
+      };
+      setAllAppointments((prev) => [apptRecord, ...prev]);
+      persistAsync(
+        () =>
+          firestoreAppointmentRepository.upsert(activeChurch.id, apptRecord, {
+            actorUid,
+            action: 'GUEST_APPOINTMENT_CREATED',
+            targetUid: guestLeader.linkedUid || '',
+            summary: `Issued temporary Guest Leader engagement for "${targetSvc.title}".`,
+          }),
+        'Failed to record guest appointment'
+      );
+
+      pushToast('Guest leader assigned', `${guestLeader.fullName} → ${targetSvc.title}`);
+    },
+    [
+      services,
+      monthlyPlans,
+      memberships,
+      currentPermanentPosition,
+      demoRole,
+      actorUid,
+      currentDemoLeader?.id,
+      appointments,
+      getLeaderById,
+      activeChurch.id,
+      actorDisplayName,
+      persistAsync,
+      pushToast,
+    ]
+  );
+
+  const revokeServiceAppointment = useCallback(
+    (
+      serviceId: string,
+      targetType: 'weekly' | 'guest',
+      guestLeaderId?: string,
+      reason = 'Appointment revoked by leadership'
+    ) => {
+      const targetSvc = services.find((s) => s.id === serviceId);
+      if (!targetSvc) return;
+      const targetPlan = monthlyPlans.find((p) => p.id === targetSvc.monthlyPlanId);
+      const permitted =
+        capabilities.canRevokeDelegations ||
+        canAppointWeeklyLeaderInScope({
+          permanentPosition:
+            memberships && memberships.length > 0
+              ? currentPermanentPosition
+              : (demoRole as unknown as PermanentPosition),
+          uid: actorUid || undefined,
+          leaderId: currentDemoLeader?.id,
+          plan: targetPlan,
+          appointments,
+        });
+
+      if (!permitted) {
+        pushToast('Permission denied', 'You are not authorized to revoke this service appointment.', 'warning');
+        return;
+      }
+
+      const updatedSvc: WeeklyService =
+        targetType === 'weekly'
+          ? {
+              ...targetSvc,
+              weeklyLeaderId: '',
+              weeklyLeaderUid: '',
+              appointmentStatus: 'Unassigned',
+            }
+          : {
+              ...targetSvc,
+              guestLeaderIds: targetSvc.guestLeaderIds.filter((id) => id !== guestLeaderId),
+            };
+
+      setAllServices((prev) => prev.map((s) => (s.id === serviceId ? updatedSvc : s)));
+      persistAsync(
+        () =>
+          firestoreServicePlanRepository.upsertService(activeChurch.id, updatedSvc, {
+            actorUid,
+            action: targetType === 'weekly' ? 'WEEKLY_LEADER_REVOKED' : 'GUEST_LEADER_REMOVED',
+            summary: `${targetType === 'weekly' ? 'Revoked weekly leader' : 'Removed guest leader'} on "${updatedSvc.title}": ${reason}`,
+          }),
+        'Failed to revoke service appointment'
+      );
+
+      setAllAppointments((prev) =>
+        prev.map((a) => {
+          const matchesWeekly =
+            targetType === 'weekly' &&
+            a.serviceId === serviceId &&
+            a.appointmentType === TemporaryAppointmentType.WeeklyServiceLeader &&
+            a.status === 'Active';
+          const matchesGuest =
+            targetType === 'guest' &&
+            a.serviceId === serviceId &&
+            a.appointmentType === TemporaryAppointmentType.GuestLeader &&
+            a.targetLeaderId === guestLeaderId &&
+            a.status === 'Active';
+          if (matchesWeekly || matchesGuest) {
+            persistAsync(
+              () => firestoreAppointmentRepository.revoke(activeChurch.id, a.id, actorUid, reason),
+              'Failed to update appointment revocation status'
+            );
+            return {
+              ...a,
+              status: 'Revoked' as const,
+              revokedAt: new Date().toISOString().slice(0, 10),
+              revokedByUid: actorUid,
+              revocationReason: reason,
+            };
+          }
+          return a;
+        })
+      );
+
+      pushToast(
+        targetType === 'weekly' ? 'Weekly leader appointment revoked' : 'Guest leader removed',
+        updatedSvc.title,
+        'info'
+      );
+    },
+    [
+      services,
+      monthlyPlans,
+      capabilities.canRevokeDelegations,
+      memberships,
+      currentPermanentPosition,
+      demoRole,
+      actorUid,
+      currentDemoLeader?.id,
+      appointments,
+      activeChurch.id,
+      persistAsync,
+      pushToast,
+    ]
+  );
+
+  const updateService = useCallback(
+    (serviceId: string, updates: Partial<WeeklyService>) => {
+      let updatedSvc: WeeklyService | undefined;
+      setAllServices((prev) =>
+        prev.map((s) => {
+          if (s.id !== serviceId) return s;
+          updatedSvc = { ...s, ...updates };
+          return updatedSvc;
+        })
+      );
+      if (updatedSvc) {
+        const svcSnap = updatedSvc;
+        persistAsync(
+          () =>
+            firestoreServicePlanRepository.upsertService(activeChurch.id, svcSnap, {
+              actorUid,
+              action: 'SERVICE_UPDATED',
+              summary: `Updated service "${svcSnap.title}".`,
+            }),
+          'Failed to save service update'
+        );
+      }
+      pushToast('Service details updated');
+    },
+    [activeChurch.id, actorUid, persistAsync, pushToast]
+  );
+
+  const toggleServiceChecklistItem = useCallback(
+    (serviceId: string, itemId: string) => {
+      let updatedSvc: WeeklyService | undefined;
+      setAllServices((prev) =>
+        prev.map((s) => {
+          if (s.id !== serviceId) return s;
+          updatedSvc = {
+            ...s,
+            checklist: s.checklist.map((item) =>
+              item.id === itemId ? { ...item, completed: !item.completed } : item
+            ),
+          };
+          return updatedSvc;
+        })
+      );
+      if (updatedSvc) {
+        const svcSnap = updatedSvc;
+        persistAsync(
+          () =>
+            firestoreServicePlanRepository.upsertService(activeChurch.id, svcSnap, {
+              actorUid,
+              action: 'SERVICE_CHECKLIST_UPDATED',
+              summary: `Updated checklist item on "${svcSnap.title}".`,
+            }),
+          'Failed to save checklist update'
+        );
+      }
+    },
+    [activeChurch.id, actorUid, persistAsync]
+  );
+
+  const addServiceChecklistItem = useCallback(
+    (serviceId: string, label: string, assignedGroupId?: string) => {
+      let updatedSvc: WeeklyService | undefined;
+      setAllServices((prev) =>
+        prev.map((s) => {
+          if (s.id !== serviceId) return s;
+          updatedSvc = {
+            ...s,
+            checklist: [
+              ...s.checklist,
+              { id: makeId('chk'), label, assignedGroupId, completed: false },
+            ],
+          };
+          return updatedSvc;
+        })
+      );
+      if (updatedSvc) {
+        const svcSnap = updatedSvc;
+        persistAsync(
+          () =>
+            firestoreServicePlanRepository.upsertService(activeChurch.id, svcSnap, {
+              actorUid,
+              action: 'SERVICE_CHECKLIST_ITEM_ADDED',
+              summary: `Added preparation item "${label}" to "${svcSnap.title}".`,
+            }),
+          'Failed to save checklist item'
+        );
+      }
+      pushToast('Checklist item added');
+    },
+    [activeChurch.id, actorUid, persistAsync, pushToast]
+  );
+
+  const createCalendarEvent = useCallback(
+    (input: Omit<CalendarEvent, 'id' | 'churchId'>): CalendarEvent => {
+      const organizer = getLeaderById(input.organizerId);
+      const created: CalendarEvent = {
+        ...input,
+        id: makeId('evt'),
+        churchId: activeChurch.id,
+        organizerUid: input.organizerUid || organizer?.linkedUid || actorUid || '',
+        status: input.status || 'Scheduled',
+        createdByUid: actorUid || undefined,
+      };
+      setAllEvents((prev) => [...prev, created]);
+      persistAsync(
+        () =>
+          firestoreCalendarRepository.upsert(activeChurch.id, created, {
+            actorUid,
+            action: 'CALENDAR_EVENT_CREATED',
+            summary: `Created calendar event "${created.title}" on ${created.date}.`,
+          }),
+        'Failed to save calendar event'
+      );
+      appendActivityAndNotification(
+        {
+          type: 'schedule',
+          title: `Calendar Event Scheduled: ${created.title}`,
+          detail: `${created.type} · ${created.date} at ${created.startTime}`,
+          actorName: actorDisplayName,
+          timestamp: 'Just now',
+          route: 'calendar',
+        },
+        {
+          category: 'Events',
+          title: `New Event: ${created.title}`,
+          message: `Scheduled for ${created.date} (${created.startTime}–${created.endTime})${created.venue ? ` at ${created.venue}` : ''}.`,
+          targetRoute: 'calendar',
+          targetRecordId: created.id,
+        }
+      );
+      pushToast('Event added to calendar', created.title);
+      return created;
+    },
+    [activeChurch.id, actorDisplayName, actorUid, appendActivityAndNotification, getLeaderById, persistAsync, pushToast]
+  );
+
+  const updateCalendarEvent = useCallback(
+    (eventId: string, updates: Partial<CalendarEvent>) => {
+      let updatedEvt: CalendarEvent | undefined;
+      setAllEvents((prev) =>
+        prev.map((e) => {
+          if (e.id !== eventId) return e;
+          updatedEvt = { ...e, ...updates };
+          return updatedEvt;
+        })
+      );
+      if (updatedEvt) {
+        const evtSnap = updatedEvt;
+        persistAsync(
+          () =>
+            firestoreCalendarRepository.upsert(activeChurch.id, evtSnap, {
+              actorUid,
+              action: 'CALENDAR_EVENT_UPDATED',
+              summary: `Updated calendar event "${evtSnap.title}".`,
+            }),
+          'Failed to update calendar event'
+        );
+      }
+      pushToast('Calendar event updated');
+    },
+    [activeChurch.id, actorUid, persistAsync, pushToast]
+  );
+
+  const createTask = useCallback(
+    (input: Omit<MinistryTask, 'id' | 'churchId' | 'createdAt' | 'history'>): MinistryTask => {
+      const assignee = getLeaderById(input.assigneeId);
+      const assigningLeader = getLeaderById(input.assigningLeaderId);
+      const assigneeName = assignee?.fullName || 'Assignee';
+      const created: MinistryTask = {
+        ...input,
+        id: makeId('tsk'),
+        churchId: activeChurch.id,
+        assigneeUid: input.assigneeUid || assignee?.linkedUid || '',
+        assigningLeaderUid: input.assigningLeaderUid || assigningLeader?.linkedUid || actorUid || '',
+        createdAt: new Date().toISOString().slice(0, 10),
+        createdByUid: actorUid || undefined,
+        history: [
+          {
+            id: makeId('th'),
+            timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+            actorName: actorDisplayName,
+            action: `Assigned task to ${assigneeName}`,
+          },
+        ],
+      };
+      setAllTasks((prev) => [created, ...prev]);
+      persistAsync(
+        () =>
+          firestoreTaskRepository.upsert(activeChurch.id, created, {
+            actorUid,
+            action: 'TASK_ASSIGNED',
+            targetUid: created.assigneeUid || '',
+            summary: `Assigned duty "${created.title}" to ${assigneeName}.`,
+          }),
+        'Failed to save task assignment'
+      );
+
+      appendActivityAndNotification(
+        {
+          type: 'task',
+          title: `Duty Assigned: ${created.title}`,
+          detail: `Assigned to ${assigneeName} · Due ${created.deadline}`,
+          actorName: actorDisplayName,
+          timestamp: 'Just now',
+          route: 'tasks',
+        },
+        {
+          category: 'Task Assignments',
+          title: `New Task Assigned: ${created.title}`,
+          message: `Assigned to ${assigneeName} with deadline ${created.deadline}.`,
+          targetRoute: 'tasks',
+          targetRecordId: created.id,
+          recipientUid: created.assigneeUid || '',
+        }
+      );
+      pushToast('Task assigned', `${created.title} → ${assigneeName}`);
+      return created;
+    },
+    [activeChurch.id, actorDisplayName, actorUid, appendActivityAndNotification, getLeaderById, persistAsync, pushToast]
+  );
+
+  const updateTaskStatus = useCallback(
+    (taskId: string, status: TaskStatus, note?: string) => {
+      const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+      let taskTitle = '';
+      let updatedTask: MinistryTask | undefined;
+      setAllTasks((prev) =>
+        prev.map((t) => {
+          if (t.id !== taskId) return t;
+          taskTitle = t.title;
+          updatedTask = {
+            ...t,
+            status,
+            notes: note !== undefined ? note : t.notes,
+            history: [
+              {
+                id: makeId('th'),
+                timestamp: nowStamp,
+                actorName: actorDisplayName,
+                action: `Updated status to ${status}`,
+              },
+              ...t.history,
+            ],
+          };
+          return updatedTask;
+        })
+      );
+      if (updatedTask) {
+        const snap = updatedTask;
+        persistAsync(
+          () =>
+            firestoreTaskRepository.upsert(activeChurch.id, snap, {
+              actorUid,
+              action: 'TASK_STATUS_UPDATED',
+              targetUid: snap.assigneeUid || '',
+              summary: `Updated task "${snap.title}" status to ${status}.`,
+            }),
+          'Failed to update task status'
+        );
+      }
+      if (status === TaskStatus.Completed) {
+        appendActivityAndNotification(
+          {
+            type: 'completion',
+            title: `Task Completed: ${taskTitle}`,
+            detail: `Marked complete by ${actorDisplayName}.`,
+            actorName: actorDisplayName,
+            timestamp: 'Just now',
+            route: 'tasks',
+          },
+          {
+            category: 'Completed Duties',
+            title: `Task Completed: ${taskTitle}`,
+            message: `${actorDisplayName} marked this duty as completed.`,
+            targetRoute: 'tasks',
+            targetRecordId: taskId,
+          }
+        );
+      }
+      pushToast('Task status updated', `${taskTitle} → ${status}`);
+    },
+    [activeChurch.id, actorDisplayName, actorUid, appendActivityAndNotification, persistAsync, pushToast]
+  );
+
+  const acknowledgeTask = useCallback(
+    (taskId: string) => {
+      const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+      let taskTitle = '';
+      let updatedTask: MinistryTask | undefined;
+      setAllTasks((prev) =>
+        prev.map((t) => {
+          if (t.id !== taskId) return t;
+          taskTitle = t.title;
+          updatedTask = {
+            ...t,
+            status: t.status === TaskStatus.AcknowledgementPending ? TaskStatus.InProgress : t.status,
+            acknowledgedAt: nowStamp,
+            history: [
+              {
+                id: makeId('th'),
+                timestamp: nowStamp,
+                actorName: actorDisplayName,
+                action: 'Acknowledged assignment receipt',
+              },
+              ...t.history,
+            ],
+          };
+          return updatedTask;
+        })
+      );
+      if (updatedTask) {
+        const snap = updatedTask;
+        persistAsync(
+          () =>
+            firestoreTaskRepository.upsert(activeChurch.id, snap, {
+              actorUid,
+              action: 'TASK_ACKNOWLEDGED',
+              targetUid: snap.assigningLeaderUid || '',
+              summary: `${actorDisplayName} acknowledged task "${snap.title}".`,
+            }),
+          'Failed to save task acknowledgement'
+        );
+      }
+      appendActivityAndNotification(
+        {
+          type: 'task',
+          title: `Task Acknowledged: ${taskTitle}`,
+          detail: `${actorDisplayName} acknowledged receipt and moved duty to In Progress.`,
+          actorName: actorDisplayName,
+          timestamp: 'Just now',
+          route: 'tasks',
+        },
+        {
+          category: 'Acknowledgements',
+          title: 'Assignment Acknowledged',
+          message: `${actorDisplayName} acknowledged "${taskTitle}".`,
+          targetRoute: 'tasks',
+          targetRecordId: taskId,
+        }
+      );
+      pushToast('Assignment acknowledged', taskTitle);
+    },
+    [activeChurch.id, actorDisplayName, actorUid, appendActivityAndNotification, persistAsync, pushToast]
+  );
+
+  const updateTask = useCallback(
+    (taskId: string, updates: Partial<MinistryTask>) => {
+      let updatedTask: MinistryTask | undefined;
+      setAllTasks((prev) =>
+        prev.map((t) => {
+          if (t.id !== taskId) return t;
+          updatedTask = { ...t, ...updates };
+          return updatedTask;
+        })
+      );
+      if (updatedTask) {
+        const snap = updatedTask;
+        persistAsync(
+          () =>
+            firestoreTaskRepository.upsert(activeChurch.id, snap, {
+              actorUid,
+              action: 'TASK_UPDATED',
+              targetUid: snap.assigneeUid || '',
+              summary: `Updated task "${snap.title}".`,
+            }),
+          'Failed to update task'
+        );
+      }
+      pushToast('Task updated');
+    },
+    [activeChurch.id, actorUid, persistAsync, pushToast]
+  );
+
+  const markNotificationRead = useCallback(
+    (notificationId: string) => {
+      setAllNotifications((prev) =>
+        prev.map((n) => (n.id === notificationId ? { ...n, isRead: true, status: 'Read' } : n))
+      );
+      persistAsync(
+        () => firestoreNotificationRepository.markRead(activeChurch.id, notificationId, actorUid),
+        'Failed to mark notification read'
+      );
+    },
+    [activeChurch.id, actorUid, persistAsync]
+  );
+
+  const markAllNotificationsRead = useCallback(() => {
+    const unreadIds = notifications.filter((n) => !n.isRead).map((n) => n.id);
+    setAllNotifications((prev) =>
+      prev.map((n) => (n.churchId === activeChurch.id ? { ...n, isRead: true, status: 'Read' } : n))
+    );
+    if (unreadIds.length > 0) {
+      persistAsync(
+        () => firestoreNotificationRepository.markAllRead(activeChurch.id, unreadIds, actorUid),
+        'Failed to mark notifications read'
+      );
+    }
+    pushToast('All notifications marked as read');
+  }, [activeChurch.id, actorUid, notifications, persistAsync, pushToast]);
+
+  const createAnnouncement = useCallback(
+    (input: Omit<Announcement, 'id' | 'churchId' | 'createdAt'>): Announcement => {
+      const author = getLeaderById(input.authorId);
+      const created: Announcement = {
+        ...input,
+        id: makeId('ann'),
+        churchId: activeChurch.id,
+        authorUid: input.authorUid || author?.linkedUid || actorUid || '',
+        createdAt: new Date().toISOString().slice(0, 10),
+        createdByUid: actorUid || undefined,
+      };
+      setAllAnnouncements((prev) => [created, ...prev]);
+      persistAsync(
+        () =>
+          firestoreAnnouncementRepository.upsert(activeChurch.id, created, {
+            actorUid,
+            action: 'ANNOUNCEMENT_CREATED',
+            summary: `Created announcement "${created.title}" (${created.status}).`,
+          }),
+        'Failed to save announcement'
+      );
+      appendActivityAndNotification(
+        {
+          type: 'announcement',
+          title: `${created.status === 'Published' ? 'Announcement Published' : 'Announcement Scheduled'}: ${created.title}`,
+          detail: `Audience: ${created.audience}`,
+          actorName: actorDisplayName,
+          timestamp: 'Just now',
+          route: 'announcements',
+        },
+        created.status === 'Published'
+          ? {
+              category: 'Announcements',
+              title: created.title,
+              message: `Published to ${created.audience}.`,
+              targetRoute: 'announcements',
+              targetRecordId: created.id,
+            }
+          : undefined
+      );
+      pushToast(
+        created.status === 'Published' ? 'Announcement published' : 'Announcement scheduled',
+        created.title
+      );
+      return created;
+    },
+    [activeChurch.id, actorDisplayName, actorUid, appendActivityAndNotification, getLeaderById, persistAsync, pushToast]
+  );
+
+  const toggleAnnouncementPin = useCallback(
+    (announcementId: string) => {
+      let updatedAnn: Announcement | undefined;
+      setAllAnnouncements((prev) =>
+        prev.map((a) => {
+          if (a.id !== announcementId) return a;
+          updatedAnn = { ...a, isPinned: !a.isPinned };
+          return updatedAnn;
+        })
+      );
+      if (updatedAnn) {
+        const snap = updatedAnn;
+        persistAsync(
+          () =>
+            firestoreAnnouncementRepository.upsert(activeChurch.id, snap, {
+              actorUid,
+              action: snap.isPinned ? 'ANNOUNCEMENT_PINNED' : 'ANNOUNCEMENT_UNPINNED',
+              summary: `${snap.isPinned ? 'Pinned' : 'Unpinned'} announcement "${snap.title}".`,
+            }),
+          'Failed to update announcement pin'
+        );
+      }
+    },
+    [activeChurch.id, actorUid, persistAsync]
+  );
+
+  const createMeeting = useCallback(
+    (input: Omit<Meeting, 'id' | 'churchId'>): Meeting => {
+      const organizer = getLeaderById(input.organizerId);
+      const created: Meeting = {
+        ...input,
+        id: makeId('mtg'),
+        churchId: activeChurch.id,
+        organizerUid: input.organizerUid || organizer?.linkedUid || actorUid || '',
+        createdByUid: actorUid || undefined,
+      };
+      setAllMeetings((prev) => [created, ...prev]);
+      persistAsync(
+        () =>
+          firestoreMeetingRepository.upsert(activeChurch.id, created, {
+            actorUid,
+            action: 'MEETING_CREATED',
+            summary: `Scheduled meeting "${created.title}" on ${created.date}.`,
+          }),
+        'Failed to save meeting'
+      );
+
+      const calEvt: CalendarEvent = {
+        id: makeId('evt'),
+        churchId: activeChurch.id,
+        title: created.title,
+        type: 'Meeting',
+        date: created.date,
+        startTime: created.startTime,
+        endTime: created.endTime,
+        venue: created.venue,
+        organizerId: created.organizerId,
+        organizerUid: created.organizerUid,
+        description: created.description,
+        attendeeCount: created.participantIds.length,
+        status: 'Scheduled',
+      };
+      setAllEvents((prev) => [...prev, calEvt]);
+      persistAsync(
+        () =>
+          firestoreCalendarRepository.upsert(activeChurch.id, calEvt, {
+            actorUid,
+            action: 'CALENDAR_EVENT_CREATED',
+            summary: `Calendar synced for meeting "${created.title}".`,
+          }),
+        'Failed to sync meeting to calendar'
+      );
+
+      appendActivityAndNotification(
+        {
+          type: 'meeting',
+          title: `Meeting Scheduled: ${created.title}`,
+          detail: `${created.date} · ${created.startTime}${created.venue ? ` at ${created.venue}` : ''}`,
+          actorName: actorDisplayName,
+          timestamp: 'Just now',
+          route: 'meetings',
+        },
+        {
+          category: 'Events',
+          title: `Meeting Invitation: ${created.title}`,
+          message: `Scheduled for ${created.date} at ${created.startTime}.`,
+          targetRoute: 'meetings',
+          targetRecordId: created.id,
+        }
+      );
+      pushToast('Meeting created and added to calendar', created.title);
+      return created;
+    },
+    [activeChurch.id, actorDisplayName, actorUid, appendActivityAndNotification, getLeaderById, persistAsync, pushToast]
+  );
+
+  const updateMeeting = useCallback(
+    (meetingId: string, updates: Partial<Meeting>) => {
+      let updatedMeeting: Meeting | undefined;
+      setAllMeetings((prev) =>
+        prev.map((m) => {
+          if (m.id !== meetingId) return m;
+          updatedMeeting = { ...m, ...updates };
+          return updatedMeeting;
+        })
+      );
+      if (updatedMeeting) {
+        const snap = updatedMeeting;
+        persistAsync(
+          () =>
+            firestoreMeetingRepository.upsert(activeChurch.id, snap, {
+              actorUid,
+              action: 'MEETING_UPDATED',
+              summary: `Updated meeting "${snap.title}".`,
+            }),
+          'Failed to update meeting'
+        );
+      }
+      pushToast('Meeting updated');
+    },
+    [activeChurch.id, actorUid, persistAsync, pushToast]
+  );
+
+  const saveOperationalReportSnapshot = useCallback(
+    (title: string, periodLabel: string): OperationalReportRecord | null => {
+      if (!capabilities.canViewReports) {
+        pushToast('Permission denied', 'Operational reports require senior leadership access.', 'warning');
+        return null;
+      }
+
+      const totalChecklist = services.reduce((acc, s) => acc + s.checklist.length, 0);
+      const doneChecklist = services.reduce(
+        (acc, s) => acc + s.checklist.filter((c) => c.completed).length,
+        0
+      );
+
+      const snapshot: OperationalReportRecord = {
+        id: makeId('rpt'),
+        churchId: activeChurch.id,
+        title: title.trim() || `${activeChurch.shortName} Operational Snapshot`,
+        periodLabel: periodLabel.trim() || new Date().toISOString().slice(0, 7),
+        status: 'Generated',
+        summaryMetrics: {
+          totalLeaders: leaders.length,
+          activeGroups: groups.length,
+          totalServices: services.length,
+          servicesWithWeeklyLead: services.filter((s) => Boolean(s.weeklyLeaderId)).length,
+          serviceReadinessPct:
+            totalChecklist > 0 ? Math.round((doneChecklist / totalChecklist) * 100) : 0,
+          totalTasks: tasks.length,
+          completedTasks: tasks.filter((t) => t.status === TaskStatus.Completed).length,
+          overdueTasks: tasks.filter((t) => t.status === TaskStatus.Overdue).length,
+          ackPendingTasks: tasks.filter((t) => t.status === TaskStatus.AcknowledgementPending).length,
+          upcomingEvents: calendarEvents.length,
+          meetingsCount: meetings.length,
+        },
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        createdByUid: actorUid || 'leader',
+      };
+
+      setAllReports((prev) => [snapshot, ...prev]);
+      persistAsync(
+        () => firestoreReportRepository.saveReport(activeChurch.id, snapshot, actorUid),
+        'Failed to save operational report'
+      );
+      pushToast('Operational report saved', snapshot.title);
+      return snapshot;
+    },
+    [
+      capabilities.canViewReports,
+      services,
+      activeChurch.id,
+      activeChurch.shortName,
+      leaders.length,
+      groups.length,
+      tasks,
+      calendarEvents.length,
+      meetings.length,
+      actorUid,
+      persistAsync,
+      pushToast,
+    ]
+  );
+
+  const value: ShepherdDeskContextValue = {
+    activeRoute,
+    navigate,
+    selectedRecordId,
+    clearSelectedRecord,
+    theme,
+    toggleTheme,
+    demoRole,
+    setDemoRole,
+    capabilities,
+    currentDemoLeader,
+    actorUid,
+    userEmail: userProfile?.email || '',
+    isLoadingWorkspaceData,
+    workspaceDataError,
+    isOffline,
+    clearWorkspaceDataError,
+    workspaces,
+    activeChurch,
+    switchChurch,
+    createWorkspace,
+    updateChurchProfile,
+    updateChurchSettings,
+    leaders,
+    groups,
+    monthlyPlans,
+    appointments,
+    services,
+    calendarEvents,
+    tasks,
+    notifications,
+    announcements,
+    meetings,
+    activityFeed,
+    reports,
+    auditLogs,
+    getLeaderById,
+    getGroupById,
+    addLeader,
+    updateLeader,
+    createGroup,
+    updateGroup,
+    addGroupActivity,
+    ensureMonthlyPlan,
+    appointMonthlyLeader,
+    revokeMonthlyPlanDelegation,
+    publishMonthlyPlan,
+    createWeeklyService,
+    appointWeeklyLeader,
+    appointGuestLeader,
+    revokeServiceAppointment,
+    updateService,
+    toggleServiceChecklistItem,
+    addServiceChecklistItem,
+    createCalendarEvent,
+    updateCalendarEvent,
+    createTask,
+    updateTaskStatus,
+    acknowledgeTask,
+    updateTask,
+    markNotificationRead,
+    markAllNotificationsRead,
+    createAnnouncement,
+    toggleAnnouncementPin,
+    createMeeting,
+    updateMeeting,
+    saveOperationalReportSnapshot,
+    toasts,
+    pushToast,
+    dismissToast,
+  };
+
+  return <ShepherdDeskContext.Provider value={value}>{children}</ShepherdDeskContext.Provider>;
+};
+
+export function useShepherdDesk() {
+  const ctx = useContext(ShepherdDeskContext);
+  if (!ctx) {
+    throw new Error('useShepherdDesk must be used within ShepherdDeskProvider');
+  }
+  return ctx;
+}

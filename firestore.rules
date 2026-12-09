@@ -1,0 +1,2084 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ── Hardened Global Helpers ─────────────────────────────────────────────
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidPosition(pos) {
+      return pos in [
+        'Church Overseer',
+        'Assistant Pastor',
+        'Minister',
+        'Group Leader',
+        'Team Leader',
+        'Team Member',
+        'Guest'
+      ];
+    }
+
+    function isValidMemberStatus(status) {
+      return status in ['Active', 'Suspended', 'Revoked'];
+    }
+
+    function memberPath(churchId, uid) {
+      return /databases/$(database)/documents/churches/$(churchId)/members/$(uid);
+    }
+
+    function churchPath(churchId) {
+      return /databases/$(database)/documents/churches/$(churchId);
+    }
+
+    function planPath(churchId, planId) {
+      return /databases/$(database)/documents/churches/$(churchId)/monthlyPlans/$(planId);
+    }
+
+    function groupPath(churchId, groupId) {
+      return /databases/$(database)/documents/churches/$(churchId)/groups/$(groupId);
+    }
+
+    function isActiveMember(churchId) {
+      return isSignedIn()
+        && exists(memberPath(churchId, request.auth.uid))
+        && get(memberPath(churchId, request.auth.uid)).data.status == 'Active';
+    }
+
+    function memberPosition(churchId) {
+      return get(memberPath(churchId, request.auth.uid)).data.permanentPosition;
+    }
+
+    function isChurchOverseer(churchId) {
+      return isActiveMember(churchId)
+        && memberPosition(churchId) == 'Church Overseer';
+    }
+
+    function isOverseerOrAssistantPastor(churchId) {
+      return isActiveMember(churchId)
+        && memberPosition(churchId) in ['Church Overseer', 'Assistant Pastor'];
+    }
+
+    function isSeniorLeadership(churchId) {
+      return isActiveMember(churchId)
+        && memberPosition(churchId) in ['Church Overseer', 'Assistant Pastor', 'Minister'];
+    }
+
+    function isMinistryLeadership(churchId) {
+      return isActiveMember(churchId)
+        && memberPosition(churchId) in ['Church Overseer', 'Assistant Pastor', 'Minister', 'Group Leader'];
+    }
+
+    function isNonGuestMember(churchId) {
+      return isActiveMember(churchId)
+        && memberPosition(churchId) != 'Guest';
+    }
+
+    function isAssignedMonthlyLeaderForPlan(churchId, planId) {
+      return isNonGuestMember(churchId)
+        && isValidId(planId)
+        && exists(planPath(churchId, planId))
+        && 'monthlyLeaderUid' in get(planPath(churchId, planId)).data
+        && get(planPath(churchId, planId)).data.monthlyLeaderUid == request.auth.uid;
+    }
+
+    function hasDelegatedWeeklyAuthorityForPlan(churchId, planId) {
+      return isAssignedMonthlyLeaderForPlan(churchId, planId)
+        && get(planPath(churchId, planId)).data.delegatedWeeklyAuthority == true;
+    }
+
+    function hasGuestAuthorityForPlan(churchId, planId) {
+      return isAssignedMonthlyLeaderForPlan(churchId, planId)
+        && get(planPath(churchId, planId)).data.allowGuestAppointmentByMonthlyLeader == true;
+    }
+
+    // ── Phase 2B Identity & Onboarding Blueprints ───────────────────────────
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'firstName',
+          'lastName',
+          'displayName',
+          'avatarUrl',
+          'preferredLanguage',
+          'timezone',
+          'activeChurchId',
+          'onboardingStatus',
+          'termsAcceptedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'firstName',
+          'lastName',
+          'displayName',
+          'avatarUrl',
+          'preferredLanguage',
+          'timezone',
+          'activeChurchId',
+          'onboardingStatus',
+          'termsAcceptedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isValidString(data.firstName, 1, 60)
+        && isValidString(data.lastName, 1, 60)
+        && isValidString(data.displayName, 1, 120)
+        && isValidOptionalString(data.avatarUrl, 110000)
+        && isValidString(data.preferredLanguage, 1, 40)
+        && isValidString(data.timezone, 2, 80)
+        && isValidId(data.activeChurchId)
+        && data.onboardingStatus in ['incomplete', 'completed']
+        && isValidString(data.termsAcceptedAt, 10, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'phoneDialCode',
+          'phoneNumber',
+          'fullPhone',
+          'countryCode',
+          'countryName',
+          'subdivisionLabel',
+          'subdivisionCode',
+          'subdivisionName',
+          'city',
+          'addressLine',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'phoneDialCode',
+          'phoneNumber',
+          'fullPhone',
+          'countryCode',
+          'countryName',
+          'subdivisionLabel',
+          'subdivisionCode',
+          'subdivisionName',
+          'city',
+          'addressLine',
+          'updatedAt'
+        ])
+        && data.uid == userId
+        && isValidString(data.email, 3, 254)
+        && isValidString(data.phoneDialCode, 2, 12)
+        && isValidString(data.phoneNumber, 5, 25)
+        && isValidString(data.fullPhone, 7, 35)
+        && isValidString(data.countryCode, 2, 2)
+        && isValidString(data.countryName, 2, 100)
+        && isValidString(data.subdivisionLabel, 2, 60)
+        && isValidOptionalString(data.subdivisionCode, 20)
+        && isValidString(data.subdivisionName, 2, 100)
+        && isValidString(data.city, 1, 100)
+        && isValidString(data.addressLine, 3, 200)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserMembershipIndex(data, userId, churchId) {
+      return data.keys().hasAll([
+          'uid',
+          'churchId',
+          'churchName',
+          'churchShortName',
+          'churchCity',
+          'churchCountry',
+          'permanentPosition',
+          'status',
+          'joinedAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'churchId',
+          'churchName',
+          'churchShortName',
+          'churchCity',
+          'churchCountry',
+          'permanentPosition',
+          'status',
+          'joinedAt',
+          'updatedAt'
+        ])
+        && data.uid == userId
+        && data.churchId == churchId
+        && isValidId(data.churchId)
+        && isValidString(data.churchName, 2, 120)
+        && isValidString(data.churchShortName, 1, 40)
+        && isValidString(data.churchCity, 1, 100)
+        && isValidString(data.churchCountry, 2, 100)
+        && isValidPosition(data.permanentPosition)
+        && isValidMemberStatus(data.status)
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChurchWorkspace(data, churchId) {
+      return data.keys().hasAll([
+          'id',
+          'name',
+          'shortName',
+          'overseerUid',
+          'countryCode',
+          'countryName',
+          'subdivisionLabel',
+          'subdivisionCode',
+          'subdivisionName',
+          'city',
+          'addressLine',
+          'locationNotes',
+          'contactDialCode',
+          'contactPhone',
+          'fullContactPhone',
+          'contactEmail',
+          'website',
+          'logoUrl',
+          'denominationOrNetwork',
+          'primaryVenue',
+          'motto',
+          'establishedYear',
+          'timezone',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'name',
+          'shortName',
+          'overseerUid',
+          'countryCode',
+          'countryName',
+          'subdivisionLabel',
+          'subdivisionCode',
+          'subdivisionName',
+          'city',
+          'addressLine',
+          'locationNotes',
+          'contactDialCode',
+          'contactPhone',
+          'fullContactPhone',
+          'contactEmail',
+          'website',
+          'logoUrl',
+          'denominationOrNetwork',
+          'primaryVenue',
+          'motto',
+          'establishedYear',
+          'timezone',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id == churchId
+        && isValidId(data.id)
+        && isValidString(data.name, 2, 120)
+        && isValidString(data.shortName, 1, 40)
+        && isValidId(data.overseerUid)
+        && isValidString(data.countryCode, 2, 2)
+        && isValidString(data.countryName, 2, 100)
+        && isValidString(data.subdivisionLabel, 2, 60)
+        && isValidOptionalString(data.subdivisionCode, 20)
+        && isValidString(data.subdivisionName, 2, 100)
+        && isValidString(data.city, 1, 100)
+        && isValidString(data.addressLine, 3, 200)
+        && isValidOptionalString(data.locationNotes, 300)
+        && isValidString(data.contactDialCode, 2, 12)
+        && isValidString(data.contactPhone, 5, 25)
+        && isValidString(data.fullContactPhone, 7, 35)
+        && isValidOptionalString(data.contactEmail, 254)
+        && isValidOptionalString(data.website, 200)
+        && isValidOptionalString(data.logoUrl, 110000)
+        && isValidOptionalString(data.denominationOrNetwork, 120)
+        && isValidOptionalString(data.primaryVenue, 120)
+        && isValidOptionalString(data.motto, 200)
+        && data.establishedYear is int
+        && data.establishedYear >= 1800
+        && data.establishedYear <= 2100
+        && isValidString(data.timezone, 2, 80)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChurchMembership(data, churchId, memberUid) {
+      return data.keys().hasAll([
+          'uid',
+          'churchId',
+          'firstName',
+          'lastName',
+          'displayName',
+          'permanentPosition',
+          'status',
+          'appointedByUid',
+          'joinedAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'churchId',
+          'firstName',
+          'lastName',
+          'displayName',
+          'permanentPosition',
+          'status',
+          'appointedByUid',
+          'joinedAt',
+          'updatedAt'
+        ])
+        && data.uid == memberUid
+        && data.churchId == churchId
+        && isValidId(data.uid)
+        && isValidId(data.churchId)
+        && isValidString(data.firstName, 1, 60)
+        && isValidString(data.lastName, 1, 60)
+        && isValidString(data.displayName, 1, 120)
+        && isValidPosition(data.permanentPosition)
+        && isValidMemberStatus(data.status)
+        && isValidId(data.appointedByUid)
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChurchSettings(data, churchId) {
+      return data.keys().hasAll([
+          'churchId',
+          'tagline',
+          'timezone',
+          'weekStartsOn',
+          'defaultServiceDurationMins',
+          'allowMonthlyLeaderGuestAppointment',
+          'requireTaskAcknowledgement',
+          'serviceCategories',
+          'groupCategories',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'churchId',
+          'tagline',
+          'timezone',
+          'weekStartsOn',
+          'defaultServiceDurationMins',
+          'allowMonthlyLeaderGuestAppointment',
+          'requireTaskAcknowledgement',
+          'serviceCategories',
+          'groupCategories',
+          'updatedAt'
+        ])
+        && data.churchId == churchId
+        && isValidString(data.tagline, 1, 140)
+        && isValidString(data.timezone, 2, 80)
+        && data.weekStartsOn in ['Sunday', 'Monday']
+        && data.defaultServiceDurationMins is int
+        && data.defaultServiceDurationMins >= 15
+        && data.defaultServiceDurationMins <= 480
+        && data.allowMonthlyLeaderGuestAppointment is bool
+        && data.requireTaskAcknowledgement is bool
+        && data.serviceCategories is list
+        && data.serviceCategories.size() > 0
+        && data.serviceCategories.size() <= 20
+        && data.serviceCategories[0] is string
+        && data.groupCategories is list
+        && data.groupCategories.size() > 0
+        && data.groupCategories.size() <= 20
+        && data.groupCategories[0] is string
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, churchId, logId) {
+      return data.keys().hasAll([
+          'id',
+          'churchId',
+          'action',
+          'actorUid',
+          'targetCollection',
+          'targetRecordId',
+          'targetUid',
+          'summary',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'churchId',
+          'action',
+          'actorUid',
+          'targetCollection',
+          'targetRecordId',
+          'targetUid',
+          'summary',
+          'createdAt'
+        ])
+        && data.id == logId
+        && data.churchId == churchId
+        && isValidId(data.id)
+        && isValidString(data.action, 2, 80)
+        && isValidId(data.actorUid)
+        && isValidString(data.targetCollection, 1, 80)
+        && isValidString(data.targetRecordId, 1, 128)
+        && isValidOptionalString(data.targetUid, 128)
+        && isValidString(data.summary, 2, 280)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInvitation(data, churchId, inviteId) {
+      return data.keys().hasAll(['id', 'churchId', 'invitedEmail', 'targetPosition', 'invitedByUid', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'churchId', 'invitedEmail', 'targetPosition', 'invitedByUid', 'status', 'createdAt', 'updatedAt'])
+        && data.id == inviteId
+        && data.churchId == churchId
+        && isValidId(data.id)
+        && isValidString(data.invitedEmail, 3, 254)
+        && data.targetPosition in ['Assistant Pastor', 'Minister', 'Group Leader', 'Team Leader', 'Team Member']
+        && isValidId(data.invitedByUid)
+        && data.status in ['Pending', 'Accepted', 'Revoked', 'Expired']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJoinRequest(data, churchId, requestUid) {
+      return data.keys().hasAll(['uid', 'churchId', 'fullName', 'requestedPosition', 'note', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'churchId', 'fullName', 'requestedPosition', 'note', 'status', 'createdAt', 'updatedAt'])
+        && data.uid == requestUid
+        && data.churchId == churchId
+        && isValidId(data.uid)
+        && isValidString(data.fullName, 2, 120)
+        && data.requestedPosition == 'Team Member'
+        && isValidOptionalString(data.note, 300)
+        && data.status in ['Pending', 'Approved', 'Declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIdempotencyRecord(data, idempotencyDocId) {
+      return data.keys().hasAll(['uid', 'submissionKey', 'churchId', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'submissionKey', 'churchId', 'createdAt'])
+        && isValidId(data.uid)
+        && isValidId(data.submissionKey)
+        && isValidId(data.churchId)
+        && idempotencyDocId == data.uid + '_' + data.submissionKey
+        && data.createdAt is timestamp;
+    }
+
+    // ── Phase 3 Operational Validation Blueprints ───────────────────────────
+    function isValidLeaderProfile(data, churchId, leaderId) {
+      return data.keys().hasAll([
+          'id',
+          'churchId',
+          'fullName',
+          'email',
+          'phone',
+          'permanentPosition',
+          'isGuest',
+          'groupIds',
+          'responsibilities',
+          'bio',
+          'joinedDate',
+          'activeStatus',
+          'assignmentHistory',
+          'createdAt',
+          'updatedAt',
+          'createdByUid'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'churchId',
+          'linkedUid',
+          'fullName',
+          'email',
+          'phone',
+          'avatarUrl',
+          'permanentPosition',
+          'customPositionTitle',
+          'reportsToId',
+          'isGuest',
+          'guestOrganization',
+          'groupIds',
+          'responsibilities',
+          'bio',
+          'joinedDate',
+          'activeStatus',
+          'assignmentHistory',
+          'createdAt',
+          'updatedAt',
+          'createdByUid',
+          'updatedByUid'
+        ])
+        && data.id == leaderId
+        && data.churchId == churchId
+        && isValidId(data.id)
+        && isValidString(data.fullName, 2, 120)
+        && isValidOptionalString(data.email, 254)
+        && isValidOptionalString(data.phone, 40)
+        && isValidPosition(data.permanentPosition)
+        && data.isGuest is bool
+        && data.groupIds is list
+        && data.groupIds.size() <= 50
+        && data.responsibilities is list
+        && data.responsibilities.size() <= 30
+        && isValidOptionalString(data.bio, 1000)
+        && isValidOptionalString(data.joinedDate, 40)
+        && data.activeStatus in ['Active', 'On Leave', 'Visiting']
+        && data.assignmentHistory is list
+        && data.assignmentHistory.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdByUid);
+    }
+
+    function isValidChurchGroup(data, churchId, groupId) {
+      return data.keys().hasAll([
+          'id',
+          'churchId',
+          'name',
+          'category',
+          'description',
+          'leaderId',
+          'memberIds',
+          'meetingSchedule',
+          'activities',
+          'createdAt',
+          'updatedAt',
+          'createdByUid'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'churchId',
+          'name',
+          'category',
+          'description',
+          'leaderId',
+          'leaderUid',
+          'assistantLeaderId',
+          'memberIds',
+          'meetingSchedule',
+          'activities',
+          'status',
+          'createdAt',
+          'updatedAt',
+          'createdByUid',
+          'updatedByUid'
+        ])
+        && data.id == groupId
+        && data.churchId == churchId
+        && isValidId(data.id)
+        && isValidString(data.name, 2, 120)
+        && isValidString(data.category, 1, 80)
+        && isValidOptionalString(data.description, 1000)
+        && isValidOptionalString(data.leaderId, 128)
+        && data.memberIds is list
+        && data.memberIds.size() <= 200
+        && isValidOptionalString(data.meetingSchedule, 160)
+        && data.activities is list
+        && data.activities.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdByUid);
+    }
+
+    function isValidGroupMembershipRecord(data, churchId, groupId, membershipId) {
+      return data.keys().hasAll([
+          'id',
+          'churchId',
+          'groupId',
+          'leaderId',
+          'role',
+          'status',
+          'joinedAt',
+          'createdAt',
+          'updatedAt',
+          'createdByUid'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'churchId',
+          'groupId',
+          'leaderId',
+          'memberUid',
+          'role',
+          'status',
+          'joinedAt',
+          'createdAt',
+          'updatedAt',
+          'createdByUid',
+          'updatedByUid'
+        ])
+        && data.id == membershipId
+        && data.churchId == churchId
+        && data.groupId == groupId
+        && isValidId(data.leaderId)
+        && data.role in ['Group Leader', 'Assistant Leader', 'Member']
+        && data.status in ['Active', 'Removed']
+        && isValidString(data.joinedAt, 4, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdByUid);
+    }
+
+    function isValidMonthlyServicePlan(data, churchId, planId) {
+      return data.keys().hasAll([
+          'id',
+          'churchId',
+          'month',
+          'year',
+          'theme',
+          'appointedById',
+          'delegatedWeeklyAuthority',
+          'allowGuestAppointmentByMonthlyLeader',
+          'publicationStatus',
+          'notes',
+          'history',
+          'createdAt',
+          'updatedAt',
+          'createdByUid'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'churchId',
+          'month',
+          'year',
+          'theme',
+          'monthlyLeaderId',
+          'monthlyLeaderUid',
+          'appointedById',
+          'delegatedWeeklyAuthority',
+          'allowGuestAppointmentByMonthlyLeader',
+          'publicationStatus',
+          'publishedAt',
+          'notes',
+          'history',
+          'createdAt',
+          'updatedAt',
+          'createdByUid',
+          'updatedByUid'
+        ])
+        && data.id == planId
+        && data.churchId == churchId
+        && data.month is int
+        && data.month >= 1
+        && data.month <= 12
+        && data.year is int
+        && data.year >= 2000
+        && data.year <= 2100
+        && isValidString(data.theme, 1, 160)
+        && isValidOptionalString(data.appointedById, 128)
+        && data.delegatedWeeklyAuthority is bool
+        && data.allowGuestAppointmentByMonthlyLeader is bool
+        && data.publicationStatus in ['Draft', 'Published']
+        && isValidOptionalString(data.notes, 1200)
+        && data.history is list
+        && data.history.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdByUid);
+    }
+
+    function isValidLeadershipAppointment(data, churchId, appointmentId) {
+      return data.keys().hasAll([
+          'id',
+          'churchId',
+          'appointmentType',
+          'targetLeaderId',
+          'targetLeaderName',
+          'delegatedWeeklyAuthority',
+          'allowGuestAppointment',
+          'appointedByUid',
+          'appointedByName',
+          'validFrom',
+          'status',
+          'createdAt',
+          'updatedAt',
+          'createdByUid'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'churchId',
+          'appointmentType',
+          'targetLeaderId',
+          'targetLeaderName',
+          'targetUid',
+          'planId',
+          'serviceId',
+          'month',
+          'year',
+          'delegatedWeeklyAuthority',
+          'allowGuestAppointment',
+          'appointedByUid',
+          'appointedByName',
+          'validFrom',
+          'validUntil',
+          'status',
+          'revokedAt',
+          'revokedByUid',
+          'revocationReason',
+          'createdAt',
+          'updatedAt',
+          'createdByUid',
+          'updatedByUid'
+        ])
+        && data.id == appointmentId
+        && data.churchId == churchId
+        && data.appointmentType in ['Monthly Service Leader', 'Weekly Service Leader', 'Guest Leader']
+        && isValidId(data.targetLeaderId)
+        && isValidString(data.targetLeaderName, 1, 120)
+        && data.delegatedWeeklyAuthority is bool
+        && data.allowGuestAppointment is bool
+        && isValidId(data.appointedByUid)
+        && isValidString(data.appointedByName, 1, 120)
+        && isValidString(data.validFrom, 4, 40)
+        && data.status in ['Active', 'Completed', 'Revoked', 'Replaced']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdByUid);
+    }
+
+    function isValidWeeklyService(data, churchId, serviceId) {
+      return data.keys().hasAll([
+          'id',
+          'churchId',
+          'monthlyPlanId',
+          'weekNumber',
+          'title',
+          'category',
+          'date',
+          'startTime',
+          'endTime',
+          'venue',
+          'monthlyLeaderId',
+          'guestLeaderIds',
+          'assignedGroupIds',
+          'description',
+          'checklist',
+          'status',
+          'appointmentStatus',
+          'createdAt',
+          'updatedAt',
+          'createdByUid'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'churchId',
+          'monthlyPlanId',
+          'weekNumber',
+          'title',
+          'category',
+          'date',
+          'startTime',
+          'endTime',
+          'venue',
+          'monthlyLeaderId',
+          'monthlyLeaderUid',
+          'weeklyLeaderId',
+          'weeklyLeaderUid',
+          'guestLeaderIds',
+          'guestLeaderUids',
+          'assignedGroupIds',
+          'description',
+          'checklist',
+          'status',
+          'appointmentStatus',
+          'createdAt',
+          'updatedAt',
+          'createdByUid',
+          'updatedByUid'
+        ])
+        && data.id == serviceId
+        && data.churchId == churchId
+        && isValidId(data.monthlyPlanId)
+        && data.weekNumber is int
+        && data.weekNumber >= 1
+        && data.weekNumber <= 6
+        && isValidString(data.title, 2, 140)
+        && isValidString(data.category, 1, 80)
+        && isValidString(data.date, 8, 20)
+        && isValidString(data.startTime, 3, 20)
+        && isValidString(data.endTime, 3, 20)
+        && isValidOptionalString(data.venue, 160)
+        && isValidOptionalString(data.monthlyLeaderId, 128)
+        && data.guestLeaderIds is list
+        && data.guestLeaderIds.size() <= 15
+        && data.assignedGroupIds is list
+        && data.assignedGroupIds.size() <= 40
+        && isValidOptionalString(data.description, 1200)
+        && data.checklist is list
+        && data.checklist.size() <= 60
+        && data.status in ['Draft', 'Scheduled', 'Confirmed', 'Completed']
+        && data.appointmentStatus in ['Unassigned', 'Pending Confirmation', 'Confirmed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdByUid);
+    }
+
+    function isValidCalendarEvent(data, churchId, eventId) {
+      return data.keys().hasAll([
+          'id',
+          'churchId',
+          'title',
+          'type',
+          'date',
+          'startTime',
+          'endTime',
+          'venue',
+          'organizerId',
+          'description',
+          'createdAt',
+          'updatedAt',
+          'createdByUid'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'churchId',
+          'title',
+          'type',
+          'date',
+          'startTime',
+          'endTime',
+          'venue',
+          'organizerId',
+          'organizerUid',
+          'relatedGroupId',
+          'relatedServiceId',
+          'description',
+          'attendeeCount',
+          'status',
+          'createdAt',
+          'updatedAt',
+          'createdByUid',
+          'updatedByUid'
+        ])
+        && data.id == eventId
+        && data.churchId == churchId
+        && isValidString(data.title, 2, 140)
+        && data.type in [
+          'Regular Service',
+          'Midweek Service',
+          'Special Service',
+          'Conference',
+          'Meeting',
+          'Rehearsal',
+          'Group Activity',
+          'Leadership Appointment',
+          'Task Deadline',
+          'Guest Engagement'
+        ]
+        && isValidString(data.date, 8, 20)
+        && isValidString(data.startTime, 3, 20)
+        && isValidString(data.endTime, 3, 20)
+        && isValidOptionalString(data.venue, 160)
+        && isValidOptionalString(data.organizerId, 128)
+        && isValidOptionalString(data.description, 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdByUid);
+    }
+
+    function isValidMinistryTask(data, churchId, taskId) {
+      return data.keys().hasAll([
+          'id',
+          'churchId',
+          'title',
+          'description',
+          'assigneeId',
+          'assigningLeaderId',
+          'deadline',
+          'priority',
+          'status',
+          'notes',
+          'history',
+          'createdAt',
+          'updatedAt',
+          'createdByUid'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'churchId',
+          'title',
+          'description',
+          'assigneeId',
+          'assigneeUid',
+          'assigningLeaderId',
+          'assigningLeaderUid',
+          'groupId',
+          'serviceId',
+          'eventId',
+          'deadline',
+          'priority',
+          'status',
+          'acknowledgedAt',
+          'notes',
+          'history',
+          'createdAt',
+          'updatedAt',
+          'createdByUid',
+          'updatedByUid'
+        ])
+        && data.id == taskId
+        && data.churchId == churchId
+        && isValidString(data.title, 2, 140)
+        && isValidOptionalString(data.description, 1200)
+        && isValidOptionalString(data.assigneeId, 128)
+        && isValidOptionalString(data.assigningLeaderId, 128)
+        && isValidString(data.deadline, 8, 20)
+        && data.priority in ['Low', 'Medium', 'High', 'Urgent']
+        && data.status in ['Not Started', 'Acknowledgement Pending', 'In Progress', 'Completed', 'Overdue', 'Cancelled']
+        && isValidOptionalString(data.notes, 1200)
+        && data.history is list
+        && data.history.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdByUid);
+    }
+
+    function isValidMeeting(data, churchId, meetingId) {
+      return data.keys().hasAll([
+          'id',
+          'churchId',
+          'title',
+          'description',
+          'date',
+          'startTime',
+          'endTime',
+          'venue',
+          'organizerId',
+          'participantIds',
+          'agenda',
+          'minutes',
+          'actionItems',
+          'status',
+          'createdAt',
+          'updatedAt',
+          'createdByUid'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'churchId',
+          'title',
+          'description',
+          'date',
+          'startTime',
+          'endTime',
+          'venue',
+          'organizerId',
+          'organizerUid',
+          'participantIds',
+          'agenda',
+          'minutes',
+          'actionItems',
+          'status',
+          'createdAt',
+          'updatedAt',
+          'createdByUid',
+          'updatedByUid'
+        ])
+        && data.id == meetingId
+        && data.churchId == churchId
+        && isValidString(data.title, 2, 140)
+        && isValidOptionalString(data.description, 1000)
+        && isValidString(data.date, 8, 20)
+        && isValidString(data.startTime, 3, 20)
+        && isValidString(data.endTime, 3, 20)
+        && isValidOptionalString(data.venue, 160)
+        && isValidOptionalString(data.organizerId, 128)
+        && data.participantIds is list
+        && data.participantIds.size() <= 100
+        && data.agenda is list
+        && data.agenda.size() <= 50
+        && isValidOptionalString(data.minutes, 5000)
+        && data.actionItems is list
+        && data.actionItems.size() <= 100
+        && data.status in ['Scheduled', 'In Progress', 'Completed', 'Cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdByUid);
+    }
+
+    function isValidAnnouncement(data, churchId, announcementId) {
+      return data.keys().hasAll([
+          'id',
+          'churchId',
+          'title',
+          'body',
+          'authorId',
+          'audience',
+          'status',
+          'publishDate',
+          'isPinned',
+          'createdAt',
+          'updatedAt',
+          'createdByUid'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'churchId',
+          'title',
+          'body',
+          'authorId',
+          'authorUid',
+          'audience',
+          'targetGroupIds',
+          'targetLeaderIds',
+          'status',
+          'publishDate',
+          'expirationDate',
+          'isPinned',
+          'createdAt',
+          'updatedAt',
+          'createdByUid',
+          'updatedByUid'
+        ])
+        && data.id == announcementId
+        && data.churchId == churchId
+        && isValidString(data.title, 2, 140)
+        && isValidString(data.body, 2, 3000)
+        && isValidOptionalString(data.authorId, 128)
+        && data.audience in [
+          'All Church Leadership',
+          'Assistant Pastors',
+          'Ministers',
+          'Selected Groups',
+          'Selected Leaders',
+          'Specific Service Teams'
+        ]
+        && data.status in ['Published', 'Scheduled']
+        && isValidString(data.publishDate, 8, 20)
+        && data.isPinned is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdByUid);
+    }
+
+    function isValidNotification(data, churchId, notificationId) {
+      return data.keys().hasAll([
+          'id',
+          'churchId',
+          'category',
+          'title',
+          'message',
+          'timestamp',
+          'isRead',
+          'targetRoute',
+          'createdAt',
+          'updatedAt',
+          'createdByUid'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'churchId',
+          'recipientUid',
+          'category',
+          'title',
+          'message',
+          'timestamp',
+          'isRead',
+          'targetRoute',
+          'targetRecordId',
+          'status',
+          'createdAt',
+          'updatedAt',
+          'createdByUid'
+        ])
+        && data.id == notificationId
+        && data.churchId == churchId
+        && data.category in [
+          'Appointments',
+          'Task Assignments',
+          'Acknowledgements',
+          'Deadlines',
+          'Schedule Changes',
+          'Events',
+          'Announcements',
+          'Completed Duties'
+        ]
+        && isValidString(data.title, 2, 140)
+        && isValidString(data.message, 2, 500)
+        && isValidOptionalString(data.timestamp, 40)
+        && data.isRead is bool
+        && isValidString(data.targetRoute, 2, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdByUid);
+    }
+
+    function isValidActivityFeedItem(data, churchId, activityId) {
+      return data.keys().hasAll([
+          'id',
+          'churchId',
+          'type',
+          'title',
+          'detail',
+          'actorName',
+          'timestamp',
+          'route',
+          'createdAt',
+          'createdByUid'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'churchId',
+          'type',
+          'title',
+          'detail',
+          'actorName',
+          'timestamp',
+          'route',
+          'createdAt',
+          'createdByUid'
+        ])
+        && data.id == activityId
+        && data.churchId == churchId
+        && data.type in ['appointment', 'task', 'completion', 'schedule', 'announcement', 'meeting']
+        && isValidString(data.title, 2, 140)
+        && isValidString(data.detail, 1, 400)
+        && isValidString(data.actorName, 1, 120)
+        && isValidOptionalString(data.timestamp, 40)
+        && isValidString(data.route, 2, 40)
+        && data.createdAt is timestamp
+        && isValidId(data.createdByUid);
+    }
+
+    function isValidOperationalReport(data, churchId, reportId) {
+      return data.keys().hasAll([
+          'id',
+          'churchId',
+          'title',
+          'periodLabel',
+          'status',
+          'summaryMetrics',
+          'createdAt',
+          'updatedAt',
+          'createdByUid'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'churchId',
+          'title',
+          'periodLabel',
+          'status',
+          'summaryMetrics',
+          'createdAt',
+          'updatedAt',
+          'createdByUid',
+          'updatedByUid'
+        ])
+        && data.id == reportId
+        && data.churchId == churchId
+        && isValidString(data.title, 2, 160)
+        && isValidString(data.periodLabel, 2, 80)
+        && data.status in ['Generated', 'Archived']
+        && data.summaryMetrics is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdByUid);
+    }
+
+    // ── User Profile & PII Isolation ────────────────────────────────────────
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+
+      allow create: if isEmailVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isEmailVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'firstName',
+          'lastName',
+          'displayName',
+          'avatarUrl',
+          'preferredLanguage',
+          'timezone',
+          'activeChurchId',
+          'onboardingStatus',
+          'termsAcceptedAt',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if isSignedIn() && existing().uid == request.auth.uid;
+
+        allow create: if isEmailVerified()
+          && isValidId(userId)
+          && docId == 'profile'
+          && isOwner(userId)
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().updatedAt == request.time;
+
+        allow update: if isEmailVerified()
+          && isValidId(userId)
+          && docId == 'profile'
+          && isOwner(userId)
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'email',
+            'phoneDialCode',
+            'phoneNumber',
+            'fullPhone',
+            'countryCode',
+            'countryName',
+            'subdivisionLabel',
+            'subdivisionCode',
+            'subdivisionName',
+            'city',
+            'addressLine',
+            'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+
+      match /memberships/{churchId} {
+        allow get: if isValidId(userId) && isValidId(churchId) && isOwner(userId);
+        allow list: if isSignedIn() && existing().uid == request.auth.uid;
+
+        allow create: if isEmailVerified()
+          && isValidId(userId)
+          && isValidId(churchId)
+          && isOwner(userId)
+          && isValidUserMembershipIndex(incoming(), userId, churchId)
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && getAfter(memberPath(churchId, userId)).data.uid == userId
+          && getAfter(memberPath(churchId, userId)).data.status == incoming().status
+          && getAfter(memberPath(churchId, userId)).data.permanentPosition == incoming().permanentPosition;
+
+        allow update: if isEmailVerified()
+          && isValidId(userId)
+          && isValidId(churchId)
+          && isChurchOverseer(churchId)
+          && isValidUserMembershipIndex(incoming(), userId, churchId)
+          && incoming().uid == existing().uid
+          && incoming().churchId == existing().churchId
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'churchName',
+            'churchShortName',
+            'churchCity',
+            'churchCountry',
+            'permanentPosition',
+            'status',
+            'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+    }
+
+    // ── Onboarding Idempotency Locks ────────────────────────────────────────
+    match /onboardingIdempotency/{idempotencyDocId} {
+      allow get: if isValidId(idempotencyDocId)
+        && isSignedIn()
+        && existing().uid == request.auth.uid;
+
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+
+      allow create: if isEmailVerified()
+        && isValidId(idempotencyDocId)
+        && isValidIdempotencyRecord(incoming(), idempotencyDocId)
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(churchPath(incoming().churchId));
+
+      allow update, delete: if false;
+    }
+
+    // ── Multi-Tenant Church Workspaces & Operational Collections ───────────
+    match /churches/{churchId} {
+      allow get: if isValidId(churchId) && isActiveMember(churchId);
+      allow list: if isSignedIn() && existing().overseerUid == request.auth.uid;
+
+      // Initial Church Workspace + Overseer atomic bootstrap only
+      allow create: if isEmailVerified()
+        && isValidId(churchId)
+        && isValidChurchWorkspace(incoming(), churchId)
+        && !exists(churchPath(churchId))
+        && incoming().overseerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && getAfter(memberPath(churchId, request.auth.uid)).data.uid == request.auth.uid
+        && getAfter(memberPath(churchId, request.auth.uid)).data.permanentPosition == 'Church Overseer'
+        && getAfter(memberPath(churchId, request.auth.uid)).data.status == 'Active';
+
+      allow update: if isEmailVerified()
+        && isValidId(churchId)
+        && isValidChurchWorkspace(incoming(), churchId)
+        && isChurchOverseer(churchId)
+        && incoming().id == existing().id
+        && incoming().overseerUid == existing().overseerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'shortName',
+          'countryCode',
+          'countryName',
+          'subdivisionLabel',
+          'subdivisionCode',
+          'subdivisionName',
+          'city',
+          'addressLine',
+          'locationNotes',
+          'contactDialCode',
+          'contactPhone',
+          'fullContactPhone',
+          'contactEmail',
+          'website',
+          'logoUrl',
+          'denominationOrNetwork',
+          'primaryVenue',
+          'motto',
+          'establishedYear',
+          'timezone',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+
+      match /members/{memberUid} {
+        allow get: if isValidId(churchId)
+          && isValidId(memberUid)
+          && (isOwner(memberUid) || isActiveMember(churchId));
+
+        allow list: if isActiveMember(churchId);
+
+        allow create: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(memberUid)
+          && isValidChurchMembership(incoming(), churchId, memberUid)
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (
+              memberUid == request.auth.uid
+              && !exists(churchPath(churchId))
+              && incoming().permanentPosition == 'Church Overseer'
+              && incoming().status == 'Active'
+              && incoming().appointedByUid == request.auth.uid
+              && getAfter(churchPath(churchId)).data.overseerUid == request.auth.uid
+            )
+            || (
+              isChurchOverseer(churchId)
+              && incoming().permanentPosition != 'Church Overseer'
+              && incoming().appointedByUid == request.auth.uid
+            )
+          );
+
+        allow update: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(memberUid)
+          && isValidChurchMembership(incoming(), churchId, memberUid)
+          && isChurchOverseer(churchId)
+          && incoming().uid == existing().uid
+          && incoming().churchId == existing().churchId
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'firstName',
+            'lastName',
+            'displayName',
+            'permanentPosition',
+            'status',
+            'appointedByUid',
+            'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+
+      match /settings/{settingId} {
+        allow get: if isValidId(churchId) && isValidId(settingId) && isActiveMember(churchId);
+        allow list: if isActiveMember(churchId);
+
+        allow create: if isEmailVerified()
+          && isValidId(churchId)
+          && settingId == 'default'
+          && isValidChurchSettings(incoming(), churchId)
+          && incoming().updatedAt == request.time
+          && (
+            (
+              !exists(churchPath(churchId))
+              && getAfter(churchPath(churchId)).data.overseerUid == request.auth.uid
+            )
+            || isChurchOverseer(churchId)
+          );
+
+        allow update: if isEmailVerified()
+          && isValidId(churchId)
+          && settingId == 'default'
+          && isValidChurchSettings(incoming(), churchId)
+          && isChurchOverseer(churchId)
+          && incoming().churchId == existing().churchId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'tagline',
+            'timezone',
+            'weekStartsOn',
+            'defaultServiceDurationMins',
+            'allowMonthlyLeaderGuestAppointment',
+            'requireTaskAcknowledgement',
+            'serviceCategories',
+            'groupCategories',
+            'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+
+      match /leaders/{leaderId} {
+        allow get: if isValidId(churchId) && isValidId(leaderId) && isActiveMember(churchId);
+        allow list: if isActiveMember(churchId);
+
+        allow create: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(leaderId)
+          && isValidLeaderProfile(incoming(), churchId, leaderId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isChurchOverseer(churchId)
+            || (
+              isOverseerOrAssistantPastor(churchId)
+              && incoming().permanentPosition != 'Church Overseer'
+            )
+          );
+
+        allow update: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(leaderId)
+          && isValidLeaderProfile(incoming(), churchId, leaderId)
+          && incoming().id == existing().id
+          && incoming().churchId == existing().churchId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().updatedAt == request.time
+          && (
+            isChurchOverseer(churchId)
+            || (
+              isOverseerOrAssistantPastor(churchId)
+              && incoming().permanentPosition == existing().permanentPosition
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'fullName',
+                'email',
+                'phone',
+                'avatarUrl',
+                'customPositionTitle',
+                'reportsToId',
+                'guestOrganization',
+                'groupIds',
+                'responsibilities',
+                'bio',
+                'joinedDate',
+                'activeStatus',
+                'assignmentHistory',
+                'updatedAt',
+                'updatedByUid'
+              ])
+            )
+            || (
+              isMinistryLeadership(churchId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'assignmentHistory',
+                'groupIds',
+                'updatedAt',
+                'updatedByUid'
+              ])
+            )
+          );
+
+        allow delete: if isEmailVerified() && isValidId(churchId) && isChurchOverseer(churchId);
+      }
+
+      match /groups/{groupId} {
+        allow get: if isValidId(churchId) && isValidId(groupId) && isActiveMember(churchId);
+        allow list: if isActiveMember(churchId);
+
+        allow create: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(groupId)
+          && isOverseerOrAssistantPastor(churchId)
+          && isValidChurchGroup(incoming(), churchId, groupId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(groupId)
+          && isValidChurchGroup(incoming(), churchId, groupId)
+          && incoming().id == existing().id
+          && incoming().churchId == existing().churchId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().updatedAt == request.time
+          && (
+            isOverseerOrAssistantPastor(churchId)
+            || (
+              isMinistryLeadership(churchId)
+              && existing().leaderUid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'description',
+                'memberIds',
+                'meetingSchedule',
+                'activities',
+                'updatedAt',
+                'updatedByUid'
+              ])
+            )
+          );
+
+        allow delete: if isEmailVerified() && isValidId(churchId) && isChurchOverseer(churchId);
+
+        match /members/{membershipId} {
+          allow get: if isValidId(churchId) && isValidId(groupId) && isValidId(membershipId) && isActiveMember(churchId);
+          allow list: if isActiveMember(churchId);
+
+          allow create: if isEmailVerified()
+            && isValidId(churchId)
+            && isValidId(groupId)
+            && isValidId(membershipId)
+            && isValidGroupMembershipRecord(incoming(), churchId, groupId, membershipId)
+            && incoming().createdByUid == request.auth.uid
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && (
+              isOverseerOrAssistantPastor(churchId)
+              || (
+                isMinistryLeadership(churchId)
+                && exists(groupPath(churchId, groupId))
+                && get(groupPath(churchId, groupId)).data.leaderUid == request.auth.uid
+              )
+            );
+
+          allow update: if isEmailVerified()
+            && isValidId(churchId)
+            && isValidId(groupId)
+            && isValidId(membershipId)
+            && isValidGroupMembershipRecord(incoming(), churchId, groupId, membershipId)
+            && incoming().id == existing().id
+            && incoming().churchId == existing().churchId
+            && incoming().groupId == existing().groupId
+            && incoming().createdAt == existing().createdAt
+            && incoming().createdByUid == existing().createdByUid
+            && incoming().updatedAt == request.time
+            && (
+              isOverseerOrAssistantPastor(churchId)
+              || (
+                isMinistryLeadership(churchId)
+                && exists(groupPath(churchId, groupId))
+                && get(groupPath(churchId, groupId)).data.leaderUid == request.auth.uid
+              )
+            );
+
+          allow delete: if isEmailVerified() && isValidId(churchId) && isChurchOverseer(churchId);
+        }
+      }
+
+      match /monthlyPlans/{planId} {
+        allow get: if isValidId(churchId) && isValidId(planId) && isActiveMember(churchId);
+        allow list: if isActiveMember(churchId);
+
+        allow create: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(planId)
+          && isChurchOverseer(churchId)
+          && isValidMonthlyServicePlan(incoming(), churchId, planId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(planId)
+          && isValidMonthlyServicePlan(incoming(), churchId, planId)
+          && incoming().id == existing().id
+          && incoming().churchId == existing().churchId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().updatedAt == request.time
+          && (
+            isChurchOverseer(churchId)
+            || (
+              isAssignedMonthlyLeaderForPlan(churchId, planId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'theme',
+                'notes',
+                'history',
+                'updatedAt',
+                'updatedByUid'
+              ])
+            )
+          );
+
+        allow delete: if false;
+      }
+
+      match /appointments/{appointmentId} {
+        allow get: if isValidId(churchId) && isValidId(appointmentId) && isActiveMember(churchId);
+        allow list: if isActiveMember(churchId);
+
+        allow create: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(appointmentId)
+          && isValidLeadershipAppointment(incoming(), churchId, appointmentId)
+          && incoming().appointedByUid == request.auth.uid
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isChurchOverseer(churchId)
+            || (
+              incoming().appointmentType == 'Weekly Service Leader'
+              && 'planId' in incoming()
+              && hasDelegatedWeeklyAuthorityForPlan(churchId, incoming().planId)
+            )
+            || (
+              incoming().appointmentType == 'Guest Leader'
+              && 'planId' in incoming()
+              && hasGuestAuthorityForPlan(churchId, incoming().planId)
+            )
+          );
+
+        allow update: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(appointmentId)
+          && isValidLeadershipAppointment(incoming(), churchId, appointmentId)
+          && incoming().id == existing().id
+          && incoming().churchId == existing().churchId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().updatedAt == request.time
+          && (
+            isChurchOverseer(churchId)
+            || (
+              existing().appointmentType in ['Weekly Service Leader', 'Guest Leader']
+              && 'planId' in existing()
+              && isAssignedMonthlyLeaderForPlan(churchId, existing().planId)
+            )
+          );
+
+        allow delete: if false;
+      }
+
+      match /services/{serviceId} {
+        allow get: if isValidId(churchId) && isValidId(serviceId) && isActiveMember(churchId);
+        allow list: if isActiveMember(churchId);
+
+        allow create: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(serviceId)
+          && isValidWeeklyService(incoming(), churchId, serviceId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isChurchOverseer(churchId)
+            || (
+              isAssignedMonthlyLeaderForPlan(churchId, incoming().monthlyPlanId)
+              && (
+                !('weeklyLeaderId' in incoming())
+                || incoming().weeklyLeaderId == ''
+                || hasDelegatedWeeklyAuthorityForPlan(churchId, incoming().monthlyPlanId)
+              )
+              && (
+                incoming().guestLeaderIds.size() == 0
+                || hasGuestAuthorityForPlan(churchId, incoming().monthlyPlanId)
+              )
+            )
+          );
+
+        allow update: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(serviceId)
+          && isValidWeeklyService(incoming(), churchId, serviceId)
+          && incoming().id == existing().id
+          && incoming().churchId == existing().churchId
+          && incoming().monthlyPlanId == existing().monthlyPlanId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().updatedAt == request.time
+          && (
+            isChurchOverseer(churchId)
+            || (
+              isAssignedMonthlyLeaderForPlan(churchId, existing().monthlyPlanId)
+              && !incoming().diff(existing()).affectedKeys().hasAny(['monthlyLeaderId', 'monthlyLeaderUid'])
+              && (
+                !incoming().diff(existing()).affectedKeys().hasAny(['weeklyLeaderId', 'weeklyLeaderUid'])
+                || hasDelegatedWeeklyAuthorityForPlan(churchId, existing().monthlyPlanId)
+              )
+              && (
+                !incoming().diff(existing()).affectedKeys().hasAny(['guestLeaderIds', 'guestLeaderUids'])
+                || hasGuestAuthorityForPlan(churchId, existing().monthlyPlanId)
+              )
+            )
+            || (
+              isNonGuestMember(churchId)
+              && 'weeklyLeaderUid' in existing()
+              && existing().weeklyLeaderUid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'description',
+                'checklist',
+                'assignedGroupIds',
+                'status',
+                'appointmentStatus',
+                'updatedAt',
+                'updatedByUid'
+              ])
+            )
+          );
+
+        allow delete: if isEmailVerified() && isValidId(churchId) && isChurchOverseer(churchId);
+      }
+
+      match /calendarEvents/{eventId} {
+        allow get: if isValidId(churchId) && isValidId(eventId) && isActiveMember(churchId);
+        allow list: if isActiveMember(churchId);
+
+        allow create: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(eventId)
+          && isNonGuestMember(churchId)
+          && memberPosition(churchId) in ['Church Overseer', 'Assistant Pastor', 'Minister', 'Group Leader']
+          && isValidCalendarEvent(incoming(), churchId, eventId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(eventId)
+          && isNonGuestMember(churchId)
+          && isValidCalendarEvent(incoming(), churchId, eventId)
+          && incoming().id == existing().id
+          && incoming().churchId == existing().churchId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().updatedAt == request.time
+          && (
+            isSeniorLeadership(churchId)
+            || existing().createdByUid == request.auth.uid
+            || ('organizerUid' in existing() && existing().organizerUid == request.auth.uid)
+          );
+
+        allow delete: if isEmailVerified() && isValidId(churchId) && isChurchOverseer(churchId);
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isValidId(churchId) && isValidId(taskId) && isActiveMember(churchId);
+        allow list: if isActiveMember(churchId);
+
+        allow create: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(taskId)
+          && isNonGuestMember(churchId)
+          && memberPosition(churchId) in ['Church Overseer', 'Assistant Pastor', 'Minister', 'Group Leader', 'Team Leader']
+          && isValidMinistryTask(incoming(), churchId, taskId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(taskId)
+          && isNonGuestMember(churchId)
+          && isValidMinistryTask(incoming(), churchId, taskId)
+          && incoming().id == existing().id
+          && incoming().churchId == existing().churchId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().updatedAt == request.time
+          && (
+            isSeniorLeadership(churchId)
+            || existing().createdByUid == request.auth.uid
+            || ('assigningLeaderUid' in existing() && existing().assigningLeaderUid == request.auth.uid)
+            || (
+              'assigneeUid' in existing()
+              && existing().assigneeUid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status',
+                'acknowledgedAt',
+                'notes',
+                'history',
+                'updatedAt',
+                'updatedByUid'
+              ])
+            )
+          );
+
+        allow delete: if isEmailVerified() && isValidId(churchId) && isChurchOverseer(churchId);
+      }
+
+      match /meetings/{meetingId} {
+        allow get: if isValidId(churchId) && isValidId(meetingId) && isActiveMember(churchId);
+        allow list: if isActiveMember(churchId);
+
+        allow create: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(meetingId)
+          && isMinistryLeadership(churchId)
+          && isValidMeeting(incoming(), churchId, meetingId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(meetingId)
+          && isNonGuestMember(churchId)
+          && isValidMeeting(incoming(), churchId, meetingId)
+          && incoming().id == existing().id
+          && incoming().churchId == existing().churchId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().updatedAt == request.time
+          && (
+            isSeniorLeadership(churchId)
+            || existing().createdByUid == request.auth.uid
+            || ('organizerUid' in existing() && existing().organizerUid == request.auth.uid)
+          );
+
+        allow delete: if isEmailVerified() && isValidId(churchId) && isChurchOverseer(churchId);
+      }
+
+      match /announcements/{announcementId} {
+        allow get: if isValidId(churchId) && isValidId(announcementId) && isActiveMember(churchId);
+        allow list: if isActiveMember(churchId);
+
+        allow create: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(announcementId)
+          && isMinistryLeadership(churchId)
+          && isValidAnnouncement(incoming(), churchId, announcementId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(announcementId)
+          && isMinistryLeadership(churchId)
+          && isValidAnnouncement(incoming(), churchId, announcementId)
+          && incoming().id == existing().id
+          && incoming().churchId == existing().churchId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().updatedAt == request.time
+          && (
+            isSeniorLeadership(churchId)
+            || existing().createdByUid == request.auth.uid
+            || ('authorUid' in existing() && existing().authorUid == request.auth.uid)
+          );
+
+        allow delete: if isEmailVerified() && isValidId(churchId) && isChurchOverseer(churchId);
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(churchId)
+          && isValidId(notificationId)
+          && isActiveMember(churchId)
+          && (!('recipientUid' in existing()) || existing().recipientUid == '' || existing().recipientUid == request.auth.uid);
+
+        allow list: if isActiveMember(churchId);
+
+        allow create: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(notificationId)
+          && isNonGuestMember(churchId)
+          && isValidNotification(incoming(), churchId, notificationId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(notificationId)
+          && isActiveMember(churchId)
+          && isValidNotification(incoming(), churchId, notificationId)
+          && incoming().id == existing().id
+          && incoming().churchId == existing().churchId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'status', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      match /activityFeed/{activityId} {
+        allow get: if isValidId(churchId) && isValidId(activityId) && isActiveMember(churchId);
+        allow list: if isActiveMember(churchId);
+
+        allow create: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(activityId)
+          && isNonGuestMember(churchId)
+          && isValidActivityFeedItem(incoming(), churchId, activityId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time;
+
+        allow update, delete: if false;
+      }
+
+      match /reports/{reportId} {
+        allow get: if isValidId(churchId) && isValidId(reportId) && isSeniorLeadership(churchId);
+        allow list: if isSeniorLeadership(churchId);
+
+        allow create: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(reportId)
+          && isSeniorLeadership(churchId)
+          && isValidOperationalReport(incoming(), churchId, reportId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(reportId)
+          && isSeniorLeadership(churchId)
+          && isValidOperationalReport(incoming(), churchId, reportId)
+          && incoming().id == existing().id
+          && incoming().churchId == existing().churchId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().updatedAt == request.time;
+
+        allow delete: if false;
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isValidId(churchId) && isValidId(logId) && isChurchOverseer(churchId);
+        allow list: if isChurchOverseer(churchId);
+
+        allow create: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(logId)
+          && isValidAuditLog(incoming(), churchId, logId)
+          && incoming().actorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && (
+            (
+              !exists(churchPath(churchId))
+              && getAfter(churchPath(churchId)).data.overseerUid == request.auth.uid
+            )
+            || isActiveMember(churchId)
+          );
+
+        allow update, delete: if false;
+      }
+
+      match /invitations/{inviteId} {
+        allow get: if isValidId(churchId) && isValidId(inviteId) && isChurchOverseer(churchId);
+        allow list: if isChurchOverseer(churchId);
+
+        allow create: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(inviteId)
+          && isChurchOverseer(churchId)
+          && isValidInvitation(incoming(), churchId, inviteId)
+          && incoming().invitedByUid == request.auth.uid
+          && incoming().status == 'Pending'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(inviteId)
+          && isChurchOverseer(churchId)
+          && isValidInvitation(incoming(), churchId, inviteId)
+          && incoming().id == existing().id
+          && incoming().churchId == existing().churchId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().status == 'Pending'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      match /joinRequests/{requestUid} {
+        allow get: if isValidId(churchId)
+          && isValidId(requestUid)
+          && (isOwner(requestUid) || isChurchOverseer(churchId));
+
+        allow list: if isChurchOverseer(churchId);
+
+        allow create: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(requestUid)
+          && isOwner(requestUid)
+          && exists(churchPath(churchId))
+          && !exists(memberPath(churchId, requestUid))
+          && isValidJoinRequest(incoming(), churchId, requestUid)
+          && incoming().status == 'Pending'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isEmailVerified()
+          && isValidId(churchId)
+          && isValidId(requestUid)
+          && isChurchOverseer(churchId)
+          && isValidJoinRequest(incoming(), churchId, requestUid)
+          && existing().status == 'Pending'
+          && incoming().uid == existing().uid
+          && incoming().churchId == existing().churchId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+  }
+}

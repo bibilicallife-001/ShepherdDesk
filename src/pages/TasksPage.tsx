@@ -1,0 +1,560 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  CheckSquare,
+  History,
+  Plus,
+  Search,
+} from 'lucide-react';
+import { QuickActionModals, QuickActionType } from '../components/modals/QuickActionModals';
+import { Avatar } from '../components/ui/Avatar';
+import { EmptyState } from '../components/ui/EmptyState';
+import { Modal } from '../components/ui/Modal';
+import { PageHeader } from '../components/ui/PageHeader';
+import { useShepherdDesk } from '../state/ShepherdDeskContext';
+import { MinistryTask, TaskPriority, TaskStatus } from '../types/domain';
+import { formatDayMonth } from '../utils/permissions';
+
+const BOARD_STATUSES: TaskStatus[] = [
+  TaskStatus.AcknowledgementPending,
+  TaskStatus.NotStarted,
+  TaskStatus.InProgress,
+  TaskStatus.Overdue,
+  TaskStatus.Completed,
+];
+
+export const TasksPage: React.FC = () => {
+  const {
+    activeChurch,
+    tasks,
+    leaders,
+    capabilities,
+    getLeaderById,
+    getGroupById,
+    acknowledgeTask,
+    updateTaskStatus,
+    updateTask,
+    selectedRecordId,
+    clearSelectedRecord,
+  } = useShepherdDesk();
+
+  const [viewMode, setViewMode] = useState<'list' | 'kanban' | 'calendar'>('list');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [assigneeFilter, setAssigneeFilter] = useState<string>('ALL');
+  const [selectedTask, setSelectedTask] = useState<MinistryTask | null>(null);
+  const [noteInput, setNoteInput] = useState('');
+  const [quickAction, setQuickAction] = useState<QuickActionType>(null);
+
+  useEffect(() => {
+    if (selectedRecordId) {
+      const found = tasks.find((t) => t.id === selectedRecordId);
+      if (found) {
+        setSelectedTask(found);
+        setNoteInput(found.notes);
+      }
+      clearSelectedRecord();
+    }
+  }, [selectedRecordId, tasks, clearSelectedRecord]);
+
+  const currentTask = useMemo(
+    () => (selectedTask ? tasks.find((t) => t.id === selectedTask.id) || null : null),
+    [selectedTask, tasks]
+  );
+
+  const filteredTasks = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return tasks.filter((t) => {
+      const mStatus = statusFilter === 'ALL' || t.status === statusFilter;
+      const mAssignee = assigneeFilter === 'ALL' || t.assigneeId === assigneeFilter;
+      const mQ =
+        !q ||
+        t.title.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q);
+      return mStatus && mAssignee && mQ;
+    });
+  }, [tasks, search, statusFilter, assigneeFilter]);
+
+  const getStatusColor = (status: TaskStatus) => {
+    switch (status) {
+      case TaskStatus.Completed:
+        return 'text-[#16A36A]';
+      case TaskStatus.Overdue:
+        return 'text-[#DC4545]';
+      case TaskStatus.AcknowledgementPending:
+        return 'text-[#E9A23B]';
+      case TaskStatus.InProgress:
+        return 'text-[#245BDB] dark:text-[#60A5FA]';
+      default:
+        return 'text-[#64748B] dark:text-[#94A3B8]';
+    }
+  };
+
+  const getPriorityLabel = (p: TaskPriority) =>
+    p === TaskPriority.Urgent ? 'text-[#DC4545] font-bold' : '';
+
+  const groupedByDeadline = useMemo(() => {
+    const map = new Map<string, MinistryTask[]>();
+    [...filteredTasks]
+      .sort((a, b) => a.deadline.localeCompare(b.deadline))
+      .forEach((t) => {
+        const list = map.get(t.deadline) || [];
+        list.push(t);
+        map.set(t.deadline, list);
+      });
+    return Array.from(map.entries());
+  }, [filteredTasks]);
+
+  const renderEmpty = () => {
+    if (tasks.length === 0) {
+      return (
+        <EmptyState
+          icon={CheckSquare}
+          title="No tasks have been assigned yet."
+          description="Delegate ministry duties to leaders or team members with clear deadlines and acknowledgement tracking."
+          actionLabel={capabilities.canAssignTasks ? 'Create First Task' : undefined}
+          onAction={capabilities.canAssignTasks ? () => setQuickAction('assign-task') : undefined}
+        />
+      );
+    }
+    return (
+      <EmptyState
+        icon={CheckSquare}
+        title="No tasks matched your filters"
+        description="Assign a new ministry duty or reset the filters above."
+        actionLabel={capabilities.canAssignTasks ? 'Create Task' : undefined}
+        onAction={capabilities.canAssignTasks ? () => setQuickAction('assign-task') : undefined}
+      />
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        contextLabel={`${activeChurch.name} · Duty Delegation & Tracking`}
+        title="Task & Duty Management"
+        description="Assign responsibilities, track acknowledgement receipts, monitor deadlines, and update execution progress."
+        actions={
+          capabilities.canAssignTasks ? (
+            <button
+              type="button"
+              onClick={() => setQuickAction('assign-task')}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#1D4BB8] whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              Create Task
+            </button>
+          ) : null
+        }
+      />
+
+      {/* Controls Bar */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EAF2FF] dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] self-start">
+          {(
+            [
+              { id: 'list', label: 'List View' },
+              { id: 'kanban', label: 'Kanban Board' },
+              { id: 'calendar', label: 'Deadlines Calendar' },
+            ] as const
+          ).map((vm) => (
+            <button
+              key={vm.id}
+              type="button"
+              onClick={() => setViewMode(vm.id)}
+              className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                viewMode === vm.id
+                  ? 'bg-white dark:bg-[#245BDB] text-[#245BDB] dark:text-white shadow-sm'
+                  : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#26364A] dark:hover:text-white'
+              }`}
+            >
+              {vm.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 sm:w-56">
+            <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search tasks..."
+              className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] pl-9 pr-3 py-2 text-xs text-[#26364A] dark:text-[#F1F5F9]"
+            />
+          </div>
+          <select
+            aria-label="Filter by task status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3 py-2 text-xs font-medium"
+          >
+            <option value="ALL">All Statuses</option>
+            {Object.values(TaskStatus).map((st) => (
+              <option key={st} value={st}>
+                {st}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by assignee"
+            value={assigneeFilter}
+            onChange={(e) => setAssigneeFilter(e.target.value)}
+            className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3 py-2 text-xs font-medium"
+          >
+            <option value="ALL">All Assignees</option>
+            {leaders.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.fullName}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* View 1: List View */}
+      {viewMode === 'list' && (
+        <>
+          {filteredTasks.length === 0 ? (
+            renderEmpty()
+          ) : (
+            <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#F5F8FC] dark:bg-[#0F172A] text-[#64748B] dark:text-[#94A3B8]">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">Task / Duty</th>
+                      <th className="px-4 py-3 font-semibold">Assignee</th>
+                      <th className="px-4 py-3 font-semibold">Group</th>
+                      <th className="px-4 py-3 font-semibold">Deadline</th>
+                      <th className="px-4 py-3 font-semibold">Priority</th>
+                      <th className="px-4 py-3 font-semibold">Status</th>
+                      <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+                    {filteredTasks.map((task) => {
+                      const assignee = getLeaderById(task.assigneeId);
+                      const group = getGroupById(task.groupId);
+                      return (
+                        <tr
+                          key={task.id}
+                          className="hover:bg-[#EAF2FF]/45 dark:hover:bg-[#245BDB]/10 transition-colors"
+                        >
+                          <td className="px-4 py-3.5 max-w-[300px]">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedTask(task);
+                                setNoteInput(task.notes);
+                              }}
+                              className="text-left font-semibold text-sm text-[#26364A] dark:text-[#F1F5F9] hover:text-[#245BDB] dark:hover:text-[#60A5FA]"
+                            >
+                              {task.title}
+                            </button>
+                            <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">
+                              By {getLeaderById(task.assigningLeaderId)?.fullName || 'Leader'}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3.5">
+                            {assignee ? (
+                              <div className="flex items-center gap-2">
+                                <Avatar name={assignee.fullName} src={assignee.avatarUrl} size="xs" />
+                                <span className="font-medium whitespace-nowrap">{assignee.fullName}</span>
+                              </div>
+                            ) : (
+                              'Unassigned'
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap text-[#64748B] dark:text-[#94A3B8]">
+                            {group?.name || 'General'}
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap tabular-nums">
+                            {task.deadline}
+                          </td>
+                          <td className={`px-4 py-3.5 whitespace-nowrap ${getPriorityLabel(task.priority)}`}>
+                            {task.priority}
+                          </td>
+                          <td className={`px-4 py-3.5 whitespace-nowrap font-semibold ${getStatusColor(task.status)}`}>
+                            {task.status}
+                          </td>
+                          <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                            {task.status === TaskStatus.AcknowledgementPending ? (
+                              <button
+                                type="button"
+                                onClick={() => acknowledgeTask(task.id)}
+                                className="rounded-md border border-[#E9A23B]/45 px-2.5 py-1 text-xs font-semibold text-[#E9A23B] hover:bg-[#E9A23B]/10"
+                              >
+                                Acknowledge
+                              </button>
+                            ) : task.status !== TaskStatus.Completed ? (
+                              <button
+                                type="button"
+                                onClick={() => updateTaskStatus(task.id, TaskStatus.Completed)}
+                                className="rounded-md border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+                              >
+                                Mark Done
+                              </button>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[#16A36A] font-medium">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Done
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* View 2: Kanban Board */}
+      {viewMode === 'kanban' && (
+        <>
+          {filteredTasks.length === 0 ? (
+            renderEmpty()
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
+              {BOARD_STATUSES.map((colStatus) => {
+                const colTasks = filteredTasks.filter((t) => t.status === colStatus);
+                return (
+                  <div
+                    key={colStatus}
+                    className="rounded-xl bg-[#EAF2FF]/55 dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-3 flex flex-col gap-3 min-h-[300px]"
+                  >
+                    <div className="flex items-center justify-between px-1">
+                      <h3 className={`text-xs font-bold ${getStatusColor(colStatus)}`}>
+                        {colStatus}
+                      </h3>
+                      <span className="text-xs font-semibold tabular-nums text-[#64748B] dark:text-[#94A3B8]">
+                        {colTasks.length}
+                      </span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {colTasks.map((t) => {
+                        const assignee = getLeaderById(t.assigneeId);
+                        return (
+                          <div
+                            key={t.id}
+                            className="rounded-lg bg-white dark:bg-[#0F172A] border border-[#DCE6F5] dark:border-[#27354D] p-3 space-y-2"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedTask(t);
+                                setNoteInput(t.notes);
+                              }}
+                              className="text-left text-xs font-bold text-[#26364A] dark:text-[#F1F5F9] hover:text-[#245BDB] dark:hover:text-[#60A5FA] line-clamp-2"
+                            >
+                              {t.title}
+                            </button>
+                            <div className="flex items-center justify-between text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                              <span>{t.priority}</span>
+                              <span>Due {t.deadline}</span>
+                            </div>
+                            <div className="pt-2 border-t border-[#DCE6F5] dark:border-[#27354D] flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-medium truncate">
+                                {assignee?.fullName || 'Unassigned'}
+                              </span>
+                              {t.status === TaskStatus.AcknowledgementPending ? (
+                                <button
+                                  type="button"
+                                  onClick={() => acknowledgeTask(t.id)}
+                                  className="text-[11px] font-semibold text-[#E9A23B] hover:underline shrink-0"
+                                >
+                                  Ack
+                                </button>
+                              ) : t.status !== TaskStatus.Completed ? (
+                                <button
+                                  type="button"
+                                  onClick={() => updateTaskStatus(t.id, TaskStatus.Completed)}
+                                  className="text-[11px] font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline shrink-0"
+                                >
+                                  Complete
+                                </button>
+                              ) : null}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* View 3: Calendar Deadlines View */}
+      {viewMode === 'calendar' && (
+        <>
+          {groupedByDeadline.length === 0 ? (
+            renderEmpty()
+          ) : (
+            <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+              {groupedByDeadline.map(([deadline, items]) => (
+                <div key={deadline} className="p-4 flex flex-col sm:flex-row gap-4">
+                  <div className="sm:w-44 shrink-0">
+                    <p className="font-heading text-sm font-bold text-[#245BDB] dark:text-[#60A5FA] tabular-nums">
+                      {formatDayMonth(deadline)}
+                    </p>
+                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                      {items.length} task{items.length > 1 ? 's' : ''} due
+                    </p>
+                  </div>
+                  <div className="flex-1 space-y-2">
+                    {items.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedTask(t);
+                          setNoteInput(t.notes);
+                        }}
+                        className="w-full text-left rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-3.5 py-2.5 flex items-center justify-between gap-3 hover:border-[#245BDB] hover:bg-[#EAF2FF]/40 dark:hover:bg-[#245BDB]/10"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                            {t.title}
+                          </p>
+                          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                            {getLeaderById(t.assigneeId)?.fullName || 'Unassigned'} · {t.priority} priority
+                          </p>
+                        </div>
+                        <span className={`text-xs font-semibold shrink-0 ${getStatusColor(t.status)}`}>
+                          {t.status}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Task Detail Modal */}
+      <Modal
+        open={!!currentTask}
+        onClose={() => setSelectedTask(null)}
+        title={currentTask?.title || 'Task Details'}
+        subtitle={
+          currentTask
+            ? `Assigned by ${getLeaderById(currentTask.assigningLeaderId)?.fullName || 'Leader'} · Created ${currentTask.createdAt}`
+            : ''
+        }
+        size="lg"
+      >
+        {currentTask && (
+          <div className="space-y-5">
+            <p className="text-sm text-[#26364A] dark:text-[#CBD5E1]">
+              {currentTask.description}
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs bg-[#F5F8FC] dark:bg-[#0F172A] border border-[#DCE6F5] dark:border-[#27354D] p-4 rounded-xl">
+              <div>
+                <span className="text-[#64748B] dark:text-[#94A3B8] block">Assigned To</span>
+                <span className="mt-0.5 font-semibold text-[#26364A] dark:text-[#F1F5F9] block">
+                  {getLeaderById(currentTask.assigneeId)?.fullName || 'Unassigned'}
+                </span>
+              </div>
+              <div>
+                <span className="text-[#64748B] dark:text-[#94A3B8] block">Deadline & Priority</span>
+                <span className="mt-0.5 font-semibold tabular-nums block">
+                  {currentTask.deadline} · {currentTask.priority}
+                </span>
+              </div>
+              <div>
+                <span className="text-[#64748B] dark:text-[#94A3B8] block">Update Status</span>
+                <select
+                  value={currentTask.status}
+                  onChange={(e) =>
+                    updateTaskStatus(currentTask.id, e.target.value as TaskStatus, noteInput)
+                  }
+                  className="mt-1 w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-2.5 py-1.5 text-xs font-semibold"
+                >
+                  {Object.values(TaskStatus).map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {currentTask.status === TaskStatus.AcknowledgementPending && (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E9A23B]/40 bg-[#E9A23B]/10 px-4 py-3">
+                <p className="text-xs font-medium text-[#26364A] dark:text-[#F1F5F9]">
+                  This assignment is awaiting recipient acknowledgement.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => acknowledgeTask(currentTask.id)}
+                  className="rounded-lg bg-[#245BDB] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4BB8] whitespace-nowrap"
+                >
+                  Acknowledge Receipt
+                </button>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Supporting Progress Notes</label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <textarea
+                  rows={2}
+                  value={noteInput}
+                  onChange={(e) => setNoteInput(e.target.value)}
+                  className="flex-1 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-xs"
+                  placeholder="Add progress updates or coordination notes..."
+                />
+                <button
+                  type="button"
+                  onClick={() => updateTask(currentTask.id, { notes: noteInput })}
+                  className="self-end px-4 py-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-xs font-semibold hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20 whitespace-nowrap"
+                >
+                  Save Note
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-[#DCE6F5] dark:border-[#27354D]">
+              <h3 className="font-heading text-xs font-bold text-[#26364A] dark:text-[#F1F5F9] mb-2 flex items-center gap-1.5">
+                <History className="w-3.5 h-3.5 text-[#245BDB] dark:text-[#60A5FA]" />
+                Assignment & Progress History
+              </h3>
+              {currentTask.history.length === 0 ? (
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">No history entries yet.</p>
+              ) : (
+                <ul className="space-y-1.5 text-xs">
+                  {currentTask.history.map((h) => (
+                    <li key={h.id} className="flex justify-between gap-4">
+                      <span>
+                        <strong>{h.actorName}:</strong> {h.action}
+                      </span>
+                      <span className="text-[#64748B] dark:text-[#94A3B8] tabular-nums shrink-0">
+                        {h.timestamp}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <QuickActionModals
+        activeAction={quickAction}
+        onClose={() => setQuickAction(null)}
+        onSwitchAction={setQuickAction}
+      />
+    </div>
+  );
+};

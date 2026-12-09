@@ -1,0 +1,6 @@
+{
+  "name": "ShepherdDesk",
+  "description": "Leadership. Coordination. Ministry. Empowering church leaders to organize, delegate and coordinate ministry activities effectively.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
