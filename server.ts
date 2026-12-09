@@ -14,6 +14,13 @@ import {
   OnboardingApiError,
   submitJoinChurchRequest,
 } from './src/server/onboardingService';
+import {
+  createDelegationOnServer,
+  createTemporaryAppointmentOnServer,
+  revokeDelegationOnServer,
+  updateAppointmentStatusOnServer,
+  updatePermanentPositionOnServer,
+} from './src/server/authorityService';
 
 dotenv.config();
 
@@ -70,6 +77,85 @@ async function createApp() {
       next(err);
     }
   });
+
+  app.post('/api/authority/positions', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { caller, rawToken } = await authenticateRequest(req);
+      const result = await updatePermanentPositionOnServer(caller, req.body, rawToken);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/authority/appointments', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { caller, rawToken } = await authenticateRequest(req);
+      const result = await createTemporaryAppointmentOnServer(caller, req.body, rawToken);
+      res.status(201).json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post(
+    '/api/authority/appointments/:appointmentId/status',
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { caller, rawToken } = await authenticateRequest(req);
+        const appointmentId = Array.isArray(req.params.appointmentId)
+          ? req.params.appointmentId[0]
+          : req.params.appointmentId;
+        const result = await updateAppointmentStatusOnServer(
+          caller,
+          {
+            churchId: String(req.body?.churchId || ''),
+            appointmentId,
+            status: req.body?.status,
+            reason: req.body?.reason,
+          },
+          rawToken
+        );
+        res.json(result);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.post('/api/authority/delegations', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { caller, rawToken } = await authenticateRequest(req);
+      const result = await createDelegationOnServer(caller, req.body, rawToken);
+      res.status(201).json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post(
+    '/api/authority/delegations/:delegationId/revoke',
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { caller, rawToken } = await authenticateRequest(req);
+        const delegationId = Array.isArray(req.params.delegationId)
+          ? req.params.delegationId[0]
+          : req.params.delegationId;
+        const result = await revokeDelegationOnServer(
+          caller,
+          {
+            churchId: String(req.body?.churchId || ''),
+            delegationId,
+            reason: req.body?.reason,
+          },
+          rawToken
+        );
+        res.json(result);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
 
   app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof OnboardingApiError) {

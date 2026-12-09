@@ -17,7 +17,12 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useShepherdDesk } from '../state/ShepherdDeskContext';
-import { PermanentPosition, WeeklyService } from '../types/domain';
+import {
+  DemoRole,
+  PermanentPosition,
+  SERVICE_TYPE_PRESETS,
+  WeeklyService,
+} from '../types/domain';
 import {
   canAppointGuestLeaderInScope,
   canAppointWeeklyLeaderInScope,
@@ -31,6 +36,7 @@ export const ServicesPage: React.FC = () => {
     services,
     monthlyPlans,
     appointments,
+    delegations,
     leaders,
     groups,
     tasks,
@@ -38,6 +44,7 @@ export const ServicesPage: React.FC = () => {
     demoRole,
     actorUid,
     currentDemoLeader,
+    isGuestUser,
     getLeaderById,
     getGroupById,
     ensureMonthlyPlan,
@@ -63,9 +70,10 @@ export const ServicesPage: React.FC = () => {
 
   // Schedule Service modal state
   const [createServiceOpen, setCreateServiceOpen] = useState(false);
+  const [createServiceError, setCreateServiceError] = useState('');
   const [svcTitle, setSvcTitle] = useState('');
   const [svcCategory, setSvcCategory] = useState(
-    activeChurch.settings.serviceCategories[0] || 'Sunday Celebration'
+    activeChurch.settings.serviceCategories[0] || SERVICE_TYPE_PRESETS[0]
   );
   const [svcDate, setSvcDate] = useState(new Date().toISOString().slice(0, 10));
   const [svcStart, setSvcStart] = useState('09:30');
@@ -111,32 +119,45 @@ export const ServicesPage: React.FC = () => {
   );
   const activePlanForService = monthlyPlans.find((p) => p.id === activeService?.monthlyPlanId);
 
+  const effectivePermanentPosition =
+    isGuestUser || demoRole === DemoRole.GuestLeader
+      ? PermanentPosition.Guest
+      : demoRole === DemoRole.MonthlyLeader || demoRole === DemoRole.WeeklyLeader
+      ? currentDemoLeader?.permanentPosition || PermanentPosition.Minister
+      : (demoRole as unknown as PermanentPosition);
+
   const canEditActiveService = canEditServiceInScope({
-    permanentPosition: demoRole as unknown as PermanentPosition,
+    permanentPosition: effectivePermanentPosition,
     uid: actorUid || undefined,
     leaderId: currentDemoLeader?.id,
     service: activeService,
     plan: activePlanForService,
     appointments,
+    delegations,
   });
 
   const canAppointWeeklyHere =
-    capabilities.canAppointMonthlyLeader ||
-    canAppointWeeklyLeaderInScope({
-      permanentPosition: demoRole as unknown as PermanentPosition,
+    !isGuestUser &&
+    (capabilities.canAppointMonthlyLeader ||
+      canAppointWeeklyLeaderInScope({
+        permanentPosition: effectivePermanentPosition,
+        uid: actorUid || undefined,
+        leaderId: currentDemoLeader?.id,
+        plan: activePlanForService,
+        appointments,
+        delegations,
+      }));
+
+  const canAppointGuestHere =
+    !isGuestUser &&
+    canAppointGuestLeaderInScope({
+      permanentPosition: effectivePermanentPosition,
       uid: actorUid || undefined,
       leaderId: currentDemoLeader?.id,
       plan: activePlanForService,
       appointments,
+      delegations,
     });
-
-  const canAppointGuestHere = canAppointGuestLeaderInScope({
-    permanentPosition: demoRole as unknown as PermanentPosition,
-    uid: actorUid || undefined,
-    leaderId: currentDemoLeader?.id,
-    plan: activePlanForService,
-    appointments,
-  });
 
   return (
     <div className="space-y-6">
@@ -385,39 +406,52 @@ export const ServicesPage: React.FC = () => {
                   {/* Guest Leaders & Assigned Teams */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                     <div>
-                      <p className="text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9] mb-2">
-                        Assigned Ministry Teams
-                      </p>
-                      {groups.length === 0 ? (
-                        <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                          No ministry groups created yet.
-                        </p>
-                      ) : (
-                        <div className="flex flex-wrap gap-1.5">
-                          {groups.map((g) => {
-                            const assigned = activeService.assignedGroupIds.includes(g.id);
-                            return (
-                              <button
-                                key={g.id}
-                                type="button"
-                                disabled={!canEditActiveService}
-                                onClick={() => {
-                                  const nextIds = assigned
-                                    ? activeService.assignedGroupIds.filter((id) => id !== g.id)
-                                    : [...activeService.assignedGroupIds, g.id];
-                                  updateService(activeService.id, { assignedGroupIds: nextIds });
-                                }}
-                                className={`rounded-lg px-2.5 py-1 text-xs font-medium border transition-colors disabled:opacity-60 ${
-                                  assigned
-                                    ? 'bg-[#245BDB] text-white border-[#245BDB]'
-                                    : 'bg-transparent text-[#64748B] dark:text-[#94A3B8] border-[#DCE6F5] dark:border-[#27354D] hover:border-[#245BDB]'
-                                }`}
-                              >
-                                {g.name}
-                              </button>
-                            );
-                          })}
+                      {isGuestUser ? (
+                        <div className="rounded-lg bg-[#F5F8FC] dark:bg-[#0F172A] border border-[#DCE6F5] dark:border-[#27354D] p-3.5 space-y-1.5">
+                          <p className="text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+                            Guest Engagement Scope
+                          </p>
+                          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                            Your workspace access is limited strictly to this assigned service and your designated duties. Internal ministry directories and church governance remain restricted.
+                          </p>
                         </div>
+                      ) : (
+                        <>
+                          <p className="text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9] mb-2">
+                            Assigned Ministry Teams
+                          </p>
+                          {groups.length === 0 ? (
+                            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                              No ministry groups created yet.
+                            </p>
+                          ) : (
+                            <div className="flex flex-wrap gap-1.5">
+                              {groups.map((g) => {
+                                const assigned = activeService.assignedGroupIds.includes(g.id);
+                                return (
+                                  <button
+                                    key={g.id}
+                                    type="button"
+                                    disabled={!canEditActiveService}
+                                    onClick={() => {
+                                      const nextIds = assigned
+                                        ? activeService.assignedGroupIds.filter((id) => id !== g.id)
+                                        : [...activeService.assignedGroupIds, g.id];
+                                      updateService(activeService.id, { assignedGroupIds: nextIds });
+                                    }}
+                                    className={`rounded-lg px-2.5 py-1 text-xs font-medium border transition-colors disabled:opacity-60 ${
+                                      assigned
+                                        ? 'bg-[#245BDB] text-white border-[#245BDB]'
+                                        : 'bg-transparent text-[#64748B] dark:text-[#94A3B8] border-[#DCE6F5] dark:border-[#27354D] hover:border-[#245BDB]'
+                                    }`}
+                                  >
+                                    {g.name}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
 
@@ -654,7 +688,10 @@ export const ServicesPage: React.FC = () => {
       {/* Schedule Service Modal */}
       <Modal
         open={createServiceOpen}
-        onClose={() => setCreateServiceOpen(false)}
+        onClose={() => {
+          setCreateServiceError('');
+          setCreateServiceOpen(false);
+        }}
         title="Schedule Weekly Service"
         subtitle="Creates a service entry and syncs with the Monthly Plan & Calendar"
         size="md"
@@ -662,7 +699,10 @@ export const ServicesPage: React.FC = () => {
           <>
             <button
               type="button"
-              onClick={() => setCreateServiceOpen(false)}
+              onClick={() => {
+                setCreateServiceError('');
+                setCreateServiceOpen(false);
+              }}
               className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
             >
               Cancel
@@ -682,7 +722,10 @@ export const ServicesPage: React.FC = () => {
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!svcTitle.trim() || !svcDate) return;
+            if (!svcTitle.trim() || !svcDate) {
+              setCreateServiceError('Service title and date are required.');
+              return;
+            }
             const [yStr, mStr] = svcDate.split('-');
             const plan = ensureMonthlyPlan(Number(mStr) || 12, Number(yStr) || 2026);
             const created = createWeeklyService({
@@ -702,17 +745,50 @@ export const ServicesPage: React.FC = () => {
               status: 'Scheduled',
               appointmentStatus: 'Unassigned',
             });
+            if (!created) {
+              setCreateServiceError(
+                'Unable to schedule service. Verify date falls inside the monthly cycle and time order is valid.'
+              );
+              return;
+            }
             setSelectedServiceId(created.id);
+            setCreateServiceError('');
             setSvcTitle('');
             setCreateServiceOpen(false);
           }}
         >
+          {createServiceError && (
+            <p className="text-xs font-semibold text-[#DC4545]">{createServiceError}</p>
+          )}
+          <div>
+            <span className="block text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mb-1.5">
+              Quick Service Presets
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {SERVICE_TYPE_PRESETS.slice(0, 5).map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setSvcTitle(preset);
+                    setSvcCategory(preset);
+                  }}
+                  className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1 text-[11px] font-medium hover:border-[#245BDB] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+          </div>
           <div>
             <label className="block text-xs font-semibold mb-1.5">Service Title *</label>
             <input
               required
               value={svcTitle}
-              onChange={(e) => setSvcTitle(e.target.value)}
+              onChange={(e) => {
+                setCreateServiceError('');
+                setSvcTitle(e.target.value);
+              }}
               placeholder="Enter service title"
               className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
             />

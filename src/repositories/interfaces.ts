@@ -7,6 +7,7 @@ import {
   ChurchGroup,
   ChurchSettings,
   ChurchWorkspace,
+  DelegationRecord,
   GroupMembershipRecord,
   LeaderProfile,
   LeadershipAppointment,
@@ -88,6 +89,29 @@ export interface IAppointmentRepository {
   revoke(
     churchId: string,
     appointmentId: string,
+    actorUid: string,
+    reason: string
+  ): Promise<void>;
+  cancel(
+    churchId: string,
+    appointmentId: string,
+    actorUid: string,
+    reason: string
+  ): Promise<void>;
+}
+
+export interface IDelegationRepository {
+  listByChurch(churchId: string, options?: ListOptions): Promise<PagedResult<DelegationRecord>>;
+  subscribeByChurch(
+    churchId: string,
+    onData: (items: DelegationRecord[]) => void,
+    onError: (error: Error) => void,
+    pageSize?: number
+  ): UnsubscribeFn;
+  upsert(churchId: string, delegation: DelegationRecord, audit: AuditContext): Promise<DelegationRecord>;
+  revoke(
+    churchId: string,
+    delegationId: string,
     actorUid: string,
     reason: string
   ): Promise<void>;

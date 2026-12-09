@@ -84,6 +84,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     demoRole,
     capabilities,
     currentDemoLeader,
+    isGuestUser,
     workspaces,
     activeChurch,
     switchChurch,
@@ -468,13 +469,19 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#182235]/95 backdrop-blur-md border-t border-[#DCE6F5] dark:border-[#27354D] pb-safe"
       >
         <div className="grid grid-cols-5 h-14 items-center">
-          {(
-            [
-              { route: 'dashboard', label: 'Home', icon: LayoutDashboard },
-              { route: 'monthly-planning', label: 'Plan', icon: CalendarClock },
-              { route: 'calendar', label: 'Calendar', icon: Calendar },
-              { route: 'tasks', label: 'Tasks', icon: CheckSquare },
-            ] as const
+          {(isGuestUser
+            ? ([
+                { route: 'dashboard', label: 'Home', icon: LayoutDashboard },
+                { route: 'services', label: 'Services', icon: ClipboardList },
+                { route: 'calendar', label: 'Calendar', icon: Calendar },
+                { route: 'tasks', label: 'Tasks', icon: CheckSquare },
+              ] as const)
+            : ([
+                { route: 'dashboard', label: 'Home', icon: LayoutDashboard },
+                { route: 'monthly-planning', label: 'Plan', icon: CalendarClock },
+                { route: 'calendar', label: 'Calendar', icon: Calendar },
+                { route: 'tasks', label: 'Tasks', icon: CheckSquare },
+              ] as const)
           ).map((tab) => {
             const Icon = tab.icon;
             const active = activeRoute === tab.route;
@@ -510,7 +517,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         title={`Search ${activeChurch.name}`}
-        subtitle="Find leaders, weekly services, ministry groups, tasks, calendar events, and meetings"
+        subtitle={
+          isGuestUser
+            ? 'Find your assigned weekly services, duties, calendar entries, and notices'
+            : 'Find leaders, weekly services, ministry groups, tasks, calendar events, and meetings'
+        }
         size="md"
       >
         <div className="space-y-4">
@@ -521,7 +532,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               autoFocus
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Type a leader name, service, group, or task..."
+              placeholder={
+                isGuestUser
+                  ? 'Type an assigned service, task, or event...'
+                  : 'Type a leader name, service, group, or task...'
+              }
               className="w-full rounded-xl border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] pl-10 pr-4 py-2.5 text-sm text-[#26364A] dark:text-[#F1F5F9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245BDB]"
             />
           </div>

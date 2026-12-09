@@ -8,6 +8,7 @@ import { Avatar } from '../components/ui/Avatar';
 import { PageHeader } from '../components/ui/PageHeader';
 import { PWAInstallButton } from '../components/ui/PWAInstallButton';
 import { useShepherdDesk } from '../state/ShepherdDeskContext';
+import { PERMANENT_HIERARCHY_TIERS } from '../types/domain';
 import { getCountryByName, getSubdivisionLabel } from '../utils/locations';
 
 export const SettingsPage: React.FC = () => {
@@ -19,6 +20,7 @@ export const SettingsPage: React.FC = () => {
     toggleTheme,
     demoRole,
     currentDemoLeader,
+    isGuestUser,
     capabilities,
     auditLogs,
     pushToast,
@@ -77,6 +79,80 @@ export const SettingsPage: React.FC = () => {
 
   const inputCls =
     'w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm text-[#26364A] dark:text-[#F1F5F9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245BDB]';
+
+  if (isGuestUser) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          contextLabel={`${activeChurch.name} · Visiting Guest Workspace`}
+          title="Guest Display & Workspace Preferences"
+          description="Your access is scoped strictly to your assigned service engagements. Church governance and settings are restricted."
+        />
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {currentDemoLeader && (
+            <section className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-3">
+              <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                Visiting Minister Profile
+              </h2>
+              <div className="flex items-center gap-3">
+                <Avatar
+                  name={currentDemoLeader.fullName}
+                  src={currentDemoLeader.avatarUrl}
+                  size="lg"
+                />
+                <div>
+                  <p className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                    {currentDemoLeader.fullName}
+                  </p>
+                  <p className="text-xs text-[#245BDB] dark:text-[#60A5FA] font-semibold">
+                    Guest Leader (Temporary Engagement)
+                  </p>
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    {currentDemoLeader.email}
+                  </p>
+                </div>
+              </div>
+            </section>
+          )}
+
+          <section className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-4">
+            <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+              Display Appearance
+            </h2>
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-semibold">Theme Preference</p>
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  Switch between Light Mode and Slate Dark Mode
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-3.5 py-2 text-xs font-semibold hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20 shrink-0"
+              >
+                {theme === 'light' ? (
+                  <>
+                    <Moon className="w-4 h-4 text-[#245BDB]" />
+                    Dark Mode
+                  </>
+                ) : (
+                  <>
+                    <Sun className="w-4 h-4 text-[#60A5FA]" />
+                    Light Mode
+                  </>
+                )}
+              </button>
+            </div>
+            <div className="pt-3 border-t border-[#DCE6F5] dark:border-[#27354D]">
+              <PWAInstallButton variant="panel" />
+            </div>
+          </section>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -176,66 +252,117 @@ export const SettingsPage: React.FC = () => {
 
           {/* Organizational Structure & Leadership Positions */}
           <section className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-4">
-            <div className="flex items-center gap-2">
-              <Shield className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
-              <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
-                Organizational Structure & Leadership Positions
-              </h2>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Shield className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                  Six-Tier Permanent Leadership Hierarchy
+                </h2>
+              </div>
+              <span className="text-[11px] font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                Tier 1 Overseer Apex
+              </span>
             </div>
 
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+              The Church Overseer is the highest operational authority in {activeChurch.shortName}. No permanent or custom role can be placed above the Church Overseer.
+            </p>
+
             <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D] text-xs">
-              {activeChurch.settings.hierarchyTiers.map((tier) => (
-                <div key={tier.id} className="py-2.5 flex items-center justify-between gap-3">
+              {PERMANENT_HIERARCHY_TIERS.map((tier) => (
+                <div key={tier.level} className="py-2.5 flex items-center justify-between gap-3">
                   <div>
-                    <span className="font-mono text-[#64748B] dark:text-[#94A3B8] mr-2">
-                      L{tier.level}
+                    <span className="font-mono text-[#245BDB] dark:text-[#60A5FA] font-semibold mr-2">
+                      T{tier.level}
                     </span>
                     <span className="font-semibold text-[#26364A] dark:text-[#F1F5F9]">
-                      {tier.title}
+                      {tier.pluralTitle}
                     </span>
-                  </div>
-                  <div className="flex items-center gap-3 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                    <span>{tier.canLeadMonthlyService ? 'Monthly Eligible' : 'Weekly/Team'}</span>
+                    <p className="mt-0.5 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                      {tier.description}
+                    </p>
                   </div>
                 </div>
               ))}
             </div>
 
-            <form
-              className="flex gap-2 pt-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!newTierTitle.trim()) return;
-                updateChurchSettings({
-                  hierarchyTiers: [
-                    ...activeChurch.settings.hierarchyTiers,
-                    {
-                      id: `tier-${Date.now()}`,
-                      title: newTierTitle.trim(),
-                      level: activeChurch.settings.hierarchyTiers.length + 1,
-                      canLeadMonthlyService: false,
-                      canLeadWeeklyService: true,
-                      canDelegateTasks: true,
-                    },
-                  ],
-                });
-                setNewTierTitle('');
-              }}
-            >
-              <input
-                value={newTierTitle}
-                onChange={(e) => setNewTierTitle(e.target.value)}
-                placeholder="Add custom leadership position..."
-                className="flex-1 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-1.5 text-xs"
-              />
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-3 py-1.5 text-xs font-semibold hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+            {activeChurch.settings.hierarchyTiers.filter((t) => t.level >= 2).length > 0 && (
+              <div className="pt-3 border-t border-[#DCE6F5] dark:border-[#27354D]">
+                <p className="text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9] mb-2">
+                  Custom Operational Sub-Roles (Below Church Overseer)
+                </p>
+                <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D] text-xs">
+                  {activeChurch.settings.hierarchyTiers
+                    .filter((t) => t.level >= 2)
+                    .map((tier) => (
+                      <div key={tier.id} className="py-2 flex items-center justify-between gap-3">
+                        <div>
+                          <span className="font-mono text-[#64748B] dark:text-[#94A3B8] mr-2">
+                            L{Math.max(2, tier.level)}
+                          </span>
+                          <span className="font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+                            {tier.title}
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                          {tier.canLeadMonthlyService ? 'Monthly Eligible' : 'Weekly / Team'}
+                        </span>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+
+            {capabilities.canEditChurchSettings && (
+              <form
+                className="flex gap-2 pt-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const clean = newTierTitle.trim();
+                  if (!clean) return;
+                  if (clean.toLowerCase().includes('overseer') || clean.toLowerCase().includes('super')) {
+                    pushToast(
+                      'Protected governance tier',
+                      'No custom title may supersede or duplicate the Church Overseer tier.',
+                      'warning'
+                    );
+                    return;
+                  }
+                  const nextLevel = Math.max(
+                    2,
+                    activeChurch.settings.hierarchyTiers.length + 1
+                  );
+                  updateChurchSettings({
+                    hierarchyTiers: [
+                      ...activeChurch.settings.hierarchyTiers,
+                      {
+                        id: `tier-${Date.now()}`,
+                        title: clean,
+                        level: nextLevel,
+                        canLeadMonthlyService: false,
+                        canLeadWeeklyService: true,
+                        canDelegateTasks: true,
+                      },
+                    ],
+                  });
+                  setNewTierTitle('');
+                }}
               >
-                <Plus className="w-3.5 h-3.5 text-[#245BDB] dark:text-[#60A5FA]" />
-                Add Position
-              </button>
-            </form>
+                <input
+                  value={newTierTitle}
+                  onChange={(e) => setNewTierTitle(e.target.value)}
+                  placeholder="Add operational role below Church Overseer..."
+                  className="flex-1 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-1.5 text-xs"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-3 py-1.5 text-xs font-semibold hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+                >
+                  <Plus className="w-3.5 h-3.5 text-[#245BDB] dark:text-[#60A5FA]" />
+                  Add Role
+                </button>
+              </form>
+            )}
           </section>
 
           {/* Service & Group Categories */}

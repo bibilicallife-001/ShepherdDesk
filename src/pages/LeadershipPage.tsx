@@ -1,9 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Briefcase,
+  CalendarClock,
+  CheckCircle2,
   GitBranch,
+  History,
+  KeyRound,
   Mail,
   Phone,
+  Plus,
+  RotateCcw,
   Search,
   ShieldCheck,
   UserPlus,
@@ -11,12 +18,32 @@ import {
 } from 'lucide-react';
 import { QuickActionModals, QuickActionType } from '../components/modals/QuickActionModals';
 import { Avatar } from '../components/ui/Avatar';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useShepherdDesk } from '../state/ShepherdDeskContext';
-import { LeaderProfile, PermanentPosition } from '../types/domain';
-import { formatShortDate } from '../utils/permissions';
+import {
+  DELEGATED_AUTHORITY_METADATA,
+  DelegatedAuthority,
+  DelegationRecord,
+  DelegationScopeType,
+  DemoRole,
+  LeaderProfile,
+  LeadershipAppointment,
+  PERMANENT_HIERARCHY_TIERS,
+  PermanentPosition,
+  TemporaryAppointmentType,
+} from '../types/domain';
+import {
+  formatShortDate,
+  getEffectiveDelegationStatus,
+  getLeadershipAuthorityMatrix,
+  getMonthName,
+} from '../utils/permissions';
+
+const inputCls =
+  'w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-xs text-[#26364A] dark:text-[#F1F5F9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245BDB]';
 
 export const LeadershipPage: React.FC = () => {
   const {
@@ -26,20 +53,66 @@ export const LeadershipPage: React.FC = () => {
     services,
     tasks,
     monthlyPlans,
+    appointments,
+    delegations,
     capabilities,
+    demoRole,
+    currentDemoLeader,
     getLeaderById,
     getGroupById,
     updateLeader,
+    updateLeaderPermanentPosition,
+    cancelOrRevokeAppointment,
+    createDelegation,
+    revokeDelegation,
     selectedRecordId,
     clearSelectedRecord,
     navigate,
   } = useShepherdDesk();
 
-  const [tab, setTab] = useState<'directory' | 'hierarchy' | 'positions'>('directory');
+  const [tab, setTab] = useState<
+    'directory' | 'hierarchy' | 'delegations' | 'appointments' | 'positions'
+  >('directory');
   const [search, setSearch] = useState('');
   const [posFilter, setPosFilter] = useState<string>('ALL');
   const [selectedLeader, setSelectedLeader] = useState<LeaderProfile | null>(null);
   const [quickAction, setQuickAction] = useState<QuickActionType>(null);
+
+  // Leader permanent position editing state (Overseer only)
+  const [editPosValue, setEditPosValue] = useState<PermanentPosition>(PermanentPosition.TeamMember);
+  const [editTitleValue, setEditTitleValue] = useState('');
+  const [editReportsToValue, setEditReportsToValue] = useState('');
+  const [editPosError, setEditPosError] = useState('');
+  const [confirmPosChangeOpen, setConfirmPosChangeOpen] = useState(false);
+
+  // Delegation modal state
+  const [delegateModalOpen, setDelegateModalOpen] = useState(false);
+  const [delegateeId, setDelegateeId] = useState('');
+  const [selectedAuthorities, setSelectedAuthorities] = useState<DelegatedAuthority[]>([
+    'APPOINT_WEEKLY_LEADERS',
+  ]);
+  const [scopeType, setScopeType] = useState<DelegationScopeType>('Monthly Cycle');
+  const [scopeId, setScopeId] = useState('');
+  const [scopeLabel, setScopeLabel] = useState('');
+  const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [expiryDate, setExpiryDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    return d.toISOString().slice(0, 10);
+  });
+  const [delegationNotes, setDelegationNotes] = useState('');
+  const [allowSubdelegate, setAllowSubdelegate] = useState(false);
+  const [delegationError, setDelegationError] = useState('');
+
+  // Revoke delegation modal state
+  const [revokingDelegation, setRevokingDelegation] = useState<DelegationRecord | null>(null);
+  const [revokeReason, setRevokeReason] = useState('');
+
+  // Appointment filter & cancellation state
+  const [apptTypeFilter, setApptTypeFilter] = useState<string>('ALL');
+  const [apptStatusFilter, setApptStatusFilter] = useState<string>('ALL');
+  const [revokingAppt, setRevokingAppt] = useState<LeadershipAppointment | null>(null);
+  const [apptCancelReason, setApptCancelReason] = useState('');
 
   useEffect(() => {
     if (selectedRecordId) {
@@ -73,6 +146,36 @@ export const LeadershipPage: React.FC = () => {
     return { overseers, getDirectReports, guests: leaders.filter((l) => l.isGuest) };
   }, [leaders]);
 
+  useEffect(() => {
+    if (selectedLeader) {
+      setEditPosValue(selectedLeader.permanentPosition);
+      setEditTitleValue(selectedLeader.customPositionTitle || '');
+      setEditReportsToValue(selectedLeader.reportsToId || '');
+      setEditPosError('');
+    }
+  }, [selectedLeader]);
+
+  const nonGuestLeaders = useMemo(() => leaders.filter((l) => !l.isGuest), [leaders]);
+  const eligibleDelegatees = useMemo(
+    () => nonGuestLeaders.filter((l) => l.id !== currentDemoLeader?.id),
+    [nonGuestLeaders, currentDemoLeader?.id]
+  );
+
+  const filteredAppointments = useMemo(() => {
+    return appointments.filter((a) => {
+      const matchType = apptTypeFilter === 'ALL' || a.appointmentType === apptTypeFilter;
+      const matchStatus = apptStatusFilter === 'ALL' || a.status === apptStatusFilter;
+      return matchType && matchStatus;
+    });
+  }, [appointments, apptTypeFilter, apptStatusFilter]);
+
+  const authorityMatrix = useMemo(() => getLeadershipAuthorityMatrix(), []);
+
+  const canCreateDelegationsHere =
+    capabilities.canEditChurchSettings ||
+    capabilities.canRevokeDelegations ||
+    demoRole === DemoRole.AssistantPastor;
+
   const getLeaderActiveAppointments = (leaderId: string) => {
     const items: Array<{ label: string; period: string }> = [];
     monthlyPlans.forEach((p) => {
@@ -101,27 +204,47 @@ export const LeadershipPage: React.FC = () => {
         title="Leadership Directory & Hierarchy"
         description="Permanent leadership positions remain distinct from temporary monthly, weekly, and guest service appointments."
         actions={
-          capabilities.canCreateLeader ? (
-            <button
-              type="button"
-              onClick={() => setQuickAction('add-leader')}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#1D4BB8] transition-colors whitespace-nowrap"
-            >
-              <UserPlus className="w-4 h-4" />
-              Add Leader
-            </button>
-          ) : null
+          <div className="flex flex-wrap items-center gap-2">
+            {canCreateDelegationsHere && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDelegationError('');
+                  setDelegateeId(eligibleDelegatees[0]?.id || '');
+                  setScopeLabel(`${activeChurch.shortName} Operational Scope`);
+                  setTab('delegations');
+                  setDelegateModalOpen(true);
+                }}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9] hover:border-[#245BDB] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20 transition-colors whitespace-nowrap"
+              >
+                <KeyRound className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                Delegate Authority
+              </button>
+            )}
+            {capabilities.canCreateLeader ? (
+              <button
+                type="button"
+                onClick={() => setQuickAction('add-leader')}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#1D4BB8] transition-colors whitespace-nowrap"
+              >
+                <UserPlus className="w-4 h-4" />
+                Add Leader
+              </button>
+            ) : null}
+          </div>
         }
       />
 
       {/* Segmented View Switch */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EAF2FF] dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] self-start">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#EAF2FF] dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] self-start">
           {(
             [
               { id: 'directory', label: 'Directory' },
               { id: 'hierarchy', label: 'Org Hierarchy' },
-              { id: 'positions', label: 'Positions & Authority' },
+              { id: 'delegations', label: 'Delegations & Authority' },
+              { id: 'appointments', label: 'Appointment History' },
+              { id: 'positions', label: 'Authority Matrix' },
             ] as const
           ).map((t) => (
             <button
@@ -263,6 +386,56 @@ export const LeadershipPage: React.FC = () => {
       {/* Tab 2: Organizational Hierarchy */}
       {tab === 'hierarchy' && (
         <div className="space-y-6">
+          {/* Canonical Six-Tier Permanent Structure */}
+          <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+              <div>
+                <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                  Six-Tier Church Leadership Hierarchy
+                </h2>
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  Reporting lines organize ministry coordination and do not grant administrative privileges without explicit authority or delegation.
+                </p>
+              </div>
+              <span className="text-[11px] font-semibold text-[#245BDB] dark:text-[#60A5FA] shrink-0">
+                Church Overseer Apex
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {PERMANENT_HIERARCHY_TIERS.map((tier) => {
+                const count = leaders.filter(
+                  (l) => !l.isGuest && l.permanentPosition === tier.position
+                ).length;
+                return (
+                  <div
+                    key={tier.level}
+                    className={`rounded-lg border p-3.5 ${
+                      tier.level === 1
+                        ? 'bg-[#EAF2FF]/60 dark:bg-[#245BDB]/15 border-[#245BDB]/30'
+                        : 'bg-[#F5F8FC] dark:bg-[#0F172A] border-[#DCE6F5] dark:border-[#27354D]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-mono font-bold text-[#245BDB] dark:text-[#60A5FA]">
+                        Tier {tier.level}
+                      </span>
+                      <span className="tabular-nums font-semibold text-[#64748B] dark:text-[#94A3B8]">
+                        {count} assigned
+                      </span>
+                    </div>
+                    <p className="mt-1 font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                      {tier.pluralTitle}
+                    </p>
+                    <p className="mt-1 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                      {tier.description}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           {leaders.length === 0 ? (
             <EmptyState
               icon={GitBranch}
@@ -412,48 +585,364 @@ export const LeadershipPage: React.FC = () => {
         </div>
       )}
 
-      {/* Tab 3: Position Management & Hierarchy Configuration */}
-      {tab === 'positions' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#DCE6F5] dark:border-[#27354D] flex items-center justify-between">
-              <div>
-                <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
-                  Configured Hierarchy Tiers
-                </h2>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                  Each church workspace defines its own permanent leadership levels
-                </p>
-              </div>
+      {/* Tab 3: Delegations & Authority */}
+      {tab === 'delegations' && (
+        <div className="space-y-5">
+          <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                Scoped Authority Delegations
+              </h2>
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                Every delegation specifies the delegator, delegatee, scope, validity window, and revocation state. Subdelegation is blocked unless approved by the Church Overseer.
+              </p>
+            </div>
+            {canCreateDelegationsHere && (
               <button
                 type="button"
-                onClick={() => navigate('settings')}
-                className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+                onClick={() => {
+                  setDelegationError('');
+                  setDelegateeId(eligibleDelegatees[0]?.id || '');
+                  setScopeLabel(`${activeChurch.shortName} Operational Scope`);
+                  setDelegateModalOpen(true);
+                }}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#1D4BB8] shrink-0"
               >
-                Configure in Settings
+                <Plus className="w-4 h-4" />
+                Create Delegation
               </button>
+            )}
+          </div>
+
+          {delegations.length === 0 ? (
+            <EmptyState
+              icon={KeyRound}
+              title="No active or historical delegations recorded."
+              description="Delegate scoped operational authority—such as weekly service appointments or ministry coordination—with explicit expiry dates and immediate revocation control."
+              actionLabel={canCreateDelegationsHere ? 'Delegate Authority' : undefined}
+              onAction={
+                canCreateDelegationsHere
+                  ? () => {
+                      setDelegationError('');
+                      setDelegateeId(eligibleDelegatees[0]?.id || '');
+                      setScopeLabel(`${activeChurch.shortName} Operational Scope`);
+                      setDelegateModalOpen(true);
+                    }
+                  : undefined
+              }
+            />
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {delegations.map((del) => {
+                const liveStatus = getEffectiveDelegationStatus(del);
+                const statusColor =
+                  liveStatus === 'Active'
+                    ? 'text-[#16A36A]'
+                    : liveStatus === 'Expired'
+                    ? 'text-[#E9A23B]'
+                    : 'text-[#DC4545]';
+                return (
+                  <div
+                    key={del.id}
+                    className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                          {del.scopeType} · {del.scopeLabel}
+                        </span>
+                        <span className={`font-semibold ${statusColor}`}>{liveStatus}</span>
+                      </div>
+
+                      <div>
+                        <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                          {del.delegateeName}
+                        </h3>
+                        <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                          Delegated by {del.delegatorName}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {del.authorities.map((auth) => {
+                          const meta = DELEGATED_AUTHORITY_METADATA.find(
+                            (m) => m.authority === auth
+                          );
+                          return (
+                            <span
+                              key={auth}
+                              className="rounded-md border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-2 py-1 text-[11px] font-medium text-[#26364A] dark:text-[#CBD5E1]"
+                            >
+                              {meta?.label || auth}
+                            </span>
+                          );
+                        })}
+                      </div>
+
+                      <div className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums space-y-0.5 pt-1">
+                        <p>
+                          Validity: {formatShortDate(del.startDate)} – {formatShortDate(del.expiryDate)}
+                        </p>
+                        <p>
+                          Subdelegation:{' '}
+                          <strong className="text-[#26364A] dark:text-[#F1F5F9]">
+                            {del.overseerApprovedSubdelegation
+                              ? 'Approved by Church Overseer'
+                              : 'Blocked (Non-Transferable)'}
+                          </strong>
+                        </p>
+                        {del.notes && <p className="pt-1 italic">{del.notes}</p>}
+                        {del.revocationReason && (
+                          <p className="text-[#DC4545] pt-1">
+                            Revoked: {del.revocationReason}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {liveStatus === 'Active' &&
+                      (capabilities.canRevokeDelegations ||
+                        del.delegatorLeaderId === currentDemoLeader?.id) && (
+                        <div className="pt-3 border-t border-[#DCE6F5] dark:border-[#27354D] flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRevokeReason('');
+                              setRevokingDelegation(del);
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DC4545]/40 px-3 py-1.5 text-xs font-semibold text-[#DC4545] hover:bg-[#DC4545]/10"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            Revoke Delegation
+                          </button>
+                        </div>
+                      )}
+                  </div>
+                );
+              })}
             </div>
+          )}
+        </div>
+      )}
+
+      {/* Tab 4: Temporary Appointments Ledger */}
+      {tab === 'appointments' && (
+        <div className="space-y-5">
+          <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                Temporary Appointments Ledger
+              </h2>
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                Monthly, Weekly, and Guest service appointments tracked with explicit validity windows and lifecycle states.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Filter appointments by type"
+                value={apptTypeFilter}
+                onChange={(e) => setApptTypeFilter(e.target.value)}
+                className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-1.5 text-xs font-medium"
+              >
+                <option value="ALL">All Types</option>
+                {Object.values(TemporaryAppointmentType).map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter appointments by status"
+                value={apptStatusFilter}
+                onChange={(e) => setApptStatusFilter(e.target.value)}
+                className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-1.5 text-xs font-medium"
+              >
+                <option value="ALL">All Statuses</option>
+                <option value="Active">Active</option>
+                <option value="Completed">Completed</option>
+                <option value="Cancelled">Cancelled</option>
+                <option value="Revoked">Revoked</option>
+                <option value="Replaced">Replaced</option>
+              </select>
+            </div>
+          </div>
+
+          {filteredAppointments.length === 0 ? (
+            <EmptyState
+              icon={CalendarClock}
+              title="No matching temporary appointments found."
+              description="Monthly Service Leader, Weekly Service Leader, and Guest Leader appointments appear here as schedules are assigned."
+              actionLabel={
+                capabilities.canAppointMonthlyLeader ? 'Open Monthly Planner' : undefined
+              }
+              onAction={
+                capabilities.canAppointMonthlyLeader
+                  ? () => navigate('monthly-planning')
+                  : undefined
+              }
+            />
+          ) : (
+            <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+              {filteredAppointments.map((appt) => {
+                const canManageAppt =
+                  appt.status === 'Active' &&
+                  (capabilities.canAppointMonthlyLeader ||
+                    (appt.appointmentType !== TemporaryAppointmentType.MonthlyServiceLeader &&
+                      capabilities.canAppointWeeklyLeader));
+                const statusColor =
+                  appt.status === 'Active'
+                    ? 'text-[#16A36A]'
+                    : appt.status === 'Completed'
+                    ? 'text-[#245BDB] dark:text-[#60A5FA]'
+                    : appt.status === 'Cancelled' || appt.status === 'Revoked'
+                    ? 'text-[#DC4545]'
+                    : 'text-[#64748B] dark:text-[#94A3B8]';
+
+                return (
+                  <div
+                    key={appt.id}
+                    className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 text-xs"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                          {appt.appointmentType}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className={`font-semibold ${statusColor}`}>{appt.status}</span>
+                        {appt.scopeLabel && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-[#64748B] dark:text-[#94A3B8]">
+                              {appt.scopeLabel}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <p className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                        {appt.targetLeaderName}
+                      </p>
+                      <p className="text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                        Valid: {formatShortDate(appt.validFrom)}
+                        {appt.validUntil ? ` – ${formatShortDate(appt.validUntil)}` : ''} · Appointed by {appt.appointedByName}
+                      </p>
+                      {appt.responsibilities && appt.responsibilities.length > 0 && (
+                        <p className="text-[#64748B] dark:text-[#94A3B8]">
+                          Duties: {appt.responsibilities.join(' · ')}
+                        </p>
+                      )}
+                      {(appt.revocationReason || appt.cancellationReason) && (
+                        <p className="text-[#DC4545]">
+                          Note: {appt.cancellationReason || appt.revocationReason}
+                        </p>
+                      )}
+                    </div>
+
+                    {canManageAppt && (
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            cancelOrRevokeAppointment(
+                              appt.id,
+                              'Completed',
+                              'Marked completed from Appointment Ledger'
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1.5 font-semibold hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#16A36A]" />
+                          Complete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setApptCancelReason('');
+                            setRevokingAppt(appt);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#DC4545]/40 px-2.5 py-1.5 font-semibold text-[#DC4545] hover:bg-[#DC4545]/10"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          Revoke / Cancel
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tab 5: Authority & Permission Matrix */}
+      {tab === 'positions' && (
+        <div className="space-y-6">
+          <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-[#245BDB] dark:text-[#60A5FA]" />
+                <div>
+                  <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                    Leadership Authority & Permission Matrix
+                  </h2>
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    Permanent hierarchy positions, temporary appointments, and Guest isolation enforced consistently across UI, API, and database rules.
+                  </p>
+                </div>
+              </div>
+              {capabilities.canEditChurchSettings && (
+                <button
+                  type="button"
+                  onClick={() => navigate('settings')}
+                  className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline shrink-0"
+                >
+                  Configure Workspace Settings
+                </button>
+              )}
+            </div>
+
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#F5F8FC] dark:bg-[#0F172A] text-[#64748B] dark:text-[#94A3B8]">
                   <tr>
-                    <th className="px-4 py-3 font-semibold">Tier</th>
-                    <th className="px-4 py-3 font-semibold">Position Title</th>
-                    <th className="px-4 py-3 font-semibold">Monthly Lead</th>
-                    <th className="px-4 py-3 font-semibold">Weekly Lead</th>
-                    <th className="px-4 py-3 font-semibold">Delegate Tasks</th>
+                    <th className="px-3.5 py-3 font-semibold">Role / Tier</th>
+                    <th className="px-3.5 py-3 font-semibold">Type</th>
+                    <th className="px-3.5 py-3 font-semibold">Leadership Admin</th>
+                    <th className="px-3.5 py-3 font-semibold">Monthly Planning</th>
+                    <th className="px-3.5 py-3 font-semibold">Weekly Appointments</th>
+                    <th className="px-3.5 py-3 font-semibold">Delegation Rights</th>
+                    <th className="px-3.5 py-3 font-semibold">Groups & Tasks</th>
+                    <th className="px-3.5 py-3 font-semibold">Reports & Settings</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
-                  {activeChurch.settings.hierarchyTiers.map((tier) => (
-                    <tr key={tier.id}>
-                      <td className="px-4 py-3 font-mono tabular-nums text-[#64748B] dark:text-[#94A3B8]">L{tier.level}</td>
-                      <td className="px-4 py-3 font-semibold text-[#26364A] dark:text-[#F1F5F9]">
-                        {tier.title}
+                  {authorityMatrix.map((row) => (
+                    <tr key={row.roleLabel} className="align-top">
+                      <td className="px-3.5 py-3 font-semibold text-[#26364A] dark:text-[#F1F5F9] whitespace-nowrap">
+                        {row.roleLabel}
                       </td>
-                      <td className="px-4 py-3">{tier.canLeadMonthlyService ? 'Eligible' : '—'}</td>
-                      <td className="px-4 py-3">{tier.canLeadWeeklyService ? 'Eligible' : '—'}</td>
-                      <td className="px-4 py-3">{tier.canDelegateTasks ? 'Authorized' : '—'}</td>
+                      <td className="px-3.5 py-3 text-[#245BDB] dark:text-[#60A5FA] font-medium whitespace-nowrap">
+                        {row.tierType}
+                      </td>
+                      <td className="px-3.5 py-3 text-[#64748B] dark:text-[#94A3B8]">
+                        {row.permanentLeadershipAdmin}
+                      </td>
+                      <td className="px-3.5 py-3 text-[#64748B] dark:text-[#94A3B8]">
+                        {row.monthlyPlanning}
+                      </td>
+                      <td className="px-3.5 py-3 text-[#64748B] dark:text-[#94A3B8]">
+                        {row.weeklyAppointments}
+                      </td>
+                      <td className="px-3.5 py-3 text-[#64748B] dark:text-[#94A3B8]">
+                        {row.delegationRights}
+                      </td>
+                      <td className="px-3.5 py-3 text-[#64748B] dark:text-[#94A3B8]">
+                        {row.groupsAndTasks}
+                      </td>
+                      <td className="px-3.5 py-3 text-[#64748B] dark:text-[#94A3B8]">
+                        {row.reportsAndSettings}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -461,23 +950,62 @@ export const LeadershipPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="lg:col-span-5 rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-4">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-[#245BDB] dark:text-[#60A5FA]" />
-              <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
-                Separation of Roles & Appointments
-              </h2>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-3">
+              <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                Your Current Effective Workspace Authority ({demoRole})
+              </h3>
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                {capabilities.roleSummary}
+              </p>
+              <div className="grid grid-cols-2 gap-2 text-xs pt-1">
+                {(
+                  [
+                    ['Appoint Monthly Leaders', capabilities.canAppointMonthlyLeader],
+                    ['Appoint Weekly Leaders', capabilities.canAppointWeeklyLeader],
+                    ['Publish Monthly Plan', capabilities.canPublishMonthlyPlan],
+                    ['Manage Leader Profiles', capabilities.canCreateLeader],
+                    ['Manage Ministry Groups', capabilities.canManageGroups],
+                    ['Assign & Track Tasks', capabilities.canAssignTasks],
+                    ['View Operational Reports', capabilities.canViewReports],
+                    ['Edit Church Settings', capabilities.canEditChurchSettings],
+                  ] as const
+                ).map(([label, enabled]) => (
+                  <div
+                    key={label}
+                    className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-3 py-2 flex items-center justify-between gap-2"
+                  >
+                    <span className="text-[#26364A] dark:text-[#CBD5E1]">{label}</span>
+                    <span
+                      className={`font-semibold ${
+                        enabled ? 'text-[#16A36A]' : 'text-[#64748B] dark:text-[#94A3B8]'
+                      }`}
+                    >
+                      {enabled ? 'Granted' : 'Restricted'}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
-            <div className="space-y-3 text-xs leading-relaxed text-[#64748B] dark:text-[#94A3B8]">
-              <p>
-                <strong className="text-[#26364A] dark:text-[#F1F5F9]">Permanent Leadership Positions</strong> represent ordained or appointed office within {activeChurch.shortName} (e.g., Church Overseer, Assistant Pastor, Minister, Group Leader).
-              </p>
-              <p>
-                <strong className="text-[#26364A] dark:text-[#F1F5F9]">Temporary Service Appointments</strong> assign operational oversight for a specific month or Sunday without changing a leader’s permanent status. For example, an Assistant Pastor may serve temporarily as a Monthly Service Leader.
-              </p>
-              <p>
-                <strong className="text-[#26364A] dark:text-[#F1F5F9]">Guest Leaders</strong> may be appointed to lead or speak during specific services while remaining outside permanent church governance.
-              </p>
+
+            <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <History className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                  Separation of Roles & Temporary Appointments
+                </h3>
+              </div>
+              <div className="space-y-2.5 text-xs leading-relaxed text-[#64748B] dark:text-[#94A3B8]">
+                <p>
+                  <strong className="text-[#26364A] dark:text-[#F1F5F9]">Permanent Leadership Positions</strong> establish durable church governance across the six tiers led by the Church Overseer.
+                </p>
+                <p>
+                  <strong className="text-[#26364A] dark:text-[#F1F5F9]">Temporary Service Appointments</strong> designate Monthly Service Leaders, Weekly Service Leaders, and Guest Leaders for specific dates without altering permanent hierarchy tiers.
+                </p>
+                <p>
+                  <strong className="text-[#26364A] dark:text-[#F1F5F9]">Scoped Delegations</strong> grant time-bound, revocable authority without allowing unauthorized subdelegation.
+                </p>
+              </div>
             </div>
           </div>
         </div>
@@ -642,6 +1170,93 @@ export const LeadershipPage: React.FC = () => {
               </div>
             </div>
 
+            {/* Overseer Permanent Hierarchy Assignment Controls */}
+            {capabilities.canEditChurchSettings && (
+              <div className="rounded-xl bg-[#F5F8FC] dark:bg-[#0F172A] border border-[#DCE6F5] dark:border-[#27354D] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                    Permanent Hierarchy & Reporting Line
+                  </h3>
+                  <span className="text-[11px] font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                    Overseer Governance
+                  </span>
+                </div>
+                {editPosError && (
+                  <p className="text-xs font-semibold text-[#DC4545]">{editPosError}</p>
+                )}
+                {selectedLeader.permanentPosition === PermanentPosition.ChurchOverseer ? (
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    The Church Overseer holds Tier 1 apex authority and cannot be demoted or placed beneath another role.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">
+                        Permanent Position
+                      </label>
+                      <select
+                        value={editPosValue}
+                        onChange={(e) => {
+                          setEditPosError('');
+                          setEditPosValue(e.target.value as PermanentPosition);
+                        }}
+                        className={inputCls}
+                      >
+                        {Object.values(PermanentPosition)
+                          .filter((p) => p !== PermanentPosition.ChurchOverseer)
+                          .map((p) => (
+                            <option key={p} value={p}>
+                              {p}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">
+                        Functional Title
+                      </label>
+                      <input
+                        value={editTitleValue}
+                        onChange={(e) => setEditTitleValue(e.target.value)}
+                        placeholder="Optional functional title"
+                        className={inputCls}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">
+                        Reports To
+                      </label>
+                      <select
+                        value={editReportsToValue}
+                        onChange={(e) => setEditReportsToValue(e.target.value)}
+                        className={inputCls}
+                      >
+                        <option value="">None (Top-level)</option>
+                        {nonGuestLeaders
+                          .filter((l) => l.id !== selectedLeader.id)
+                          .map((l) => (
+                            <option key={l.id} value={l.id}>
+                              {l.fullName} ({l.permanentPosition})
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+                {selectedLeader.permanentPosition !== PermanentPosition.ChurchOverseer && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmPosChangeOpen(true)}
+                      className="rounded-lg bg-[#245BDB] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4BB8]"
+                    >
+                      Save Hierarchy Assignment
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Assignment History */}
             <div className="pt-4 border-t border-[#DCE6F5] dark:border-[#27354D]">
               <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9] mb-2.5 flex items-center gap-2">
@@ -676,6 +1291,439 @@ export const LeadershipPage: React.FC = () => {
           </div>
         )}
       </Modal>
+
+      {/* Create Delegation Modal */}
+      <Modal
+        open={delegateModalOpen}
+        onClose={() => {
+          setDelegationError('');
+          setDelegateModalOpen(false);
+        }}
+        title="Delegate Scoped Authority"
+        subtitle="Grant time-bound, revocable operational authority within a defined church scope"
+        size="md"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setDelegationError('');
+                setDelegateModalOpen(false);
+              }}
+              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="create-delegation-form"
+              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] text-white text-sm font-semibold hover:bg-[#1D4BB8]"
+            >
+              Grant Delegation
+            </button>
+          </>
+        }
+      >
+        {eligibleDelegatees.length === 0 ? (
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            Add at least one permanent leader before creating a delegation record.
+          </p>
+        ) : (
+          <form
+            id="create-delegation-form"
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!delegateeId || selectedAuthorities.length === 0) {
+                setDelegationError('Select a delegatee and at least one delegated authority.');
+                return;
+              }
+              const res = createDelegation({
+                delegateeLeaderId: delegateeId,
+                authorities: selectedAuthorities,
+                scopeType,
+                scopeId: scopeId || undefined,
+                scopeLabel: scopeLabel.trim() || `${scopeType} Delegation`,
+                startDate,
+                expiryDate,
+                canSubdelegate: allowSubdelegate,
+                overseerApprovedSubdelegation:
+                  capabilities.canEditChurchSettings && allowSubdelegate,
+                notes: delegationNotes.trim(),
+              });
+              if (!res.ok) {
+                setDelegationError(res.error || 'Unable to grant delegation.');
+                return;
+              }
+              setDelegationError('');
+              setDelegationNotes('');
+              setAllowSubdelegate(false);
+              setDelegateModalOpen(false);
+            }}
+          >
+            {delegationError && (
+              <p className="text-xs font-semibold text-[#DC4545]">{delegationError}</p>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Delegate To *</label>
+                <select
+                  value={delegateeId}
+                  onChange={(e) => setDelegateeId(e.target.value)}
+                  className={inputCls}
+                >
+                  {eligibleDelegatees.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.fullName} — {l.permanentPosition}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Scope Type *</label>
+                <select
+                  value={scopeType}
+                  onChange={(e) => {
+                    const nextType = e.target.value as DelegationScopeType;
+                    setScopeType(nextType);
+                    setScopeId('');
+                    if (nextType === 'Church-wide') {
+                      setScopeLabel(`${activeChurch.shortName} (Church-wide)`);
+                    }
+                  }}
+                  className={inputCls}
+                >
+                  <option value="Monthly Cycle">Monthly Cycle</option>
+                  <option value="Service">Specific Service</option>
+                  <option value="Ministry Group">Ministry Group</option>
+                  {capabilities.canEditChurchSettings && (
+                    <option value="Church-wide">Church-wide</option>
+                  )}
+                </select>
+              </div>
+            </div>
+
+            {scopeType === 'Monthly Cycle' && monthlyPlans.length > 0 && (
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Target Monthly Plan</label>
+                <select
+                  value={scopeId}
+                  onChange={(e) => {
+                    const p = monthlyPlans.find((item) => item.id === e.target.value);
+                    setScopeId(e.target.value);
+                    if (p) setScopeLabel(getMonthName(p.month, p.year));
+                  }}
+                  className={inputCls}
+                >
+                  <option value="">Any Assigned Monthly Cycle</option>
+                  {monthlyPlans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {getMonthName(p.month, p.year)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {scopeType === 'Service' && services.length > 0 && (
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Target Service</label>
+                <select
+                  value={scopeId}
+                  onChange={(e) => {
+                    const s = services.find((item) => item.id === e.target.value);
+                    setScopeId(e.target.value);
+                    if (s) setScopeLabel(`${s.date} · ${s.title}`);
+                  }}
+                  className={inputCls}
+                >
+                  <option value="">Select Service</option>
+                  {services.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.date} · {s.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {scopeType === 'Ministry Group' && groups.length > 0 && (
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Target Ministry Group</label>
+                <select
+                  value={scopeId}
+                  onChange={(e) => {
+                    const g = groups.find((item) => item.id === e.target.value);
+                    setScopeId(e.target.value);
+                    if (g) setScopeLabel(g.name);
+                  }}
+                  className={inputCls}
+                >
+                  <option value="">Select Ministry Group</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Scope Label *</label>
+              <input
+                value={scopeLabel}
+                onChange={(e) => setScopeLabel(e.target.value)}
+                placeholder="Describe scope boundary"
+                className={inputCls}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold mb-2">Delegated Authorities *</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
+                {DELEGATED_AUTHORITY_METADATA.map((item) => {
+                  const checked = selectedAuthorities.includes(item.authority);
+                  return (
+                    <label
+                      key={item.authority}
+                      className="flex items-start gap-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] p-2.5 text-xs cursor-pointer hover:bg-[#F5F8FC] dark:hover:bg-[#0F172A]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedAuthorities((prev) => [...prev, item.authority]);
+                          } else {
+                            setSelectedAuthorities((prev) =>
+                              prev.filter((a) => a !== item.authority)
+                            );
+                          }
+                        }}
+                        className="mt-0.5 rounded border-[#DCE6F5] text-[#245BDB]"
+                      />
+                      <span>
+                        <strong className="block text-[#26364A] dark:text-[#F1F5F9]">
+                          {item.label}
+                        </strong>
+                        <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                          {item.description}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Start Date *</label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Expiry Date *</label>
+                <input
+                  type="date"
+                  value={expiryDate}
+                  onChange={(e) => setExpiryDate(e.target.value)}
+                  className={inputCls}
+                />
+              </div>
+            </div>
+
+            {capabilities.canEditChurchSettings ? (
+              <label className="flex items-start gap-2 rounded-lg bg-[#EAF2FF]/60 dark:bg-[#245BDB]/15 border border-[#245BDB]/20 p-3 text-xs">
+                <input
+                  type="checkbox"
+                  checked={allowSubdelegate}
+                  onChange={(e) => setAllowSubdelegate(e.target.checked)}
+                  className="mt-0.5 rounded border-[#DCE6F5] text-[#245BDB]"
+                />
+                <span>
+                  <strong>Approve Subdelegation (Overseer Exception)</strong> — By default, delegated leaders cannot pass authority further. Check only when explicitly permitting re-delegation.
+                </span>
+              </label>
+            ) : (
+              <div className="flex items-center gap-2 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                <AlertTriangle className="w-3.5 h-3.5 text-[#E9A23B] shrink-0" />
+                <span>Subdelegation is disabled by policy unless approved by the Church Overseer.</span>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Mandate / Audit Note</label>
+              <input
+                value={delegationNotes}
+                onChange={(e) => setDelegationNotes(e.target.value)}
+                placeholder="Optional mandate instructions"
+                className={inputCls}
+              />
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Revoke Delegation Modal */}
+      <Modal
+        open={!!revokingDelegation}
+        onClose={() => setRevokingDelegation(null)}
+        title="Revoke Delegated Authority"
+        subtitle={
+          revokingDelegation
+            ? `Immediately withdraw authority from ${revokingDelegation.delegateeName}`
+            : ''
+        }
+        size="sm"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setRevokingDelegation(null)}
+              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (revokingDelegation) {
+                  revokeDelegation(
+                    revokingDelegation.id,
+                    revokeReason.trim() || 'Revoked by Church Overseer.'
+                  );
+                  setRevokingDelegation(null);
+                }
+              }}
+              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#DC4545] text-white text-sm font-semibold hover:bg-[#B91C1C]"
+            >
+              Revoke Immediately
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            Revoking takes effect immediately and removes delegated capabilities across the church workspace.
+          </p>
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">Revocation Reason</label>
+            <input
+              value={revokeReason}
+              onChange={(e) => setRevokeReason(e.target.value)}
+              placeholder="Audit reason for revocation"
+              className={inputCls}
+            />
+          </div>
+        </div>
+      </Modal>
+
+      {/* Cancel / Revoke Temporary Appointment Modal */}
+      <Modal
+        open={!!revokingAppt}
+        onClose={() => setRevokingAppt(null)}
+        title="Revoke or Cancel Appointment"
+        subtitle={
+          revokingAppt
+            ? `${revokingAppt.appointmentType} · ${revokingAppt.targetLeaderName}`
+            : ''
+        }
+        size="sm"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setRevokingAppt(null)}
+              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+            >
+              Close
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (revokingAppt) {
+                  cancelOrRevokeAppointment(
+                    revokingAppt.id,
+                    'Cancelled',
+                    apptCancelReason.trim() || 'Cancelled by authorized leadership.'
+                  );
+                  setRevokingAppt(null);
+                }
+              }}
+              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E9A23B]/50 text-[#E9A23B] text-sm font-semibold hover:bg-[#E9A23B]/10"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (revokingAppt) {
+                  cancelOrRevokeAppointment(
+                    revokingAppt.id,
+                    'Revoked',
+                    apptCancelReason.trim() || 'Revoked by authorized leadership.'
+                  );
+                  setRevokingAppt(null);
+                }
+              }}
+              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#DC4545] text-white text-sm font-semibold hover:bg-[#B91C1C]"
+            >
+              Revoke
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            Revoking or cancelling ends this temporary appointment immediately without modifying permanent church hierarchy positions.
+          </p>
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">Reason (Optional)</label>
+            <input
+              value={apptCancelReason}
+              onChange={(e) => setApptCancelReason(e.target.value)}
+              placeholder="Reason for revoking or cancelling appointment"
+              className={inputCls}
+            />
+          </div>
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={confirmPosChangeOpen}
+        title="Confirm Permanent Hierarchy Update?"
+        description={
+          selectedLeader
+            ? `Update ${selectedLeader.fullName}'s permanent church position to ${editPosValue}?`
+            : 'Update permanent leadership position?'
+        }
+        confirmLabel="Update Position"
+        onConfirm={() => {
+          if (!selectedLeader) return;
+          const res = updateLeaderPermanentPosition(selectedLeader.id, editPosValue, {
+            customPositionTitle: editTitleValue.trim() || undefined,
+            reportsToId: editReportsToValue || undefined,
+          });
+          if (!res.ok) {
+            setEditPosError(res.error || 'Unable to update permanent position.');
+            return;
+          }
+          setSelectedLeader({
+            ...selectedLeader,
+            permanentPosition: editPosValue,
+            isGuest: editPosValue === PermanentPosition.Guest,
+            customPositionTitle: editTitleValue.trim() || undefined,
+            reportsToId: editReportsToValue || undefined,
+          });
+        }}
+        onCancel={() => setConfirmPosChangeOpen(false)}
+      />
 
       <QuickActionModals
         activeAction={quickAction}

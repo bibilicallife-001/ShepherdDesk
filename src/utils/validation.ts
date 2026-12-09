@@ -1,4 +1,12 @@
 import { z } from 'zod';
+import {
+  DelegatedAuthority,
+  DelegationRecord,
+  LeadershipAppointment,
+  PermanentPosition,
+  TemporaryAppointmentType,
+  WeeklyService,
+} from '../types/domain';
 import { getCountryByIsoCode, isValidCountryAndSubdivision } from './locations';
 
 export interface PasswordStrengthResult {
@@ -266,3 +274,274 @@ export const joinChurchRequestSchema = z.object({
 export type PersonalInfoInput = z.infer<typeof personalInfoSchema>;
 export type ChurchInfoInput = z.infer<typeof churchInfoSchema>;
 export type OnboardingSubmissionInput = z.infer<typeof onboardingSubmissionSchema>;
+
+// ── Phase 4: Leadership, Appointments & Delegation Validation ───────────────
+
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isValidIsoDate(dateStr: string): boolean {
+  if (!ISO_DATE_REGEX.test(dateStr.trim())) return false;
+  const [y, m, d] = dateStr.trim().split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+export function isDateInMonthYear(dateIso: string, month: number, year: number): boolean {
+  if (!isValidIsoDate(dateIso)) return false;
+  const [y, m] = dateIso.trim().split('-').map(Number);
+  return y === year && m === month;
+}
+
+export function parseTimeToMinutes(timeStr: string): number | null {
+  const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(timeStr.trim());
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+export function doTimeRangesOverlap(
+  startA: string,
+  endA: string,
+  startB: string,
+  endB: string
+): boolean {
+  const a1 = parseTimeToMinutes(startA);
+  const a2 = parseTimeToMinutes(endA);
+  const b1 = parseTimeToMinutes(startB);
+  const b2 = parseTimeToMinutes(endB);
+  if (a1 === null || a2 === null || b1 === null || b2 === null) {
+    // Conservatively treat unparseable ranges on same day as overlapping
+    return true;
+  }
+  const endNormA = a2 > a1 ? a2 : a1 + 60;
+  const endNormB = b2 > b1 ? b2 : b1 + 60;
+  return a1 < endNormB && b1 < endNormA;
+}
+
+export function isDelegationCurrentlyActive(
+  delegation: Pick<DelegationRecord, 'status' | 'startDate' | 'expiryDate'>,
+  todayIso: string = new Date().toISOString().slice(0, 10)
+): boolean {
+  if (delegation.status !== 'Active') return false;
+  if (!delegation.expiryDate || !isValidIsoDate(delegation.expiryDate)) return false;
+  if (delegation.startDate && delegation.startDate > delegation.expiryDate) return false;
+  if (delegation.startDate && delegation.startDate > todayIso) return false;
+  if (delegation.expiryDate < todayIso) return false;
+  return true;
+}
+
+export function findWeeklyServiceLeaderConflict(params: {
+  candidateLeaderId: string;
+  targetService: Pick<WeeklyService, 'id' | 'date' | 'startTime' | 'endTime' | 'title'>;
+  allServices: WeeklyService[];
+  appointments?: LeadershipAppointment[];
+  excludeAppointmentId?: string;
+}): {
+  hasConflict: boolean;
+  conflictingService?: WeeklyService;
+  reason?: string;
+} {
+  const { candidateLeaderId, targetService, allServices, appointments = [], excludeAppointmentId } = params;
+  if (!candidateLeaderId) {
+    return { hasConflict: false };
+  }
+
+  for (const svc of allServices) {
+    if (svc.id === targetService.id) continue;
+    if (svc.date !== targetService.date) continue;
+
+    const assignedOnService = svc.weeklyLeaderId === candidateLeaderId;
+    const assignedViaActiveAppt = appointments.some(
+      (a) =>
+        a.id !== excludeAppointmentId &&
+        a.status === 'Active' &&
+        a.appointmentType === TemporaryAppointmentType.WeeklyServiceLeader &&
+        a.targetLeaderId === candidateLeaderId &&
+        a.serviceId === svc.id
+    );
+
+    if ((assignedOnService || assignedViaActiveAppt) &&
+      doTimeRangesOverlap(
+        targetService.startTime,
+        targetService.endTime,
+        svc.startTime,
+        svc.endTime
+      )
+    ) {
+      return {
+        hasConflict: true,
+        conflictingService: svc,
+        reason: `Leader is already scheduled to lead "${svc.title}" on ${svc.date} (${svc.startTime}–${svc.endTime}).`,
+      };
+    }
+  }
+
+  return { hasConflict: false };
+}
+
+export const ALL_DELEGATED_AUTHORITIES: DelegatedAuthority[] = [
+  'APPOINT_WEEKLY_LEADERS',
+  'APPOINT_GUEST_LEADERS',
+  'MANAGE_SERVICE_SCHEDULE',
+  'MANAGE_GROUP_ACTIVITIES',
+  'ASSIGN_TASKS',
+  'CREATE_EVENTS',
+  'SCHEDULE_MEETINGS',
+  'PUBLISH_ANNOUNCEMENTS',
+  'VIEW_REPORTS',
+];
+
+export const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
+
+export const permanentPositionUpdateSchema = z.object({
+  churchId: z.string().trim().regex(VALID_ID_REGEX, 'Invalid church workspace ID.'),
+  leaderId: z.string().trim().regex(VALID_ID_REGEX, 'Invalid leader profile ID.'),
+  permanentPosition: z.nativeEnum(PermanentPosition),
+  customPositionTitle: z.string().trim().max(100).optional().default(''),
+  reportsToId: z
+    .string()
+    .trim()
+    .max(128)
+    .refine((v) => !v || VALID_ID_REGEX.test(v), 'Invalid supervisor ID.')
+    .optional()
+    .default(''),
+  responsibilities: z.array(z.string().trim().min(1).max(160)).max(30).optional(),
+  activeStatus: z.enum(['Active', 'On Leave', 'Visiting']).optional(),
+});
+
+export const appointmentStatusUpdateSchema = z.object({
+  churchId: z.string().trim().regex(VALID_ID_REGEX, 'Invalid church workspace ID.'),
+  appointmentId: z.string().trim().regex(VALID_ID_REGEX, 'Invalid appointment ID.'),
+  status: z.enum(['Cancelled', 'Revoked', 'Completed']),
+  reason: z.string().trim().max(280).optional().default(''),
+});
+
+export const delegationRevokeSchema = z.object({
+  churchId: z.string().trim().regex(VALID_ID_REGEX, 'Invalid church workspace ID.'),
+  delegationId: z.string().trim().regex(VALID_ID_REGEX, 'Invalid delegation ID.'),
+  reason: z.string().trim().max(280).optional().default('Revoked immediately by church leadership.'),
+});
+
+export const appointmentCreateSchema = z
+  .object({
+    churchId: z.string().trim().regex(VALID_ID_REGEX, 'Invalid church workspace ID.'),
+    appointmentType: z.nativeEnum(TemporaryAppointmentType),
+    targetLeaderId: z.string().trim().regex(VALID_ID_REGEX, 'Select a valid leader to appoint.'),
+    planId: z
+      .string()
+      .trim()
+      .max(128)
+      .refine((v) => !v || VALID_ID_REGEX.test(v), 'Invalid monthly plan ID.')
+      .optional()
+      .default(''),
+    serviceId: z
+      .string()
+      .trim()
+      .max(128)
+      .refine((v) => !v || VALID_ID_REGEX.test(v), 'Invalid service ID.')
+      .optional()
+      .default(''),
+    month: z.number().int().min(1).max(12).optional(),
+    year: z.number().int().min(2000).max(2100).optional(),
+    delegatedWeeklyAuthority: z.boolean().optional().default(false),
+    allowGuestAppointment: z.boolean().optional().default(false),
+    validFrom: z.string().trim().refine(isValidIsoDate, 'Enter a valid start date (YYYY-MM-DD).'),
+    validUntil: z.string().trim().optional().default(''),
+    responsibilities: z.array(z.string().trim().min(1).max(160)).max(25).optional().default([]),
+    permissions: z.array(z.string().trim().min(1).max(100)).max(25).optional().default([]),
+    scopeLabel: z.string().trim().max(160).optional().default(''),
+  })
+  .superRefine((data, ctx) => {
+    if (data.validUntil) {
+      if (!isValidIsoDate(data.validUntil)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['validUntil'],
+          message: 'Enter a valid end date (YYYY-MM-DD).',
+        });
+      } else if (data.validUntil < data.validFrom) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['validUntil'],
+          message: 'End date cannot be earlier than the appointment start date.',
+        });
+      }
+    }
+    if (data.appointmentType === TemporaryAppointmentType.MonthlyServiceLeader && !data.planId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['planId'],
+        message: 'Monthly Service Leader appointments must reference a monthly plan.',
+      });
+    }
+    if (
+      (data.appointmentType === TemporaryAppointmentType.WeeklyServiceLeader ||
+        data.appointmentType === TemporaryAppointmentType.GuestLeader) &&
+      !data.serviceId
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['serviceId'],
+        message: 'Service leadership appointments must be linked to a specific service.',
+      });
+    }
+  });
+
+export const delegationCreateSchema = z
+  .object({
+    churchId: z.string().trim().regex(VALID_ID_REGEX, 'Invalid church workspace ID.'),
+    delegateeLeaderId: z.string().trim().regex(VALID_ID_REGEX, 'Select a valid leader to delegate authority to.'),
+    authorities: z
+      .array(
+        z.enum([
+          'APPOINT_WEEKLY_LEADERS',
+          'APPOINT_GUEST_LEADERS',
+          'MANAGE_SERVICE_SCHEDULE',
+          'MANAGE_GROUP_ACTIVITIES',
+          'ASSIGN_TASKS',
+          'CREATE_EVENTS',
+          'SCHEDULE_MEETINGS',
+          'PUBLISH_ANNOUNCEMENTS',
+          'VIEW_REPORTS',
+        ])
+      )
+      .min(1, 'Select at least one authority to delegate.')
+      .max(9),
+    scopeType: z.enum(['Church-wide', 'Monthly Cycle', 'Service', 'Ministry Group']),
+    scopeId: z
+      .string()
+      .trim()
+      .max(128)
+      .refine((v) => !v || VALID_ID_REGEX.test(v), 'Invalid delegation scope ID.')
+      .optional()
+      .default(''),
+    scopeLabel: z.string().trim().min(2, 'Specify a clear scope label.').max(160),
+    startDate: z.string().trim().refine(isValidIsoDate, 'Enter a valid delegation start date.'),
+    expiryDate: z.string().trim().refine(isValidIsoDate, 'Enter a valid delegation expiry date.'),
+    canSubdelegate: z.boolean().optional().default(false),
+    overseerApprovedSubdelegation: z.boolean().optional().default(false),
+    notes: z.string().trim().max(400).optional().default(''),
+  })
+  .superRefine((data, ctx) => {
+    if (data.expiryDate < data.startDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['expiryDate'],
+        message: 'Expiry date must be on or after the delegation start date.',
+      });
+    }
+    if (data.scopeType !== 'Church-wide' && !data.scopeId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['scopeId'],
+        message: `Select a specific ${data.scopeType.toLowerCase()} record for this scoped delegation.`,
+      });
+    }
+    if (data.canSubdelegate && !data.overseerApprovedSubdelegation) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['canSubdelegate'],
+        message: 'Subdelegation is prohibited unless explicitly approved by the Church Overseer.',
+      });
+    }
+  });
+

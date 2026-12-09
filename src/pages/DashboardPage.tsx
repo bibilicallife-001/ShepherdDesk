@@ -27,6 +27,7 @@ export const DashboardPage: React.FC = () => {
     demoRole,
     capabilities,
     currentDemoLeader,
+    isGuestUser,
     leaders,
     groups,
     monthlyPlans,
@@ -103,6 +104,156 @@ export const DashboardPage: React.FC = () => {
   ];
 
   const availableQuickActions = quickActionsList.filter((q) => q.visible);
+
+  if (isGuestUser) {
+    return (
+      <div className="space-y-7">
+        <PageHeader
+          contextLabel={`${activeChurch.name} · Visiting Guest Assignment`}
+          title="Guest Engagement Desk"
+          description="View your assigned service dates, service preparation checklist, and temporary duties."
+          actions={
+            <button
+              type="button"
+              onClick={() => navigate('services')}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#1D4BB8] transition-colors whitespace-nowrap"
+            >
+              <ClipboardList className="w-4 h-4" />
+              View Assigned Services
+            </button>
+          }
+        />
+
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5">
+            <span className="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
+              Assigned Services
+            </span>
+            <p className="mt-2 font-heading text-3xl font-bold tabular-nums text-[#26364A] dark:text-[#F1F5F9]">
+              {services.length}
+            </p>
+            <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
+              Scoped strictly to your active guest engagements
+            </p>
+          </div>
+          <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5">
+            <span className="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
+              Assigned Duties
+            </span>
+            <p className="mt-2 font-heading text-3xl font-bold tabular-nums text-[#26364A] dark:text-[#F1F5F9]">
+              {tasks.length}
+            </p>
+            <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
+              {awaitingAckTasks.length} awaiting acknowledgement
+            </p>
+          </div>
+          <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5">
+            <span className="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
+              Calendar Entries
+            </span>
+            <p className="mt-2 font-heading text-3xl font-bold tabular-nums text-[#26364A] dark:text-[#F1F5F9]">
+              {calendarEvents.length}
+            </p>
+            <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
+              Service & briefing dates visible to your account
+            </p>
+          </div>
+        </section>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <section className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#DCE6F5] dark:border-[#27354D] flex items-center justify-between">
+              <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                Your Assigned Services
+              </h2>
+              <button
+                type="button"
+                onClick={() => navigate('services')}
+                className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+              >
+                Open workspace
+              </button>
+            </div>
+            {services.length === 0 ? (
+              <div className="p-6 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                No active guest service appointments are currently scheduled for your account.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+                {services.map((svc) => (
+                  <button
+                    key={svc.id}
+                    type="button"
+                    onClick={() => navigate('services', svc.id)}
+                    className="w-full text-left px-5 py-3.5 hover:bg-[#EAF2FF]/60 dark:hover:bg-[#245BDB]/15 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] tabular-nums">
+                        {formatDayMonth(svc.date)} · {svc.startTime}–{svc.endTime}
+                      </p>
+                      <p className="mt-0.5 text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                        {svc.title}
+                      </p>
+                    </div>
+                    <span className="text-xs text-[#64748B] dark:text-[#94A3B8] shrink-0">
+                      {svc.venue}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#DCE6F5] dark:border-[#27354D] flex items-center justify-between">
+              <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                Your Service Duties
+              </h2>
+              <button
+                type="button"
+                onClick={() => navigate('tasks')}
+                className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+              >
+                View duties
+              </button>
+            </div>
+            {tasks.length === 0 ? (
+              <div className="p-6 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                No duties are currently assigned to your guest engagement.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+                {tasks.slice(0, 5).map((task) => (
+                  <div
+                    key={task.id}
+                    className="px-5 py-3.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                        {task.title}
+                      </p>
+                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                        {task.status} · Due {task.deadline}
+                      </p>
+                    </div>
+                    {task.status === TaskStatus.AcknowledgementPending && (
+                      <button
+                        type="button"
+                        onClick={() => acknowledgeTask(task.id)}
+                        className="shrink-0 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1.5 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:bg-[#EAF2FF]"
+                      >
+                        Acknowledge
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-7">

@@ -54,6 +54,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
     createCalendarEvent,
     createTask,
     createAnnouncement,
+    capabilities,
     currentDemoLeader,
     actorUid,
     userEmail,
@@ -66,7 +67,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
   const [leaderName, setLeaderName] = useState('');
   const [leaderEmail, setLeaderEmail] = useState('');
   const [leaderPhone, setLeaderPhone] = useState('');
-  const [leaderPos, setLeaderPos] = useState<PermanentPosition>(PermanentPosition.ChurchOverseer);
+  const [leaderPos, setLeaderPos] = useState<PermanentPosition>(PermanentPosition.TeamMember);
   const [leaderTitle, setLeaderTitle] = useState('');
   const [leaderReportsTo, setLeaderReportsTo] = useState('');
   const [leaderIsGuest, setLeaderIsGuest] = useState(false);
@@ -270,11 +271,17 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
                 value={leaderIsGuest ? PermanentPosition.Guest : leaderPos}
                 onChange={(e) => setLeaderPos(e.target.value as PermanentPosition)}
               >
-                {Object.values(PermanentPosition).map((pos) => (
-                  <option key={pos} value={pos}>
-                    {pos}
-                  </option>
-                ))}
+                {Object.values(PermanentPosition)
+                  .filter(
+                    (pos) =>
+                      pos !== PermanentPosition.ChurchOverseer &&
+                      pos !== PermanentPosition.Guest
+                  )
+                  .map((pos) => (
+                    <option key={pos} value={pos}>
+                      {pos}
+                    </option>
+                  ))}
               </select>
             </div>
           </div>
@@ -531,12 +538,25 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
+              if (!capabilities.canAppointMonthlyLeader) {
+                setError('Only the Church Overseer can appoint a Monthly Service Leader.');
+                return;
+              }
               if (!monthlyLeaderId) {
                 setError('Please select a leader.');
                 return;
               }
               const plan = ensureMonthlyPlan(planMonth, planYear);
-              appointMonthlyLeader(plan.id, monthlyLeaderId, delegateWeekly, allowGuestByMonthly);
+              const result = appointMonthlyLeader(
+                plan.id,
+                monthlyLeaderId,
+                delegateWeekly,
+                allowGuestByMonthly
+              );
+              if (!result.ok) {
+                setError(result.error || 'Unable to appoint Monthly Service Leader.');
+                return;
+              }
               handleClose();
             }}
           >
@@ -673,7 +693,11 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
                 setError('Please select both a service and a leader.');
                 return;
               }
-              appointWeeklyLeader(weeklyServiceId, weeklyLeaderId);
+              const result = appointWeeklyLeader(weeklyServiceId, weeklyLeaderId);
+              if (!result.ok) {
+                setError(result.error || 'Unable to assign Weekly Service Leader.');
+                return;
+              }
               handleClose();
             }}
           >

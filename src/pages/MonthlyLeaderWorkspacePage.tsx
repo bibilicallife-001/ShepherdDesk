@@ -16,7 +16,7 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useShepherdDesk } from '../state/ShepherdDeskContext';
-import { TaskStatus, PermanentPosition } from '../types/domain';
+import { DemoRole, PermanentPosition, TaskStatus } from '../types/domain';
 import {
   canAppointGuestLeaderInScope,
   canAppointWeeklyLeaderInScope,
@@ -29,6 +29,7 @@ export const MonthlyLeaderWorkspacePage: React.FC = () => {
     activeChurch,
     monthlyPlans,
     appointments,
+    delegations,
     services,
     tasks,
     leaders,
@@ -49,6 +50,8 @@ export const MonthlyLeaderWorkspacePage: React.FC = () => {
   const [quickAction, setQuickAction] = useState<QuickActionType>(null);
   const [guestModalServiceId, setGuestModalServiceId] = useState<string | null>(null);
   const [selectedGuestId, setSelectedGuestId] = useState('');
+  const [guestDuties, setGuestDuties] = useState('');
+  const [guestModalError, setGuestModalError] = useState('');
 
   const activePlan = useMemo(
     () => monthlyPlans.find((p) => p.id === selectedPlanId) || monthlyPlans[0],
@@ -81,20 +84,29 @@ export const MonthlyLeaderWorkspacePage: React.FC = () => {
   const guestLeaders = leaders.filter((l) => l.isGuest);
   const resolvedGuestId = selectedGuestId || guestLeaders[0]?.id || '';
 
+  const effectivePermanentPosition =
+    demoRole === DemoRole.GuestLeader
+      ? PermanentPosition.Guest
+      : demoRole === DemoRole.MonthlyLeader || demoRole === DemoRole.WeeklyLeader
+      ? currentDemoLeader?.permanentPosition || PermanentPosition.Minister
+      : (demoRole as unknown as PermanentPosition);
+
   const canAppointWeeklyHere = canAppointWeeklyLeaderInScope({
-    permanentPosition: demoRole as unknown as PermanentPosition,
+    permanentPosition: effectivePermanentPosition,
     uid: actorUid || undefined,
     leaderId: currentDemoLeader?.id,
     plan: activePlan,
     appointments,
+    delegations,
   });
 
   const canAppointGuestHere = canAppointGuestLeaderInScope({
-    permanentPosition: demoRole as unknown as PermanentPosition,
+    permanentPosition: effectivePermanentPosition,
     uid: actorUid || undefined,
     leaderId: currentDemoLeader?.id,
     plan: activePlan,
     appointments,
+    delegations,
   });
 
   return (
@@ -443,7 +455,10 @@ export const MonthlyLeaderWorkspacePage: React.FC = () => {
       {/* Assign Guest Leader Modal */}
       <Modal
         open={!!guestModalServiceId}
-        onClose={() => setGuestModalServiceId(null)}
+        onClose={() => {
+          setGuestModalError('');
+          setGuestModalServiceId(null);
+        }}
         title="Appoint Guest Leader"
         subtitle="Temporary guest engagement permitted under Overseer delegation"
         size="sm"
@@ -451,7 +466,10 @@ export const MonthlyLeaderWorkspacePage: React.FC = () => {
           <>
             <button
               type="button"
-              onClick={() => setGuestModalServiceId(null)}
+              onClick={() => {
+                setGuestModalError('');
+                setGuestModalServiceId(null);
+              }}
               className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
             >
               Cancel
@@ -460,7 +478,17 @@ export const MonthlyLeaderWorkspacePage: React.FC = () => {
               type="button"
               onClick={() => {
                 if (guestModalServiceId && resolvedGuestId) {
-                  appointGuestLeader(guestModalServiceId, resolvedGuestId);
+                  const res = appointGuestLeader(guestModalServiceId, resolvedGuestId, {
+                    responsibilities: guestDuties.trim()
+                      ? [guestDuties.trim()]
+                      : ['Guest ministry assignment for scheduled service'],
+                  });
+                  if (!res.ok) {
+                    setGuestModalError(res.error || 'Unable to assign Guest Leader.');
+                    return;
+                  }
+                  setGuestDuties('');
+                  setGuestModalError('');
                   setGuestModalServiceId(null);
                 }
               }}
@@ -471,19 +499,38 @@ export const MonthlyLeaderWorkspacePage: React.FC = () => {
           </>
         }
       >
-        <div>
-          <label className="block text-xs font-semibold mb-1.5">Visiting / Guest Leader</label>
-          <select
-            value={resolvedGuestId}
-            onChange={(e) => setSelectedGuestId(e.target.value)}
-            className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
-          >
-            {guestLeaders.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.fullName} ({g.guestOrganization || 'Visiting'})
-              </option>
-            ))}
-          </select>
+        <div className="space-y-3">
+          {guestModalError && (
+            <p className="text-xs font-semibold text-[#DC4545]">{guestModalError}</p>
+          )}
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">Visiting / Guest Leader</label>
+            <select
+              value={resolvedGuestId}
+              onChange={(e) => {
+                setGuestModalError('');
+                setSelectedGuestId(e.target.value);
+              }}
+              className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+            >
+              {guestLeaders.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.fullName} ({g.guestOrganization || 'Visiting'})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">
+              Assigned Duties / Scope (Optional)
+            </label>
+            <input
+              value={guestDuties}
+              onChange={(e) => setGuestDuties(e.target.value)}
+              placeholder="e.g., Guest Sermon & Service Ministration"
+              className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+            />
+          </div>
         </div>
       </Modal>
 

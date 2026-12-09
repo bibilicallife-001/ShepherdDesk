@@ -132,4 +132,43 @@ export const firestoreAppointmentRepository: IAppointmentRepository = {
       handleFirestoreError(err, OperationType.UPDATE, path);
     }
   },
+
+  async cancel(
+    churchId: string,
+    appointmentId: string,
+    actorUid: string,
+    reason: string
+  ): Promise<void> {
+    assertValidChurchId(churchId);
+    assertValidRecordId(appointmentId, 'appointmentId');
+    assertValidRecordId(actorUid, 'actorUid');
+    const db = requireFirestore();
+    const path = `churches/${churchId}/appointments/${appointmentId}`;
+
+    try {
+      const batch = writeBatch(db);
+      const ref = churchDocRef(db, churchId, 'appointments', appointmentId);
+      batch.update(ref, {
+        status: 'Cancelled',
+        delegatedWeeklyAuthority: false,
+        allowGuestAppointment: false,
+        cancelledAt: new Date().toISOString().slice(0, 10),
+        cancelledByUid: actorUid,
+        cancellationReason: reason.slice(0, 280),
+        updatedByUid: actorUid,
+        updatedAt: serverTimestamp(),
+      });
+      appendAuditLogToBatch(batch, db, churchId, {
+        action: 'APPOINTMENT_CANCELLED',
+        actorUid,
+        targetCollection: 'appointments',
+        targetRecordId: appointmentId,
+        targetUid: '',
+        summary: `Cancelled temporary appointment ${appointmentId}: ${reason.slice(0, 160)}`,
+      });
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    }
+  },
 };

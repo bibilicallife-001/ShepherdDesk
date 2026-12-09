@@ -44,14 +44,82 @@ export enum PermanentPosition {
   Guest = 'Guest',
 }
 
+export interface PermanentHierarchyTierMeta {
+  level: 1 | 2 | 3 | 4 | 5 | 6;
+  position: PermanentPosition;
+  pluralTitle: string;
+  description: string;
+}
+
+export const PERMANENT_HIERARCHY_TIERS: PermanentHierarchyTierMeta[] = [
+  {
+    level: 1,
+    position: PermanentPosition.ChurchOverseer,
+    pluralTitle: 'Church Overseer',
+    description:
+      'Highest operational authority within the church. Governs permanent leadership structure, appointments, delegations, plan publication, and workspace settings.',
+  },
+  {
+    level: 2,
+    position: PermanentPosition.AssistantPastor,
+    pluralTitle: 'Assistant Pastors',
+    description:
+      'Senior pastoral leadership assisting the Church Overseer across ministry coordination, personnel onboarding, groups, and operational reporting.',
+  },
+  {
+    level: 3,
+    position: PermanentPosition.Minister,
+    pluralTitle: 'Ministers',
+    description:
+      'Ordained ministry leaders overseeing departments, services, events, announcements, and assigned service planning.',
+  },
+  {
+    level: 4,
+    position: PermanentPosition.GroupLeader,
+    pluralTitle: 'Group Leaders',
+    description:
+      'Leaders coordinating specific ministry groups, rehearsals, group activities, and team rosters.',
+  },
+  {
+    level: 5,
+    position: PermanentPosition.TeamLeader,
+    pluralTitle: 'Team Leaders',
+    description:
+      'Unit coordinators guiding service teams, task execution, and shift readiness.',
+  },
+  {
+    level: 6,
+    position: PermanentPosition.TeamMember,
+    pluralTitle: 'Team Members',
+    description:
+      'Active serving members fulfilling assigned ministry duties, schedules, and service checklists.',
+  },
+];
+
+export function getPermanentPositionTierLevel(position: PermanentPosition): number {
+  const found = PERMANENT_HIERARCHY_TIERS.find((t) => t.position === position);
+  return found ? found.level : 99;
+}
+
 /**
  * Temporary operational appointments for a given month, week, or special engagement.
+ * Strictly separate from permanent church hierarchy positions.
  */
 export enum TemporaryAppointmentType {
   MonthlyServiceLeader = 'Monthly Service Leader',
   WeeklyServiceLeader = 'Weekly Service Leader',
   GuestLeader = 'Guest Leader',
 }
+
+export const SERVICE_TYPE_PRESETS: string[] = [
+  'Sunday Service',
+  'Wednesday Intercessory Prayer',
+  'Friday Bible Study',
+  'Communion Service',
+  'Midweek Service',
+  'Prayer Gathering',
+  'Special Service',
+];
 
 export interface HierarchyTierConfig {
   id: string;
@@ -156,11 +224,11 @@ export interface OnboardingSessionSnapshot {
 
 export interface AssignmentHistoryEntry {
   id: string;
-  type: TemporaryAppointmentType | 'Permanent Role' | 'Group Leadership';
+  type: TemporaryAppointmentType | 'Permanent Role' | 'Group Leadership' | 'Delegation';
   title: string;
   periodLabel: string;
   appointedByName: string;
-  status: 'Active' | 'Completed' | 'Replaced' | 'Revoked';
+  status: 'Active' | 'Completed' | 'Cancelled' | 'Replaced' | 'Revoked';
   date: string;
 }
 
@@ -301,7 +369,7 @@ export interface MonthlyServicePlan {
   updatedByUid?: string;
 }
 
-export type AppointmentScopeStatus = 'Active' | 'Completed' | 'Revoked' | 'Replaced';
+export type AppointmentScopeStatus = 'Active' | 'Completed' | 'Cancelled' | 'Revoked' | 'Replaced';
 
 export interface LeadershipAppointment {
   id: string;
@@ -320,7 +388,113 @@ export interface LeadershipAppointment {
   appointedByName: string;
   validFrom: string;
   validUntil?: string;
+  responsibilities?: string[];
+  permissions?: string[];
+  scopeLabel?: string;
   status: AppointmentScopeStatus;
+  cancelledAt?: string;
+  cancelledByUid?: string;
+  cancellationReason?: string;
+  revokedAt?: string;
+  revokedByUid?: string;
+  revocationReason?: string;
+  createdAt: string;
+  updatedAt: string;
+  createdByUid: string;
+  updatedByUid?: string;
+}
+
+export type DelegatedAuthority =
+  | 'APPOINT_WEEKLY_LEADERS'
+  | 'APPOINT_GUEST_LEADERS'
+  | 'MANAGE_SERVICE_SCHEDULE'
+  | 'MANAGE_GROUP_ACTIVITIES'
+  | 'ASSIGN_TASKS'
+  | 'CREATE_EVENTS'
+  | 'SCHEDULE_MEETINGS'
+  | 'PUBLISH_ANNOUNCEMENTS'
+  | 'VIEW_REPORTS';
+
+export const DELEGATED_AUTHORITY_METADATA: Array<{
+  authority: DelegatedAuthority;
+  label: string;
+  description: string;
+}> = [
+  {
+    authority: 'APPOINT_WEEKLY_LEADERS',
+    label: 'Appoint Weekly Service Leaders',
+    description: 'Appoint Weekly Service Leaders for scheduled services within the delegated month.',
+  },
+  {
+    authority: 'APPOINT_GUEST_LEADERS',
+    label: 'Appoint Guest Leaders',
+    description: 'Invite and scope visiting Guest Leaders strictly to assigned services.',
+  },
+  {
+    authority: 'MANAGE_SERVICE_SCHEDULE',
+    label: 'Manage Service Schedule',
+    description: 'Create and coordinate weekly services and readiness checklists within scope.',
+  },
+  {
+    authority: 'MANAGE_GROUP_ACTIVITIES',
+    label: 'Manage Ministry Groups',
+    description: 'Coordinate assigned ministry group schedules, activities, and rosters.',
+  },
+  {
+    authority: 'ASSIGN_TASKS',
+    label: 'Assign & Supervise Tasks',
+    description: 'Create, assign, and track ministry duties across authorized teams.',
+  },
+  {
+    authority: 'CREATE_EVENTS',
+    label: 'Schedule Church Events',
+    description: 'Create and update calendar events within delegated ministry scope.',
+  },
+  {
+    authority: 'SCHEDULE_MEETINGS',
+    label: 'Schedule Meetings',
+    description: 'Organize leadership and ministry coordination meetings and agendas.',
+  },
+  {
+    authority: 'PUBLISH_ANNOUNCEMENTS',
+    label: 'Publish Announcements',
+    description: 'Send official announcements to targeted leadership teams or ministry groups.',
+  },
+  {
+    authority: 'VIEW_REPORTS',
+    label: 'View Operational Reports',
+    description: 'Access church readiness, task, and ministry coordination reports.',
+  },
+];
+
+export type DelegationScopeType =
+  | 'Church-wide'
+  | 'Monthly Cycle'
+  | 'Service'
+  | 'Ministry Group';
+
+export type DelegationStatus = 'Active' | 'Revoked' | 'Expired';
+
+export interface DelegationRecord {
+  id: string;
+  churchId: string;
+  delegatorLeaderId: string;
+  delegatorUid: string;
+  delegatorName: string;
+  delegateeLeaderId: string;
+  delegateeUid?: string;
+  delegateeName: string;
+  authority: DelegatedAuthority;
+  authorities: DelegatedAuthority[];
+  scopeType: DelegationScopeType;
+  scopeId?: string;
+  scopeLabel: string;
+  startDate: string; // YYYY-MM-DD
+  expiryDate: string; // YYYY-MM-DD
+  status: DelegationStatus;
+  canSubdelegate: boolean;
+  overseerApprovedSubdelegation: boolean;
+  notes: string;
   revokedAt?: string;
   revokedByUid?: string;
   revocationReason?: string;
@@ -456,6 +630,7 @@ export interface Announcement {
   audience: AnnouncementAudience;
   targetGroupIds?: string[];
   targetLeaderIds?: string[];
+  targetLeaderUids?: string[];
   status: 'Published' | 'Scheduled';
   publishDate: string;
   expirationDate?: string;

@@ -3,6 +3,7 @@ export { firestoreChurchRepository } from './churchRepository';
 export { firestoreLeaderRepository } from './leaderRepository';
 export { firestoreServicePlanRepository } from './servicePlanRepository';
 export { firestoreAppointmentRepository } from './appointmentRepository';
+export { firestoreDelegationRepository } from './delegationRepository';
 export { firestoreGroupRepository } from './groupRepository';
 export { firestoreCalendarRepository } from './calendarRepository';
 export { firestoreTaskRepository } from './taskRepository';

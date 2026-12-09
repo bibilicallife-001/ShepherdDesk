@@ -132,5 +132,67 @@ describe('Firestore Security Rules — Dirty Dozen Invariant Audit', () => {
       /match \/settings\/\{settingId\}[\s\S]*?allow update:[\s\S]*?isChurchOverseer\(churchId\)/
     );
   });
+
+  it('enforces Phase 4 scoped delegations, Cancelled appointments, Overseer immutability, and Guest isolation', () => {
+    const paths = Object.keys(blueprint.firestore || {});
+    expect(paths).toContain('/churches/{churchId}/delegations/{delegationId}');
+
+    expect(rulesText).toContain('function isValidDelegationRecord(data, churchId, delegationId)');
+    expect(rulesText).toContain('function isNonGuestMember(churchId)');
+    expect(rulesText).toContain('match /delegations/{delegationId}');
+    expect(rulesText).toContain("'Cancelled'");
+
+    // Overseer cannot be demoted via member updates and leaders cannot self-escalate to Overseer
+    expect(rulesText).toContain("existing().permanentPosition != 'Church Overseer'");
+    expect(rulesText).toContain("incoming().permanentPosition != 'Church Overseer'");
+
+    // Guest users cannot read directory, groups, plans, meetings, or delegations
+    expect(rulesText).toMatch(/match \/leaders\/\{leaderId\}[\s\S]*?allow get:[\s\S]*?isNonGuestMember\(churchId\)/);
+    expect(rulesText).toMatch(/match \/monthlyPlans\/\{planId\}[\s\S]*?allow get:[\s\S]*?isNonGuestMember\(churchId\)/);
+    expect(rulesText).toMatch(/match \/delegations\/\{delegationId\}[\s\S]*?allow get:[\s\S]*?isNonGuestMember\(churchId\)/);
+  });
+
+  it('enforces Phase 4 audit hardening: Overseer delete/status lock, delegation list/update locks, Guest targetLeaderUids, notification ownership, and Guest audit restrictions', () => {
+    // Church Overseer cannot be deleted or deactivated in members, memberships, or leaders
+    expect(rulesText).toMatch(
+      /match \/leaders\/\{leaderId\}[\s\S]*?allow delete:[\s\S]*?existing\(\)\.permanentPosition != 'Church Overseer'/
+    );
+    expect(rulesText).toMatch(
+      /match \/members\/\{memberUid\}[\s\S]*?allow update:[\s\S]*?existing\(\)\.permanentPosition != 'Church Overseer'\s*\|\|\s*incoming\(\)\.status == 'Active'/
+    );
+    expect(rulesText).toMatch(
+      /match \/memberships\/\{churchId\}[\s\S]*?allow update:[\s\S]*?existing\(\)\.permanentPosition != 'Church Overseer'\s*\|\|\s*incoming\(\)\.status == 'Active'/
+    );
+    expect(rulesText).toContain("(data.permanentPosition == 'Guest') == data.isGuest");
+    expect(rulesText).toContain("data.permanentPosition != 'Church Overseer' || data.activeStatus == 'Active'");
+
+    // Delegation authorities array validated and restricted against Assistant Pastor escalation & post-revocation tampering
+    expect(rulesText).toContain('data.authorities.hasOnly(');
+    expect(rulesText).toContain('data.authority in data.authorities');
+    expect(rulesText).toContain('data.startDate <= data.expiryDate');
+    expect(rulesText).toContain("!incoming().authorities.hasAny(['APPOINT_WEEKLY_LEADERS', 'APPOINT_GUEST_LEADERS', 'MANAGE_SERVICE_SCHEDULE'])");
+    expect(rulesText).toMatch(/match \/delegations\/\{delegationId\}[\s\S]*?allow update:[\s\S]*?existing\(\)\.status == 'Active'/);
+
+    // Appointments lock immutable fields & closed status
+    expect(rulesText).toMatch(
+      /match \/appointments\/\{appointmentId\}[\s\S]*?allow update:[\s\S]*?existing\(\)\.status == 'Active' \|\| incoming\(\)\.status == existing\(\)\.status/
+    );
+
+    // Services check UID fields alongside leader ID fields
+    expect(rulesText).toContain("(!('weeklyLeaderUid' in incoming()) || incoming().weeklyLeaderUid == '')");
+    expect(rulesText).toContain("(!('guestLeaderUids' in incoming()) || incoming().guestLeaderUids.size() == 0)");
+
+    // Guests restricted to targeted announcements, own notifications, and denial-only audit logs
+    expect(rulesText).toMatch(
+      /match \/announcements\/\{announcementId\}[\s\S]*?request\.auth\.uid in existing\(\)\.targetLeaderUids/
+    );
+    expect(rulesText).toMatch(
+      /match \/notifications\/\{notificationId\}[\s\S]*?allow update:[\s\S]*?'recipientUid' in existing\(\) && existing\(\)\.recipientUid == request\.auth\.uid/
+    );
+    expect(rulesText).toMatch(
+      /match \/auditLogs\/\{logId\}[\s\S]*?allow create:[\s\S]*?incoming\(\)\.action == 'AUTHORITY_ACTION_DENIED'/
+    );
+  });
 });
+
 

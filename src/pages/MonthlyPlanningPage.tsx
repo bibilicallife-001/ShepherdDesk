@@ -18,8 +18,9 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useShepherdDesk } from '../state/ShepherdDeskContext';
-import { PermanentPosition } from '../types/domain';
+import { DemoRole, PermanentPosition, SERVICE_TYPE_PRESETS } from '../types/domain';
 import { canAppointWeeklyLeaderInScope, formatDayMonth, getMonthName } from '../utils/permissions';
+import { isDateInMonthYear } from '../utils/validation';
 
 export const MonthlyPlanningPage: React.FC = () => {
   const {
@@ -27,6 +28,7 @@ export const MonthlyPlanningPage: React.FC = () => {
     leaders,
     monthlyPlans,
     appointments,
+    delegations,
     services,
     capabilities,
     demoRole,
@@ -51,13 +53,15 @@ export const MonthlyPlanningPage: React.FC = () => {
   const [revokeModalOpen, setRevokeModalOpen] = useState(false);
   const [revokeReason, setRevokeReason] = useState('');
   const [addServiceOpen, setAddServiceOpen] = useState(false);
+  const [addServiceError, setAddServiceError] = useState('');
   const [editingServiceId, setEditingServiceId] = useState<string | null>(null);
+  const [weeklyAssignError, setWeeklyAssignError] = useState('');
   const [chosenWeeklyLeaderId, setChosenWeeklyLeaderId] = useState(leaders[0]?.id || '');
 
   // New service form state
   const [svcTitle, setSvcTitle] = useState('');
   const [svcCategory, setSvcCategory] = useState(
-    activeChurch.settings.serviceCategories[0] || 'Sunday Celebration'
+    activeChurch.settings.serviceCategories[0] || SERVICE_TYPE_PRESETS[0]
   );
   const [svcDate, setSvcDate] = useState(now.toISOString().slice(0, 10));
   const [svcStart, setSvcStart] = useState('09:30');
@@ -96,14 +100,22 @@ export const MonthlyPlanningPage: React.FC = () => {
     setSelectedYear(y);
   };
 
+  const effectivePermanentPosition =
+    demoRole === DemoRole.GuestLeader
+      ? PermanentPosition.Guest
+      : demoRole === DemoRole.MonthlyLeader || demoRole === DemoRole.WeeklyLeader
+      ? currentDemoLeader?.permanentPosition || PermanentPosition.Minister
+      : (demoRole as unknown as PermanentPosition);
+
   const canAppointWeeklyHere =
     capabilities.canAppointMonthlyLeader ||
     canAppointWeeklyLeaderInScope({
-      permanentPosition: demoRole as unknown as PermanentPosition,
+      permanentPosition: effectivePermanentPosition,
       uid: actorUid || undefined,
       leaderId: currentDemoLeader?.id,
       plan: activePlan,
       appointments,
+      delegations,
     });
 
   return (
@@ -128,6 +140,7 @@ export const MonthlyPlanningPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
+                  setAddServiceError('');
                   setSvcDate(`${monthPrefix}-01`);
                   setAddServiceOpen(true);
                 }}
@@ -415,6 +428,7 @@ export const MonthlyPlanningPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => {
+                            setWeeklyAssignError('');
                             setEditingServiceId(svc.id);
                             setChosenWeeklyLeaderId(
                               svc.weeklyLeaderId || eligiblePermanentLeaders[0]?.id || ''
@@ -490,7 +504,10 @@ export const MonthlyPlanningPage: React.FC = () => {
       {/* Appoint Weekly Leader Modal for Selected Service */}
       <Modal
         open={!!editingServiceId}
-        onClose={() => setEditingServiceId(null)}
+        onClose={() => {
+          setWeeklyAssignError('');
+          setEditingServiceId(null);
+        }}
         title="Appoint Weekly Service Leader"
         subtitle="Select an eligible leader for this scheduled service"
         size="sm"
@@ -499,7 +516,10 @@ export const MonthlyPlanningPage: React.FC = () => {
             <>
               <button
                 type="button"
-                onClick={() => setEditingServiceId(null)}
+                onClick={() => {
+                  setWeeklyAssignError('');
+                  setEditingServiceId(null);
+                }}
                 className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
               >
                 Cancel
@@ -508,7 +528,14 @@ export const MonthlyPlanningPage: React.FC = () => {
                 type="button"
                 onClick={() => {
                   if (editingServiceId && chosenWeeklyLeaderId) {
-                    appointWeeklyLeader(editingServiceId, chosenWeeklyLeaderId);
+                    const res = appointWeeklyLeader(editingServiceId, chosenWeeklyLeaderId);
+                    if (!res.ok) {
+                      setWeeklyAssignError(
+                        res.error || 'Unable to appoint Weekly Service Leader.'
+                      );
+                      return;
+                    }
+                    setWeeklyAssignError('');
                     setEditingServiceId(null);
                   }
                 }}
@@ -531,6 +558,7 @@ export const MonthlyPlanningPage: React.FC = () => {
             <button
               type="button"
               onClick={() => {
+                setWeeklyAssignError('');
                 setEditingServiceId(null);
                 setQuickAction('add-leader');
               }}
@@ -540,19 +568,27 @@ export const MonthlyPlanningPage: React.FC = () => {
             </button>
           </div>
         ) : (
-          <div>
-            <label className="block text-xs font-semibold mb-1.5">Weekly Service Leader</label>
-            <select
-              value={chosenWeeklyLeaderId}
-              onChange={(e) => setChosenWeeklyLeaderId(e.target.value)}
-              className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
-            >
-              {eligiblePermanentLeaders.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.fullName} — {l.permanentPosition}
-                </option>
-              ))}
-            </select>
+          <div className="space-y-3">
+            {weeklyAssignError && (
+              <p className="text-xs font-semibold text-[#DC4545]">{weeklyAssignError}</p>
+            )}
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Weekly Service Leader</label>
+              <select
+                value={chosenWeeklyLeaderId}
+                onChange={(e) => {
+                  setWeeklyAssignError('');
+                  setChosenWeeklyLeaderId(e.target.value);
+                }}
+                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+              >
+                {eligiblePermanentLeaders.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.fullName} — {l.permanentPosition}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         )}
       </Modal>
@@ -560,14 +596,20 @@ export const MonthlyPlanningPage: React.FC = () => {
       {/* Add Service Modal */}
       <Modal
         open={addServiceOpen}
-        onClose={() => setAddServiceOpen(false)}
+        onClose={() => {
+          setAddServiceError('');
+          setAddServiceOpen(false);
+        }}
         title={`Add Service to ${getMonthName(selectedMonth, selectedYear)}`}
         size="md"
         footer={
           <>
             <button
               type="button"
-              onClick={() => setAddServiceOpen(false)}
+              onClick={() => {
+                setAddServiceError('');
+                setAddServiceOpen(false);
+              }}
               className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
             >
               Cancel
@@ -587,9 +629,18 @@ export const MonthlyPlanningPage: React.FC = () => {
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!svcTitle.trim()) return;
+            if (!svcTitle.trim()) {
+              setAddServiceError('Service title is required.');
+              return;
+            }
+            if (!isDateInMonthYear(svcDate, selectedMonth, selectedYear)) {
+              setAddServiceError(
+                `Service date must fall within ${getMonthName(selectedMonth, selectedYear)}.`
+              );
+              return;
+            }
             const plan = ensureMonthlyPlan(selectedMonth, selectedYear);
-            createWeeklyService({
+            const created = createWeeklyService({
               monthlyPlanId: plan.id,
               weekNumber: monthServices.length + 1,
               title: svcTitle.trim(),
@@ -606,16 +657,49 @@ export const MonthlyPlanningPage: React.FC = () => {
               status: 'Scheduled',
               appointmentStatus: 'Unassigned',
             });
+            if (!created) {
+              setAddServiceError(
+                'Unable to schedule service. Check month bounds, time order, and authorization.'
+              );
+              return;
+            }
+            setAddServiceError('');
             setSvcTitle('');
             setAddServiceOpen(false);
           }}
         >
+          {addServiceError && (
+            <p className="text-xs font-semibold text-[#DC4545]">{addServiceError}</p>
+          )}
+          <div>
+            <span className="block text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mb-1.5">
+              Quick Service Presets
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {SERVICE_TYPE_PRESETS.slice(0, 5).map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setSvcTitle(preset);
+                    setSvcCategory(preset);
+                  }}
+                  className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1 text-[11px] font-medium hover:border-[#245BDB] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+          </div>
           <div>
             <label className="block text-xs font-semibold mb-1.5">Service Title *</label>
             <input
               required
               value={svcTitle}
-              onChange={(e) => setSvcTitle(e.target.value)}
+              onChange={(e) => {
+                setAddServiceError('');
+                setSvcTitle(e.target.value);
+              }}
               placeholder="Enter service title"
               className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
             />

@@ -230,7 +230,7 @@
     },
     "LeadershipAppointment": {
       "title": "LeadershipAppointment",
-      "description": "Scoped temporary leadership appointment (Monthly, Weekly, Guest) with revocation support.",
+      "description": "Scoped temporary leadership appointment (Monthly, Weekly, Guest) with cancellation and revocation support.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128 },
@@ -249,7 +249,13 @@
         "appointedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "validFrom": { "type": "string", "minLength": 4, "maxLength": 40 },
         "validUntil": { "type": "string", "maxLength": 40 },
-        "status": { "type": "string", "enum": ["Active", "Completed", "Revoked", "Replaced"] },
+        "responsibilities": { "type": "array" },
+        "permissions": { "type": "array" },
+        "scopeLabel": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["Active", "Completed", "Cancelled", "Revoked", "Replaced"] },
+        "cancelledAt": { "type": "string", "maxLength": 40 },
+        "cancelledByUid": { "type": "string", "maxLength": 128 },
+        "cancellationReason": { "type": "string", "maxLength": 280 },
         "revokedAt": { "type": "string", "maxLength": 40 },
         "revokedByUid": { "type": "string", "maxLength": 128 },
         "revocationReason": { "type": "string", "maxLength": 280 },
@@ -259,6 +265,40 @@
         "updatedByUid": { "type": "string", "maxLength": 128 }
       },
       "required": ["id", "churchId", "appointmentType", "targetLeaderId", "targetLeaderName", "delegatedWeeklyAuthority", "allowGuestAppointment", "appointedByUid", "appointedByName", "validFrom", "status", "createdAt", "updatedAt", "createdByUid"]
+    },
+    "DelegationRecord": {
+      "title": "DelegationRecord",
+      "description": "Scoped, time-bound authority delegation with explicit expiry, immediate revocation, and anti-subdelegation guard.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "churchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "delegatorLeaderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "delegatorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "delegatorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "delegateeLeaderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "delegateeUid": { "type": "string", "maxLength": 128 },
+        "delegateeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "authority": { "type": "string", "enum": ["APPOINT_WEEKLY_LEADERS", "APPOINT_GUEST_LEADERS", "MANAGE_SERVICE_SCHEDULE", "MANAGE_GROUP_ACTIVITIES", "ASSIGN_TASKS", "CREATE_EVENTS", "SCHEDULE_MEETINGS", "PUBLISH_ANNOUNCEMENTS", "VIEW_REPORTS"] },
+        "authorities": { "type": "array" },
+        "scopeType": { "type": "string", "enum": ["Church-wide", "Monthly Cycle", "Service", "Ministry Group"] },
+        "scopeId": { "type": "string", "maxLength": 128 },
+        "scopeLabel": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "startDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "expiryDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "status": { "type": "string", "enum": ["Active", "Revoked", "Expired"] },
+        "canSubdelegate": { "type": "boolean" },
+        "overseerApprovedSubdelegation": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "revokedAt": { "type": "string", "maxLength": 40 },
+        "revokedByUid": { "type": "string", "maxLength": 128 },
+        "revocationReason": { "type": "string", "maxLength": 280 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "churchId", "delegatorLeaderId", "delegatorUid", "delegatorName", "delegateeLeaderId", "delegateeName", "authority", "authorities", "scopeType", "scopeLabel", "startDate", "expiryDate", "status", "canSubdelegate", "overseerApprovedSubdelegation", "notes", "createdAt", "updatedAt", "createdByUid"]
     },
     "WeeklyService": {
       "title": "WeeklyService",
@@ -390,6 +430,7 @@
         "audience": { "type": "string", "enum": ["All Church Leadership", "Assistant Pastors", "Ministers", "Selected Groups", "Selected Leaders", "Specific Service Teams"] },
         "targetGroupIds": { "type": "array" },
         "targetLeaderIds": { "type": "array" },
+        "targetLeaderUids": { "type": "array" },
         "status": { "type": "string", "enum": ["Published", "Scheduled"] },
         "publishDate": { "type": "string", "minLength": 8, "maxLength": 20 },
         "expirationDate": { "type": "string", "maxLength": 20 },
@@ -564,7 +605,11 @@
     },
     "/churches/{churchId}/appointments/{appointmentId}": {
       "schema": { "$ref": "#/entities/LeadershipAppointment" },
-      "description": "Scoped temporary appointments with revocation history."
+      "description": "Scoped temporary appointments with cancellation and revocation history."
+    },
+    "/churches/{churchId}/delegations/{delegationId}": {
+      "schema": { "$ref": "#/entities/DelegationRecord" },
+      "description": "Scoped, time-bound authority delegations with explicit expiry and immediate revocation."
     },
     "/churches/{churchId}/services/{serviceId}": {
       "schema": { "$ref": "#/entities/WeeklyService" },
