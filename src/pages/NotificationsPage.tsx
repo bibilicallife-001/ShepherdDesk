@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowUpRight, Bell, CheckCheck } from 'lucide-react';
+import { ArrowUpRight, Bell, BellRing, CheckCheck } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PageHeader } from '../components/ui/PageHeader';
+import { usePushNotifications } from '../hooks/usePushNotifications';
 import { useShepherdDesk } from '../state/ShepherdDeskContext';
 import { NotificationCategory } from '../types/domain';
 
@@ -19,11 +20,24 @@ const CATEGORIES: NotificationCategory[] = [
 export const NotificationsPage: React.FC = () => {
   const {
     activeChurch,
+    actorUid,
     notifications,
     markNotificationRead,
     markAllNotificationsRead,
+    pushToast,
     navigate,
   } = useShepherdDesk();
+
+  const {
+    isSupported: pushSupported,
+    isFcmConfigured,
+    configurationError,
+    pushError,
+    permission: pushPermission,
+    isActive: pushActive,
+    isUpdating: pushUpdating,
+    enablePush,
+  } = usePushNotifications(actorUid);
 
   const [readFilter, setReadFilter] = useState<'ALL' | 'UNREAD'>('ALL');
   const [catFilter, setCatFilter] = useState<string>('ALL');
@@ -57,6 +71,55 @@ export const NotificationsPage: React.FC = () => {
           ) : null
         }
       />
+
+      {pushSupported && !pushActive && pushPermission !== 'denied' && (
+        <div className="rounded-xl bg-[#EAF2FF] dark:bg-[#245BDB]/15 border border-[#DCE6F5] dark:border-[#245BDB]/30 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <BellRing className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA] shrink-0 mt-0.5" />
+            <div>
+              <p className="text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+                Enable device alerts for ShepherdDesk
+              </p>
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                Get timely device notifications for new appointments, duties, deadlines, and urgent church notices.
+              </p>
+              {(!isFcmConfigured && configurationError) || pushError ? (
+                <p className="mt-1 text-xs font-medium text-[#DC4545] dark:text-[#FCA5A5]">
+                  {pushError || configurationError}
+                </p>
+              ) : null}
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={pushUpdating}
+              onClick={async () => {
+                const res = await enablePush();
+                if (res.ok) {
+                  pushToast(
+                    'Device alerts enabled',
+                    'Manage specific alert categories anytime in Settings.',
+                    'success'
+                  );
+                } else if (res.error) {
+                  pushToast('Push notification setup', res.error, 'warning');
+                }
+              }}
+              className="rounded-lg bg-[#245BDB] disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1D4BB8] whitespace-nowrap"
+            >
+              {pushUpdating ? 'Enabling...' : 'Enable Device Alerts'}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('settings')}
+              className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3 py-2 text-xs font-semibold hover:bg-[#F5F8FC]"
+            >
+              Preferences
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EAF2FF] dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D]">

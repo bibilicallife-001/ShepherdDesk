@@ -37,10 +37,17 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
   activeAction,
   onClose,
   onSwitchAction,
-  defaultMonth = 12,
-  defaultYear = 2026,
+  defaultMonth,
+  defaultYear,
   defaultServiceId,
 }) => {
+  const now = new Date();
+  const currentMonth = now.getMonth() + 1;
+  const currentYear = now.getFullYear();
+  const todayIso = now.toISOString().slice(0, 10);
+  const resolvedDefaultMonth = defaultMonth ?? currentMonth;
+  const resolvedDefaultYear = defaultYear ?? currentYear;
+  const yearOptions = [currentYear - 1, currentYear, currentYear + 1, currentYear + 2];
   const {
     leaders,
     groups,
@@ -85,8 +92,8 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
   const [groupDesc, setGroupDesc] = useState('');
 
   // Appoint Monthly Leader state
-  const [planMonth, setPlanMonth] = useState(defaultMonth);
-  const [planYear, setPlanYear] = useState(defaultYear);
+  const [planMonth, setPlanMonth] = useState(resolvedDefaultMonth);
+  const [planYear, setPlanYear] = useState(resolvedDefaultYear);
   const [monthlyLeaderId, setMonthlyLeaderId] = useState('');
   const [delegateWeekly, setDelegateWeekly] = useState(true);
   const [allowGuestByMonthly, setAllowGuestByMonthly] = useState(
@@ -100,7 +107,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
   // Create Event state
   const [evtTitle, setEvtTitle] = useState('');
   const [evtType, setEvtType] = useState<CalendarEntryType>('Meeting');
-  const [evtDate, setEvtDate] = useState('2026-12-13');
+  const [evtDate, setEvtDate] = useState(todayIso);
   const [evtStart, setEvtStart] = useState('10:00');
   const [evtEnd, setEvtEnd] = useState('12:00');
   const [evtVenue, setEvtVenue] = useState(activeChurch.primaryVenue || '');
@@ -112,7 +119,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
   const [taskAssigneeId, setTaskAssigneeId] = useState('');
   const [taskGroupId, setTaskGroupId] = useState('');
   const [taskServiceId, setTaskServiceId] = useState('');
-  const [taskDeadline, setTaskDeadline] = useState('2026-12-15');
+  const [taskDeadline, setTaskDeadline] = useState(todayIso);
   const [taskPriority, setTaskPriority] = useState<TaskPriority>(TaskPriority.Medium);
 
   // Announcement state
@@ -121,7 +128,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
   const [annAudience, setAnnAudience] = useState<AnnouncementAudience>('All Church Leadership');
   const [annPinned, setAnnPinned] = useState(false);
   const [annScheduled, setAnnScheduled] = useState(false);
-  const [annPublishDate, setAnnPublishDate] = useState(new Date().toISOString().slice(0, 10));
+  const [annPublishDate, setAnnPublishDate] = useState(todayIso);
   const [annExpiryDate, setAnnExpiryDate] = useState('');
 
   useEffect(() => {
@@ -133,9 +140,20 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
     if (!weeklyServiceId && (defaultServiceId || services[0]?.id)) {
       setWeeklyServiceId(defaultServiceId || services[0]?.id || '');
     }
-    setPlanMonth(defaultMonth);
-    setPlanYear(defaultYear);
-  }, [leaders, services, defaultMonth, defaultYear, defaultServiceId, groupLeaderId, monthlyLeaderId, weeklyLeaderId, taskAssigneeId, weeklyServiceId]);
+    setPlanMonth(resolvedDefaultMonth);
+    setPlanYear(resolvedDefaultYear);
+  }, [
+    leaders,
+    services,
+    resolvedDefaultMonth,
+    resolvedDefaultYear,
+    defaultServiceId,
+    groupLeaderId,
+    monthlyLeaderId,
+    weeklyLeaderId,
+    taskAssigneeId,
+    weeklyServiceId,
+  ]);
 
   const handleClose = () => {
     setError('');
@@ -583,8 +601,11 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
                   value={planYear}
                   onChange={(e) => setPlanYear(Number(e.target.value))}
                 >
-                  <option value={2026}>2026</option>
-                  <option value={2027}>2027</option>
+                  {yearOptions.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>

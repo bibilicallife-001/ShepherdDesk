@@ -4,6 +4,7 @@ import type { Request } from 'express';
 import {
   ChurchWorkspace,
   PermanentPosition,
+  SessionRecoveryDiagnostics,
   ShepherdDeskUserProfile,
   UserChurchMembership,
 } from '../types/domain';
@@ -12,6 +13,7 @@ import {
   combineInternationalPhone,
   joinChurchRequestSchema,
   onboardingSubmissionSchema,
+  VALID_ID_REGEX,
 } from '../utils/validation';
 import {
   getAdminAuth,
@@ -19,6 +21,8 @@ import {
   getFirebaseProjectId,
   getFirestoreDatabaseId,
 } from './firebaseAdmin';
+
+const EXPECTED_PROJECT_ID = 'shepherddesk-ae14a';
 
 export interface VerifiedCaller {
   uid: string;
@@ -30,11 +34,68 @@ export interface VerifiedCaller {
 export class OnboardingApiError extends Error {
   status: number;
   code: string;
+  diagnostics?: SessionRecoveryDiagnostics;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    diagnostics?: SessionRecoveryDiagnostics
+  ) {
     super(message);
     this.status = status;
     this.code = code;
+    this.diagnostics = diagnostics;
+  }
+}
+
+function buildDiagnostics(
+  partial: Omit<SessionRecoveryDiagnostics, 'projectId' | 'databaseId'>
+): SessionRecoveryDiagnostics {
+  return {
+    ...partial,
+    projectId: getFirebaseProjectId(),
+    databaseId: getFirestoreDatabaseId(),
+  };
+}
+
+function getErrorCodeAndMessage(error: unknown): { code: string; message: string } {
+  const message = error instanceof Error ? error.message : String(error);
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code)
+      : '';
+  return { code, message };
+}
+
+function isTransientDatabaseError(error: unknown): boolean {
+  const { code, message } = getErrorCodeAndMessage(error);
+  const lower = message.toLowerCase();
+  return (
+    code === '14' ||
+    code === '4' ||
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    code === 'aborted' ||
+    code === 'resource-exhausted' ||
+    lower.includes('unavailable') ||
+    lower.includes('deadline_exceeded') ||
+    lower.includes('etimedout') ||
+    lower.includes('econnreset') ||
+    lower.includes('enotfound') ||
+    lower.includes('eai_again') ||
+    lower.includes('fetch failed')
+  );
+}
+
+function assertExpectedServerProject(): void {
+  const projectId = getFirebaseProjectId();
+  if (projectId !== EXPECTED_PROJECT_ID) {
+    throw new OnboardingApiError(
+      500,
+      'FIREBASE_CONFIG_ERROR',
+      `Workspace project configuration mismatch (${projectId}). Contact your system administrator.`
+    );
   }
 }
 
@@ -42,14 +103,38 @@ export async function authenticateRequest(req: Request): Promise<{
   caller: VerifiedCaller;
   rawToken: string;
 }> {
+  assertExpectedServerProject();
+
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    throw new OnboardingApiError(401, 'UNAUTHENTICATED', 'Authentication token is required.');
+    throw new OnboardingApiError(
+      401,
+      'UNAUTHENTICATED',
+      'Authentication is required. Please sign in to continue.',
+      buildDiagnostics({
+        code: 'UNAUTHENTICATED',
+        httpStatus: 401,
+        denialCategory: 'auth-token',
+        authSource: 'token-verification',
+        adminIamDenied: false,
+      })
+    );
   }
 
   const rawToken = authHeader.slice('Bearer '.length).trim();
   if (!rawToken) {
-    throw new OnboardingApiError(401, 'UNAUTHENTICATED', 'Authentication token is empty.');
+    throw new OnboardingApiError(
+      401,
+      'UNAUTHENTICATED',
+      'Authentication token is empty. Please sign in again.',
+      buildDiagnostics({
+        code: 'UNAUTHENTICATED',
+        httpStatus: 401,
+        denialCategory: 'auth-token',
+        authSource: 'token-verification',
+        adminIamDenied: false,
+      })
+    );
   }
 
   try {
@@ -63,23 +148,104 @@ export async function authenticateRequest(req: Request): Promise<{
       },
       rawToken,
     };
-  } catch {
-    throw new OnboardingApiError(401, 'INVALID_TOKEN', 'Your session has expired or is invalid. Please sign in again.');
+  } catch (err) {
+    const { code, message } = getErrorCodeAndMessage(err);
+    const lower = message.toLowerCase();
+
+    if (code === 'auth/id-token-expired' || lower.includes('expired')) {
+      throw new OnboardingApiError(
+        401,
+        'TOKEN_EXPIRED',
+        'Your session token has expired. Retrying or signing in again is required.',
+        buildDiagnostics({
+          code: 'TOKEN_EXPIRED',
+          httpStatus: 401,
+          denialCategory: 'auth-token',
+          authSource: 'token-verification',
+          adminIamDenied: false,
+        })
+      );
+    }
+
+    if (code === 'auth/id-token-revoked' || code === 'auth/user-disabled') {
+      throw new OnboardingApiError(
+        401,
+        'TOKEN_REVOKED',
+        'Your authentication session is no longer active. Please sign in again.',
+        buildDiagnostics({
+          code: 'TOKEN_REVOKED',
+          httpStatus: 401,
+          denialCategory: 'auth-token',
+          authSource: 'token-verification',
+          adminIamDenied: false,
+        })
+      );
+    }
+
+    if (
+      lower.includes('incorrect "aud"') ||
+      lower.includes('incorrect "iss"') ||
+      lower.includes('project id') ||
+      lower.includes('projectid')
+    ) {
+      throw new OnboardingApiError(
+        500,
+        'FIREBASE_CONFIG_ERROR',
+        'Authentication project configuration mismatch. Verify ShepherdDesk project settings.',
+        buildDiagnostics({
+          code: 'FIREBASE_CONFIG_ERROR',
+          httpStatus: 500,
+          denialCategory: 'config',
+          authSource: 'token-verification',
+          adminIamDenied: false,
+        })
+      );
+    }
+
+    if (
+      code === 'auth/internal-error' ||
+      lower.includes('econnreset') ||
+      lower.includes('etimedout') ||
+      lower.includes('enotfound') ||
+      lower.includes('network')
+    ) {
+      throw new OnboardingApiError(
+        503,
+        'SERVICE_UNAVAILABLE',
+        'Authentication verification service is temporarily unavailable. Please try again shortly.',
+        buildDiagnostics({
+          code: 'SERVICE_UNAVAILABLE',
+          httpStatus: 503,
+          denialCategory: 'service-unavailable',
+          authSource: 'token-verification',
+          adminIamDenied: false,
+        })
+      );
+    }
+
+    throw new OnboardingApiError(
+      401,
+      'INVALID_TOKEN',
+      'Your session is invalid or expired. Please sign in again.',
+      buildDiagnostics({
+        code: 'INVALID_TOKEN',
+        httpStatus: 401,
+        denialCategory: 'auth-token',
+        authSource: 'token-verification',
+        adminIamDenied: false,
+      })
+    );
   }
 }
 
 function isAdminIamUnavailable(error: unknown): boolean {
-  const msg = error instanceof Error ? error.message : String(error);
-  const code =
-    typeof error === 'object' && error !== null && 'code' in error
-      ? String((error as { code?: unknown }).code)
-      : '';
+  const { code, message } = getErrorCodeAndMessage(error);
   return (
     code === '7' ||
     code === 'permission-denied' ||
-    msg.includes('PERMISSION_DENIED') ||
-    msg.includes('Could not load the default credentials') ||
-    msg.includes('Unable to detect a Project Id')
+    message.includes('PERMISSION_DENIED') ||
+    message.includes('Could not load the default credentials') ||
+    message.includes('Unable to detect a Project Id')
   );
 }
 
@@ -188,44 +354,321 @@ function firestoreDocPath(relativePath: string): string {
   return `${firestoreDbRootPath()}/documents/${relativePath}`;
 }
 
-async function restGetDocument(relativePath: string, idToken: string): Promise<Record<string, unknown> | null> {
+interface RestLookupTrace {
+  adminIamDenied: boolean;
+  runQueryAttempted: boolean;
+  runQueryStatus?: number;
+  directMembershipFallbackAttempted: boolean;
+  directMembershipFallbackStatus?: number;
+  hasActiveChurchHint: boolean;
+}
+
+async function restGetDocument(
+  relativePath: string,
+  idToken: string,
+  diagOptions?: {
+    pathPattern?: string;
+    trace?: RestLookupTrace;
+    isDirectMembershipFallback?: boolean;
+  }
+): Promise<Record<string, unknown> | null> {
   const url = `https://firestore.googleapis.com/v1/${firestoreDocPath(relativePath)}`;
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${idToken}` },
-  });
+  const pathPattern = diagOptions?.pathPattern || relativePath;
+  const trace = diagOptions?.trace;
+
+  let res: globalThis.Response;
+  try {
+    res = await fetch(url, {
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+  } catch {
+    throw new OnboardingApiError(
+      503,
+      'SERVICE_UNAVAILABLE',
+      'Temporary connection issue while reaching the workspace database. Please try again.',
+      buildDiagnostics({
+        code: 'SERVICE_UNAVAILABLE',
+        httpStatus: 503,
+        denialCategory: 'service-unavailable',
+        authSource: 'caller-rest-fallback',
+        adminIamDenied: Boolean(trace?.adminIamDenied),
+        firestoreOperation: 'get',
+        firestorePathPattern: pathPattern,
+        runQueryAttempted: trace?.runQueryAttempted,
+        runQueryStatus: trace?.runQueryStatus,
+        directMembershipFallbackAttempted: trace?.directMembershipFallbackAttempted,
+        directMembershipFallbackStatus: trace?.directMembershipFallbackStatus,
+        hasActiveChurchHint: trace?.hasActiveChurchHint,
+      })
+    );
+  }
+  if (diagOptions?.isDirectMembershipFallback && trace) {
+    trace.directMembershipFallbackStatus = res.status;
+  }
   if (res.status === 404) return null;
+  if (res.status === 401) {
+    throw new OnboardingApiError(
+      401,
+      'TOKEN_EXPIRED',
+      'Your authentication token expired while loading your session. Please retry or sign in again.',
+      buildDiagnostics({
+        code: 'TOKEN_EXPIRED',
+        httpStatus: 401,
+        denialCategory: 'auth-token',
+        authSource: 'caller-rest-fallback',
+        adminIamDenied: Boolean(trace?.adminIamDenied),
+        firestoreOperation: 'get',
+        firestorePathPattern: pathPattern,
+        runQueryAttempted: trace?.runQueryAttempted,
+        runQueryStatus: trace?.runQueryStatus,
+        directMembershipFallbackAttempted: trace?.directMembershipFallbackAttempted,
+        directMembershipFallbackStatus: trace?.directMembershipFallbackStatus,
+        hasActiveChurchHint: trace?.hasActiveChurchHint,
+      })
+    );
+  }
+  if (res.status === 429 || res.status >= 500) {
+    throw new OnboardingApiError(
+      503,
+      'SERVICE_UNAVAILABLE',
+      'The workspace database is temporarily unavailable. Please try again in a moment.',
+      buildDiagnostics({
+        code: 'SERVICE_UNAVAILABLE',
+        httpStatus: 503,
+        denialCategory: 'service-unavailable',
+        authSource: 'caller-rest-fallback',
+        adminIamDenied: Boolean(trace?.adminIamDenied),
+        firestoreOperation: 'get',
+        firestorePathPattern: pathPattern,
+        runQueryAttempted: trace?.runQueryAttempted,
+        runQueryStatus: trace?.runQueryStatus,
+        directMembershipFallbackAttempted: trace?.directMembershipFallbackAttempted,
+        directMembershipFallbackStatus: trace?.directMembershipFallbackStatus,
+        hasActiveChurchHint: trace?.hasActiveChurchHint,
+      })
+    );
+  }
   if (!res.ok) {
-    const text = await res.text();
+    const text = await res.text().catch(() => '');
+    const code = res.status === 403 ? 'FIRESTORE_RULES_REQUIRED' : 'FIRESTORE_READ_FAILED';
+    const diagnostics = buildDiagnostics({
+      code,
+      httpStatus: res.status === 403 ? 403 : 502,
+      denialCategory: res.status === 403 ? 'firestore-security-rules' : 'service-unavailable',
+      authSource: 'caller-rest-fallback',
+      adminIamDenied: Boolean(trace?.adminIamDenied),
+      firestoreOperation: 'get',
+      firestorePathPattern: pathPattern,
+      runQueryAttempted: trace?.runQueryAttempted,
+      runQueryStatus: trace?.runQueryStatus,
+      directMembershipFallbackAttempted: trace?.directMembershipFallbackAttempted,
+      directMembershipFallbackStatus: trace?.directMembershipFallbackStatus,
+      hasActiveChurchHint: trace?.hasActiveChurchHint,
+    });
+    if (res.status === 403) {
+      console.warn('[onboardingService] Firestore REST 403 on GET', diagnostics);
+    }
     throw new OnboardingApiError(
       res.status === 403 ? 403 : 502,
-      res.status === 403 ? 'FIRESTORE_RULES_REQUIRED' : 'FIRESTORE_READ_FAILED',
+      code,
       res.status === 403
-        ? 'Firestore Security Rules denied this read. Deploy firestore.rules to shepherddesk-ae14a or grant server IAM access.'
-        : `Firestore read error (${res.status}): ${text.slice(0, 200)}`
+        ? `Access denied while reading ${pathPattern} under workspace security rules.`
+        : `Workspace database read error (${res.status}): ${text.slice(0, 200)}`,
+      diagnostics
     );
   }
   const json = (await res.json()) as { fields?: Record<string, Record<string, unknown>> };
   return fromFirestoreDoc(json);
 }
 
-async function restListCollection(relativeCollectionPath: string, idToken: string): Promise<Array<Record<string, unknown>>> {
-  const url = `https://firestore.googleapis.com/v1/${firestoreDocPath(relativeCollectionPath)}?pageSize=25`;
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${idToken}` },
-  });
-  if (res.status === 404) return [];
-  if (!res.ok) {
-    const text = await res.text();
+/**
+ * Queries users/{uid}/memberships via Firestore v1 :runQuery with a structured
+ * uid == caller.uid filter so rules checking existing().uid == request.auth.uid
+ * AND owner-based list rules both authorize the query without HTTP 403.
+ */
+async function restQueryUserMemberships(
+  uid: string,
+  idToken: string,
+  activeChurchIdHint?: string,
+  trace?: RestLookupTrace
+): Promise<Array<Record<string, unknown>>> {
+  const effectiveTrace: RestLookupTrace = trace ?? {
+    adminIamDenied: true,
+    runQueryAttempted: false,
+    directMembershipFallbackAttempted: false,
+    hasActiveChurchHint: false,
+  };
+  const hasHint = Boolean(activeChurchIdHint && VALID_ID_REGEX.test(activeChurchIdHint));
+  effectiveTrace.hasActiveChurchHint = hasHint;
+  effectiveTrace.runQueryAttempted = true;
+
+  const url = `https://firestore.googleapis.com/v1/${firestoreDocPath(`users/${uid}`)}:runQuery`;
+  let res: globalThis.Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'memberships' }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'uid' },
+              op: 'EQUAL',
+              value: { stringValue: uid },
+            },
+          },
+          limit: 25,
+        },
+      }),
+    });
+  } catch {
     throw new OnboardingApiError(
-      res.status === 403 ? 403 : 502,
-      res.status === 403 ? 'FIRESTORE_RULES_REQUIRED' : 'FIRESTORE_LIST_FAILED',
-      res.status === 403
-        ? 'Firestore Security Rules denied listing memberships. Deploy firestore.rules to shepherddesk-ae14a or grant server IAM access.'
-        : `Firestore list error (${res.status}): ${text.slice(0, 200)}`
+      503,
+      'SERVICE_UNAVAILABLE',
+      'Temporary connection issue while loading your church memberships. Please try again.',
+      buildDiagnostics({
+        code: 'SERVICE_UNAVAILABLE',
+        httpStatus: 503,
+        denialCategory: 'service-unavailable',
+        authSource: 'caller-rest-fallback',
+        adminIamDenied: effectiveTrace.adminIamDenied,
+        firestoreOperation: 'runQuery',
+        firestorePathPattern: 'users/{uid}/memberships',
+        runQueryAttempted: true,
+        hasActiveChurchHint: hasHint,
+      })
     );
   }
-  const json = (await res.json()) as { documents?: Array<{ fields?: Record<string, Record<string, unknown>> }> };
-  return (json.documents || []).map((doc) => fromFirestoreDoc(doc));
+
+  effectiveTrace.runQueryStatus = res.status;
+
+  if (res.status === 404) return [];
+  if (res.status === 401) {
+    throw new OnboardingApiError(
+      401,
+      'TOKEN_EXPIRED',
+      'Your authentication token expired while loading church memberships. Please retry or sign in again.',
+      buildDiagnostics({
+        code: 'TOKEN_EXPIRED',
+        httpStatus: 401,
+        denialCategory: 'auth-token',
+        authSource: 'caller-rest-fallback',
+        adminIamDenied: effectiveTrace.adminIamDenied,
+        firestoreOperation: 'runQuery',
+        firestorePathPattern: 'users/{uid}/memberships',
+        runQueryAttempted: true,
+        runQueryStatus: res.status,
+        hasActiveChurchHint: hasHint,
+      })
+    );
+  }
+  if (res.status === 429 || res.status >= 500) {
+    throw new OnboardingApiError(
+      503,
+      'SERVICE_UNAVAILABLE',
+      'The workspace database is temporarily unavailable. Please try again in a moment.',
+      buildDiagnostics({
+        code: 'SERVICE_UNAVAILABLE',
+        httpStatus: 503,
+        denialCategory: 'service-unavailable',
+        authSource: 'caller-rest-fallback',
+        adminIamDenied: effectiveTrace.adminIamDenied,
+        firestoreOperation: 'runQuery',
+        firestorePathPattern: 'users/{uid}/memberships',
+        runQueryAttempted: true,
+        runQueryStatus: res.status,
+        hasActiveChurchHint: hasHint,
+      })
+    );
+  }
+
+  if (res.status === 403) {
+    const runQueryDiag = buildDiagnostics({
+      code: 'FIRESTORE_RULES_REQUIRED',
+      httpStatus: 403,
+      denialCategory: 'firestore-security-rules',
+      authSource: 'caller-rest-fallback',
+      adminIamDenied: effectiveTrace.adminIamDenied,
+      firestoreOperation: 'runQuery',
+      firestorePathPattern: 'users/{uid}/memberships',
+      runQueryAttempted: true,
+      runQueryStatus: 403,
+      directMembershipFallbackAttempted: hasHint,
+      hasActiveChurchHint: hasHint,
+    });
+    console.warn('[onboardingService] Firestore REST 403 on :runQuery', runQueryDiag);
+
+    // Fallback to direct document GET on activeChurchId when collection query is restricted
+    if (hasHint && activeChurchIdHint) {
+      effectiveTrace.directMembershipFallbackAttempted = true;
+      const directDoc = await restGetDocument(
+        `users/${uid}/memberships/${activeChurchIdHint}`,
+        idToken,
+        {
+          pathPattern: 'users/{uid}/memberships/{activeChurchId}',
+          trace: effectiveTrace,
+          isDirectMembershipFallback: true,
+        }
+      );
+      return directDoc ? [directDoc] : [];
+    }
+    throw new OnboardingApiError(
+      403,
+      'FIRESTORE_RULES_REQUIRED',
+      'Access denied while listing users/{uid}/memberships under workspace security rules.',
+      runQueryDiag
+    );
+  }
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new OnboardingApiError(
+      502,
+      'FIRESTORE_LIST_FAILED',
+      `Workspace membership query error (${res.status}): ${text.slice(0, 200)}`,
+      buildDiagnostics({
+        code: 'FIRESTORE_LIST_FAILED',
+        httpStatus: 502,
+        denialCategory: 'service-unavailable',
+        authSource: 'caller-rest-fallback',
+        adminIamDenied: effectiveTrace.adminIamDenied,
+        firestoreOperation: 'runQuery',
+        firestorePathPattern: 'users/{uid}/memberships',
+        runQueryAttempted: true,
+        runQueryStatus: res.status,
+        hasActiveChurchHint: hasHint,
+      })
+    );
+  }
+
+  const rows = (await res.json()) as Array<{
+    document?: { fields?: Record<string, Record<string, unknown>> };
+  }>;
+  const docs = rows
+    .filter((row) => Boolean(row.document))
+    .map((row) => fromFirestoreDoc(row.document!));
+
+  if (docs.length === 0 && hasHint && activeChurchIdHint) {
+    effectiveTrace.directMembershipFallbackAttempted = true;
+    const directDoc = await restGetDocument(
+      `users/${uid}/memberships/${activeChurchIdHint}`,
+      idToken,
+      {
+        pathPattern: 'users/{uid}/memberships/{activeChurchId}',
+        trace: effectiveTrace,
+        isDirectMembershipFallback: true,
+      }
+    );
+    if (directDoc) {
+      return [directDoc];
+    }
+  }
+
+  return docs;
 }
 
 async function restCommitWrites(
@@ -712,14 +1155,165 @@ export async function completeOnboarding(
   };
 }
 
+function buildUserProfileModel(
+  uid: string,
+  callerEmail: string,
+  userDoc: Record<string, unknown>,
+  privateDoc?: Record<string, unknown> | null
+): ShepherdDeskUserProfile {
+  return {
+    uid,
+    firstName: String(userDoc.firstName || ''),
+    lastName: String(userDoc.lastName || ''),
+    displayName: String(userDoc.displayName || ''),
+    email: String(privateDoc?.email || callerEmail || ''),
+    phoneDialCode: String(privateDoc?.phoneDialCode || ''),
+    phoneNumber: String(privateDoc?.phoneNumber || ''),
+    fullPhone: String(privateDoc?.fullPhone || ''),
+    countryCode: String(privateDoc?.countryCode || ''),
+    countryName: String(privateDoc?.countryName || ''),
+    subdivisionLabel: String(privateDoc?.subdivisionLabel || ''),
+    subdivisionCode: String(privateDoc?.subdivisionCode || ''),
+    subdivisionName: String(privateDoc?.subdivisionName || ''),
+    city: String(privateDoc?.city || ''),
+    addressLine: String(privateDoc?.addressLine || ''),
+    avatarUrl: String(userDoc.avatarUrl || ''),
+    preferredLanguage: String(userDoc.preferredLanguage || 'English'),
+    timezone: String(userDoc.timezone || 'UTC'),
+    onboardingStatus: userDoc.onboardingStatus === 'completed' ? 'completed' : 'incomplete',
+    activeChurchId: String(userDoc.activeChurchId || ''),
+    termsAcceptedAt: String(userDoc.termsAcceptedAt || ''),
+    createdAt: String(userDoc.createdAt || ''),
+    updatedAt: String(userDoc.updatedAt || ''),
+  };
+}
+
+function normalizeMembershipRecord(
+  uid: string,
+  raw: Record<string, unknown>
+): UserChurchMembership {
+  return {
+    uid: String(raw.uid || uid),
+    churchId: String(raw.churchId || ''),
+    churchName: String(raw.churchName || ''),
+    churchShortName: String(raw.churchShortName || ''),
+    churchCity: String(raw.churchCity || ''),
+    churchCountry: String(raw.churchCountry || ''),
+    permanentPosition: raw.permanentPosition as PermanentPosition,
+    status: (raw.status as UserChurchMembership['status']) || 'Active',
+    joinedAt: String(raw.joinedAt || ''),
+    updatedAt: String(raw.updatedAt || ''),
+  };
+}
+
+function resolveFinalSessionPayload(params: {
+  profile: ShepherdDeskUserProfile;
+  activeMemberships: UserChurchMembership[];
+  inactiveMemberships: Array<{ churchId: string; status: string }>;
+  workspaces: ChurchWorkspace[];
+  requestedChurchId?: string;
+}): {
+  sessionState: 'authenticated' | 'onboarding-required' | 'onboarding-incomplete';
+  profile: ShepherdDeskUserProfile;
+  memberships: UserChurchMembership[];
+  workspaces: ChurchWorkspace[];
+} {
+  const { profile, activeMemberships, inactiveMemberships, workspaces, requestedChurchId } = params;
+
+  if (requestedChurchId) {
+    const matchedActive = activeMemberships.filter((m) => m.churchId === requestedChurchId);
+    if (matchedActive.length === 0) {
+      const matchedInactive = inactiveMemberships.find((m) => m.churchId === requestedChurchId);
+      if (matchedInactive && (matchedInactive.status === 'Suspended' || matchedInactive.status === 'Revoked')) {
+        throw new OnboardingApiError(
+          403,
+          'MEMBERSHIP_INACTIVE',
+          'Your membership for this church workspace is currently suspended or revoked.'
+        );
+      }
+      throw new OnboardingApiError(
+        403,
+        'TENANT_MISMATCH',
+        'Access denied: you do not hold an active membership in the requested church workspace.'
+      );
+    }
+
+    return {
+      sessionState: profile.onboardingStatus === 'completed' ? 'authenticated' : 'onboarding-incomplete',
+      profile,
+      memberships: matchedActive,
+      workspaces: workspaces.filter((w) => w.id === requestedChurchId),
+    };
+  }
+
+  if (activeMemberships.length === 0) {
+    const hasExplicitInactive = inactiveMemberships.some(
+      (m) => m.status === 'Suspended' || m.status === 'Revoked'
+    );
+    if (hasExplicitInactive) {
+      throw new OnboardingApiError(
+        403,
+        'MEMBERSHIP_INACTIVE',
+        'Your church membership is currently suspended or revoked. Contact your Church Overseer to restore access.'
+      );
+    }
+
+    if (profile.onboardingStatus !== 'completed') {
+      return {
+        sessionState: 'onboarding-incomplete',
+        profile,
+        memberships: [],
+        workspaces: [],
+      };
+    }
+
+    throw new OnboardingApiError(
+      403,
+      'MEMBERSHIP_UNAVAILABLE',
+      'Church membership is unavailable for your account. Contact your Church Overseer for workspace access.'
+    );
+  }
+
+  return {
+    sessionState: profile.onboardingStatus === 'completed' ? 'authenticated' : 'onboarding-incomplete',
+    profile,
+    memberships: activeMemberships,
+    workspaces,
+  };
+}
+
 export async function fetchSessionSnapshot(
   caller: VerifiedCaller,
-  rawToken: string
+  rawToken: string,
+  options?: { churchId?: string }
 ): Promise<{
+  sessionState: 'authenticated' | 'onboarding-required' | 'onboarding-incomplete';
   profile: ShepherdDeskUserProfile | null;
   memberships: UserChurchMembership[];
   workspaces: ChurchWorkspace[];
 }> {
+  assertExpectedServerProject();
+
+  if (!caller.emailVerified) {
+    throw new OnboardingApiError(
+      403,
+      'EMAIL_NOT_VERIFIED',
+      'Email verification is required. Please verify your email address before continuing.',
+      buildDiagnostics({
+        code: 'EMAIL_NOT_VERIFIED',
+        httpStatus: 403,
+        denialCategory: 'auth-token',
+        authSource: 'token-verification',
+        adminIamDenied: false,
+      })
+    );
+  }
+
+  const requestedChurchId = options?.churchId?.trim() || undefined;
+  if (requestedChurchId && !VALID_ID_REGEX.test(requestedChurchId)) {
+    throw new OnboardingApiError(400, 'VALIDATION_ERROR', 'Invalid church workspace identifier.');
+  }
+
   const uid = caller.uid;
 
   try {
@@ -731,125 +1325,236 @@ export async function fetchSessionSnapshot(
     ]);
 
     if (!userSnap.exists) {
-      return { profile: null, memberships: [], workspaces: [] };
+      if (requestedChurchId) {
+        throw new OnboardingApiError(
+          403,
+          'TENANT_MISMATCH',
+          'Access denied: you do not hold a membership for the requested church workspace.',
+          buildDiagnostics({
+            code: 'TENANT_MISMATCH',
+            httpStatus: 403,
+            denialCategory: 'tenant',
+            authSource: 'admin-sdk',
+            adminIamDenied: false,
+            firestoreOperation: 'get',
+            firestorePathPattern: 'users/{uid}',
+          })
+        );
+      }
+      return {
+        sessionState: 'onboarding-required',
+        profile: null,
+        memberships: [],
+        workspaces: [],
+      };
     }
 
     const userDoc = userSnap.data() || {};
     const privateDoc = privateSnap.exists ? privateSnap.data() || {} : {};
-    const memberships = membershipsSnap.docs
-      .map((d) => d.data() as UserChurchMembership)
-      .filter((m) => m.status === 'Active');
+    const profile = buildUserProfileModel(uid, caller.email, userDoc, privateDoc);
 
+    const rawMemberships = membershipsSnap.docs
+      .map((d) => normalizeMembershipRecord(uid, d.data() as Record<string, unknown>))
+      .filter((m) => Boolean(m.churchId) && VALID_ID_REGEX.test(m.churchId));
+
+    const activeMemberships: UserChurchMembership[] = [];
+    const inactiveMemberships: Array<{ churchId: string; status: string }> = [];
     const workspaces: ChurchWorkspace[] = [];
-    for (const m of memberships) {
-      const [cSnap, sSnap] = await Promise.all([
+
+    for (const m of rawMemberships) {
+      const [memberSnap, cSnap, sSnap] = await Promise.all([
+        adminDb.doc(`churches/${m.churchId}/members/${uid}`).get(),
         adminDb.doc(`churches/${m.churchId}`).get(),
         adminDb.doc(`churches/${m.churchId}/settings/default`).get(),
       ]);
-      if (cSnap.exists) {
-        workspaces.push(buildChurchWorkspaceModel(cSnap.data() || {}, sSnap.exists ? sSnap.data() : null));
+
+      const memberDoc = memberSnap.exists ? memberSnap.data() || {} : null;
+      const memberStatus = memberDoc ? String(memberDoc.status || 'Active') : 'Missing';
+
+      if (m.status !== 'Active') {
+        inactiveMemberships.push({ churchId: m.churchId, status: m.status });
+        continue;
       }
+
+      if (!memberDoc || memberStatus !== 'Active') {
+        inactiveMemberships.push({
+          churchId: m.churchId,
+          status: memberStatus === 'Missing' ? 'Missing' : memberStatus,
+        });
+        continue;
+      }
+
+      if (!cSnap.exists) {
+        inactiveMemberships.push({ churchId: m.churchId, status: 'Missing' });
+        continue;
+      }
+
+      activeMemberships.push({
+        ...m,
+        permanentPosition: (memberDoc.permanentPosition as PermanentPosition) || m.permanentPosition,
+        status: 'Active',
+      });
+      workspaces.push(buildChurchWorkspaceModel(cSnap.data() || {}, sSnap.exists ? sSnap.data() : null));
     }
 
-    return {
-      profile: {
-        uid,
-        firstName: String(userDoc.firstName || ''),
-        lastName: String(userDoc.lastName || ''),
-        displayName: String(userDoc.displayName || ''),
-        email: String(privateDoc.email || caller.email || ''),
-        phoneDialCode: String(privateDoc.phoneDialCode || ''),
-        phoneNumber: String(privateDoc.phoneNumber || ''),
-        fullPhone: String(privateDoc.fullPhone || ''),
-        countryCode: String(privateDoc.countryCode || ''),
-        countryName: String(privateDoc.countryName || ''),
-        subdivisionLabel: String(privateDoc.subdivisionLabel || ''),
-        subdivisionCode: String(privateDoc.subdivisionCode || ''),
-        subdivisionName: String(privateDoc.subdivisionName || ''),
-        city: String(privateDoc.city || ''),
-        addressLine: String(privateDoc.addressLine || ''),
-        avatarUrl: String(userDoc.avatarUrl || ''),
-        preferredLanguage: String(userDoc.preferredLanguage || 'English'),
-        timezone: String(userDoc.timezone || 'UTC'),
-        onboardingStatus: userDoc.onboardingStatus === 'completed' ? 'completed' : 'incomplete',
-        activeChurchId: String(userDoc.activeChurchId || ''),
-        termsAcceptedAt: String(userDoc.termsAcceptedAt || ''),
-        createdAt: String(userDoc.createdAt || ''),
-        updatedAt: String(userDoc.updatedAt || ''),
-      },
-      memberships,
-      workspaces,
-    };
+    try {
+      return resolveFinalSessionPayload({
+        profile,
+        activeMemberships,
+        inactiveMemberships,
+        workspaces,
+        requestedChurchId,
+      });
+    } catch (adminResolveErr) {
+      if (adminResolveErr instanceof OnboardingApiError) {
+        adminResolveErr.diagnostics = buildDiagnostics({
+          code: adminResolveErr.code,
+          httpStatus: adminResolveErr.status,
+          denialCategory: adminResolveErr.code === 'TENANT_MISMATCH' ? 'tenant' : 'membership',
+          authSource: 'admin-sdk',
+          adminIamDenied: false,
+        });
+      }
+      throw adminResolveErr;
+    }
   } catch (err) {
-    if (!isAdminIamUnavailable(err)) {
+    if (err instanceof OnboardingApiError) {
       throw err;
     }
 
-    const userDoc = await restGetDocument(`users/${uid}`, rawToken);
-    if (!userDoc) {
-      return { profile: null, memberships: [], workspaces: [] };
-    }
-
-    const [privateDoc, membershipDocs] = await Promise.all([
-      restGetDocument(`users/${uid}/private/profile`, rawToken),
-      restListCollection(`users/${uid}/memberships`, rawToken),
-    ]);
-
-    const memberships: UserChurchMembership[] = membershipDocs
-      .map((m) => ({
-        uid: String(m.uid || uid),
-        churchId: String(m.churchId || ''),
-        churchName: String(m.churchName || ''),
-        churchShortName: String(m.churchShortName || ''),
-        churchCity: String(m.churchCity || ''),
-        churchCountry: String(m.churchCountry || ''),
-        permanentPosition: m.permanentPosition as PermanentPosition,
-        status: (m.status as UserChurchMembership['status']) || 'Active',
-        joinedAt: String(m.joinedAt || ''),
-        updatedAt: String(m.updatedAt || ''),
-      }))
-      .filter((m) => m.status === 'Active' && m.churchId);
-
-    const workspaces: ChurchWorkspace[] = [];
-    for (const m of memberships) {
-      const [cDoc, sDoc] = await Promise.all([
-        restGetDocument(`churches/${m.churchId}`, rawToken),
-        restGetDocument(`churches/${m.churchId}/settings/default`, rawToken),
-      ]);
-      if (cDoc) {
-        workspaces.push(buildChurchWorkspaceModel(cDoc, sDoc));
+    if (!isAdminIamUnavailable(err)) {
+      if (isTransientDatabaseError(err)) {
+        throw new OnboardingApiError(
+          503,
+          'SERVICE_UNAVAILABLE',
+          'Temporary connection issue while verifying your workspace session. Please try again.'
+        );
       }
+      throw err;
     }
 
-    return {
-      profile: {
-        uid,
-        firstName: String(userDoc.firstName || ''),
-        lastName: String(userDoc.lastName || ''),
-        displayName: String(userDoc.displayName || ''),
-        email: String(privateDoc?.email || caller.email || ''),
-        phoneDialCode: String(privateDoc?.phoneDialCode || ''),
-        phoneNumber: String(privateDoc?.phoneNumber || ''),
-        fullPhone: String(privateDoc?.fullPhone || ''),
-        countryCode: String(privateDoc?.countryCode || ''),
-        countryName: String(privateDoc?.countryName || ''),
-        subdivisionLabel: String(privateDoc?.subdivisionLabel || ''),
-        subdivisionCode: String(privateDoc?.subdivisionCode || ''),
-        subdivisionName: String(privateDoc?.subdivisionName || ''),
-        city: String(privateDoc?.city || ''),
-        addressLine: String(privateDoc?.addressLine || ''),
-        avatarUrl: String(userDoc.avatarUrl || ''),
-        preferredLanguage: String(userDoc.preferredLanguage || 'English'),
-        timezone: String(userDoc.timezone || 'UTC'),
-        onboardingStatus: userDoc.onboardingStatus === 'completed' ? 'completed' : 'incomplete',
-        activeChurchId: String(userDoc.activeChurchId || ''),
-        termsAcceptedAt: String(userDoc.termsAcceptedAt || ''),
-        createdAt: String(userDoc.createdAt || ''),
-        updatedAt: String(userDoc.updatedAt || ''),
-      },
-      memberships,
-      workspaces,
+    const trace: RestLookupTrace = {
+      adminIamDenied: true,
+      runQueryAttempted: false,
+      directMembershipFallbackAttempted: false,
+      hasActiveChurchHint: false,
     };
+
+    const userDoc = await restGetDocument(`users/${uid}`, rawToken, {
+      pathPattern: 'users/{uid}',
+      trace,
+    });
+    if (!userDoc) {
+      if (requestedChurchId) {
+        throw new OnboardingApiError(
+          403,
+          'TENANT_MISMATCH',
+          'Access denied: you do not hold a membership for the requested church workspace.',
+          buildDiagnostics({
+            code: 'TENANT_MISMATCH',
+            httpStatus: 403,
+            denialCategory: 'tenant',
+            authSource: 'caller-rest-fallback',
+            adminIamDenied: true,
+            firestoreOperation: 'get',
+            firestorePathPattern: 'users/{uid}',
+          })
+        );
+      }
+      return {
+        sessionState: 'onboarding-required',
+        profile: null,
+        memberships: [],
+        workspaces: [],
+      };
+    }
+
+    const activeChurchHint = String(userDoc.activeChurchId || '');
+    const membershipDocs = await restQueryUserMemberships(uid, rawToken, activeChurchHint, trace);
+    const privateDoc = await restGetDocument(`users/${uid}/private/profile`, rawToken, {
+      pathPattern: 'users/{uid}/private/profile',
+      trace,
+    });
+
+    const profile = buildUserProfileModel(uid, caller.email, userDoc, privateDoc);
+    const rawMemberships = membershipDocs
+      .map((m) => normalizeMembershipRecord(uid, m))
+      .filter((m) => Boolean(m.churchId) && VALID_ID_REGEX.test(m.churchId));
+
+    const activeMemberships: UserChurchMembership[] = [];
+    const inactiveMemberships: Array<{ churchId: string; status: string }> = [];
+    const workspaces: ChurchWorkspace[] = [];
+
+    for (const m of rawMemberships) {
+      // Read authoritative member record first (isOwner(memberUid) permits owner read even if suspended/revoked)
+      const memberDoc = await restGetDocument(`churches/${m.churchId}/members/${uid}`, rawToken, {
+        pathPattern: 'churches/{churchId}/members/{uid}',
+        trace,
+      });
+      const memberStatus = memberDoc ? String(memberDoc.status || 'Active') : 'Missing';
+
+      if (m.status !== 'Active') {
+        inactiveMemberships.push({ churchId: m.churchId, status: m.status });
+        continue;
+      }
+
+      if (!memberDoc || memberStatus !== 'Active') {
+        inactiveMemberships.push({
+          churchId: m.churchId,
+          status: memberStatus === 'Missing' ? 'Missing' : memberStatus,
+        });
+        continue;
+      }
+
+      const [cDoc, sDoc] = await Promise.all([
+        restGetDocument(`churches/${m.churchId}`, rawToken, {
+          pathPattern: 'churches/{churchId}',
+          trace,
+        }),
+        restGetDocument(`churches/${m.churchId}/settings/default`, rawToken, {
+          pathPattern: 'churches/{churchId}/settings/default',
+          trace,
+        }),
+      ]);
+
+      if (!cDoc) {
+        inactiveMemberships.push({ churchId: m.churchId, status: 'Missing' });
+        continue;
+      }
+
+      activeMemberships.push({
+        ...m,
+        permanentPosition: (memberDoc.permanentPosition as PermanentPosition) || m.permanentPosition,
+        status: 'Active',
+      });
+      workspaces.push(buildChurchWorkspaceModel(cDoc, sDoc));
+    }
+
+    try {
+      return resolveFinalSessionPayload({
+        profile,
+        activeMemberships,
+        inactiveMemberships,
+        workspaces,
+        requestedChurchId,
+      });
+    } catch (err) {
+      if (err instanceof OnboardingApiError) {
+        err.diagnostics = buildDiagnostics({
+          code: err.code,
+          httpStatus: err.status,
+          denialCategory: err.code === 'TENANT_MISMATCH' ? 'tenant' : 'membership',
+          authSource: 'caller-rest-fallback',
+          adminIamDenied: true,
+          runQueryAttempted: trace.runQueryAttempted,
+          runQueryStatus: trace.runQueryStatus,
+          directMembershipFallbackAttempted: trace.directMembershipFallbackAttempted,
+          directMembershipFallbackStatus: trace.directMembershipFallbackStatus,
+          hasActiveChurchHint: trace.hasActiveChurchHint,
+        });
+      }
+      throw err;
+    }
   }
 }
 

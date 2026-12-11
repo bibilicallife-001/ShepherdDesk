@@ -14,15 +14,18 @@ import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useShepherdDesk } from '../state/ShepherdDeskContext';
 import { Meeting, TaskPriority, TaskStatus } from '../types/domain';
-import { formatDayMonth } from '../utils/permissions';
+import { canEditMeetingInScope, formatDayMonth } from '../utils/permissions';
 
 export const MeetingsPage: React.FC = () => {
   const {
     activeChurch,
     meetings,
     leaders,
+    delegations,
     capabilities,
+    actorUid,
     currentDemoLeader,
+    effectivePermanentPosition,
     getLeaderById,
     createMeeting,
     updateMeeting,
@@ -75,6 +78,16 @@ export const MeetingsPage: React.FC = () => {
       setMinutesDraft(activeMeeting.minutes);
     }
   }, [activeMeeting]);
+
+  const canEditActiveMeeting = activeMeeting
+    ? canEditMeetingInScope({
+        permanentPosition: effectivePermanentPosition,
+        uid: actorUid || undefined,
+        leaderId: currentDemoLeader?.id,
+        meeting: activeMeeting,
+        delegations,
+      })
+    : false;
 
   return (
     <div className="space-y-6">
@@ -153,13 +166,14 @@ export const MeetingsPage: React.FC = () => {
                   </div>
                   <select
                     aria-label="Meeting status"
+                    disabled={!canEditActiveMeeting}
                     value={activeMeeting.status}
                     onChange={(e) =>
                       updateMeeting(activeMeeting.id, {
                         status: e.target.value as Meeting['status'],
                       })
                     }
-                    className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-1.5 text-xs font-semibold shrink-0"
+                    className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-1.5 text-xs font-semibold shrink-0 disabled:opacity-60"
                   >
                     <option value="Scheduled">Scheduled</option>
                     <option value="In Progress">In Progress</option>
@@ -223,7 +237,7 @@ export const MeetingsPage: React.FC = () => {
                       ))}
                     </ol>
                   )}
-                  {capabilities.canManageMeetings && (
+                  {canEditActiveMeeting && (
                     <form
                       className="flex gap-2 pt-2"
                       onSubmit={(e) => {
@@ -257,12 +271,13 @@ export const MeetingsPage: React.FC = () => {
                   </h3>
                   <textarea
                     rows={5}
+                    readOnly={!canEditActiveMeeting}
                     value={minutesDraft}
                     onChange={(e) => setMinutesDraft(e.target.value)}
                     placeholder="Record key decisions and pastoral coordination notes..."
-                    className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-2 text-xs"
+                    className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-2 text-xs read-only:opacity-75"
                   />
-                  {capabilities.canManageMeetings && (
+                  {canEditActiveMeeting && (
                     <button
                       type="button"
                       onClick={() => updateMeeting(activeMeeting.id, { minutes: minutesDraft })}
@@ -289,6 +304,7 @@ export const MeetingsPage: React.FC = () => {
                       <div key={ai.id} className="py-2.5 flex items-center justify-between gap-3">
                         <button
                           type="button"
+                          disabled={!canEditActiveMeeting}
                           onClick={() =>
                             updateMeeting(activeMeeting.id, {
                               actionItems: activeMeeting.actionItems.map((x) =>
@@ -296,7 +312,7 @@ export const MeetingsPage: React.FC = () => {
                               ),
                             })
                           }
-                          className="flex items-center gap-2.5 text-left min-w-0"
+                          className="flex items-center gap-2.5 text-left min-w-0 disabled:opacity-75"
                         >
                           {ai.completed ? (
                             <CheckSquare className="w-4 h-4 text-[#16A36A] shrink-0" />
@@ -346,7 +362,7 @@ export const MeetingsPage: React.FC = () => {
                   </div>
                 )}
 
-                {capabilities.canManageMeetings && (
+                {canEditActiveMeeting && (
                   <form
                     className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-[#DCE6F5] dark:border-[#27354D]"
                     onSubmit={(e) => {

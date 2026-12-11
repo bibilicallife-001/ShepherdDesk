@@ -1392,7 +1392,7 @@ service cloud.firestore {
 
       match /memberships/{churchId} {
         allow get: if isValidId(userId) && isValidId(churchId) && isOwner(userId);
-        allow list: if isSignedIn() && existing().uid == request.auth.uid;
+        allow list: if isValidId(userId) && isOwner(userId);
 
         allow create: if isEmailVerified()
           && isValidId(userId)

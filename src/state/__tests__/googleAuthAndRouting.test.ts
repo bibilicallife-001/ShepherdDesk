@@ -110,6 +110,17 @@ describe('Google Sign-In Provider Configuration & Auth Routing', () => {
           }),
         };
       }
+      if (path === 'churches/church-abc123/members/google-returning-01') {
+        return {
+          exists: true,
+          data: () => ({
+            uid: 'google-returning-01',
+            churchId: 'church-abc123',
+            status: 'Active',
+            permanentPosition: PermanentPosition.ChurchOverseer,
+          }),
+        };
+      }
       if (path === 'churches/church-abc123') {
         return {
           exists: true,

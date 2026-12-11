@@ -216,7 +216,33 @@ export interface UserChurchMembership {
   updatedAt: string;
 }
 
+export interface SessionRecoveryDiagnostics {
+  code: string;
+  httpStatus: number;
+  denialCategory:
+    | 'firestore-security-rules'
+    | 'admin-iam-unavailable'
+    | 'auth-token'
+    | 'membership'
+    | 'tenant'
+    | 'config'
+    | 'service-unavailable'
+    | 'proxy-or-non-json';
+  authSource: 'admin-sdk' | 'caller-rest-fallback' | 'token-verification' | 'upstream';
+  adminIamDenied: boolean;
+  firestoreOperation?: 'get' | 'list' | 'runQuery';
+  firestorePathPattern?: string;
+  runQueryAttempted?: boolean;
+  runQueryStatus?: number;
+  directMembershipFallbackAttempted?: boolean;
+  directMembershipFallbackStatus?: number;
+  hasActiveChurchHint?: boolean;
+  projectId: string;
+  databaseId: string;
+}
+
 export interface OnboardingSessionSnapshot {
+  sessionState?: 'authenticated' | 'onboarding-required' | 'onboarding-incomplete';
   profile: ShepherdDeskUserProfile | null;
   memberships: UserChurchMembership[];
   workspaces: ChurchWorkspace[];

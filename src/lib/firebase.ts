@@ -6,6 +6,8 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
 } from 'firebase/firestore';
 
 export enum OperationType {
@@ -43,6 +45,7 @@ export interface FirebaseEnvironmentConfig {
   appId: string;
   measurementId?: string;
   firestoreDatabaseId: string;
+  vapidKey?: string;
 }
 
 export interface FirebaseConfigVerification {
@@ -62,8 +65,16 @@ export interface FirebaseConnectionCheckResult {
   message: string;
 }
 
+export interface FcmVapidValidationResult {
+  isConfigured: boolean;
+  status: 'configured' | 'missing' | 'placeholder' | 'invalid' | 'firebase-unconfigured';
+  vapidKey?: string;
+  error?: string;
+}
+
 const PLACEHOLDER_MARKERS = ['YOUR_', 'MY_', 'PLACEHOLDER', 'CHANGEME'];
 const VALID_FIRESTORE_DB_ID_REGEX = /^(\(default\)|[a-z][a-z0-9-]{2,61}[a-z0-9])$/;
+const PUBLIC_VAPID_KEY_REGEX = /^[A-Za-z0-9_-]{40,200}$/;
 
 function readEnvString(key: string): string {
   const raw = (import.meta.env as Record<string, string | undefined>)[key];
@@ -79,6 +90,15 @@ function isValidFirestoreDatabaseId(value: string): boolean {
   return VALID_FIRESTORE_DB_ID_REGEX.test(value);
 }
 
+function looksLikePrivateKey(value: string): boolean {
+  const upper = value.toUpperCase();
+  return upper.includes('PRIVATE') || /-----\s*BEGIN/i.test(value);
+}
+
+function isValidPublicVapidKeyValue(value: string): boolean {
+  return isPopulatedValue(value) && !looksLikePrivateKey(value) && PUBLIC_VAPID_KEY_REGEX.test(value);
+}
+
 export function getFirebaseEnvironmentConfig(): FirebaseEnvironmentConfig {
   const primaryDbId = readEnvString('VITE_FIREBASE_FIRESTORE_DATABASE_ID');
   const fallbackDbId = readEnvString('VITE_FIREBASE_DATABASE_ID');
@@ -87,6 +107,8 @@ export function getFirebaseEnvironmentConfig(): FirebaseEnvironmentConfig {
     : isValidFirestoreDatabaseId(fallbackDbId)
       ? fallbackDbId
       : '(default)';
+
+  const rawVapidKey = readEnvString('VITE_FIREBASE_VAPID_KEY');
 
   return {
     apiKey: readEnvString('VITE_FIREBASE_API_KEY'),
@@ -97,6 +119,7 @@ export function getFirebaseEnvironmentConfig(): FirebaseEnvironmentConfig {
     appId: readEnvString('VITE_FIREBASE_APP_ID'),
     measurementId: readEnvString('VITE_FIREBASE_MEASUREMENT_ID') || undefined,
     firestoreDatabaseId,
+    vapidKey: isValidPublicVapidKeyValue(rawVapidKey) ? rawVapidKey : undefined,
   };
 }
 
@@ -149,6 +172,67 @@ export function verifyFirebaseConfig(
   };
 }
 
+export function verifyWebPushVapidKey(
+  rawVapidKeyOverride?: string,
+  firebaseVerificationOverride?: FirebaseConfigVerification
+): FcmVapidValidationResult {
+  const trimmed =
+    rawVapidKeyOverride !== undefined
+      ? rawVapidKeyOverride.trim()
+      : readEnvString('VITE_FIREBASE_VAPID_KEY');
+
+  if (!trimmed) {
+    return {
+      isConfigured: false,
+      status: 'missing',
+      error:
+        'Firebase Cloud Messaging is not configured: VITE_FIREBASE_VAPID_KEY (public Web Push key) is missing from the environment.',
+    };
+  }
+
+  if (!isPopulatedValue(trimmed)) {
+    return {
+      isConfigured: false,
+      status: 'placeholder',
+      error:
+        'Firebase Cloud Messaging is not configured: VITE_FIREBASE_VAPID_KEY contains a placeholder value.',
+    };
+  }
+
+  if (looksLikePrivateKey(trimmed)) {
+    return {
+      isConfigured: false,
+      status: 'invalid',
+      error:
+        'Invalid VITE_FIREBASE_VAPID_KEY: only the public Web Push VAPID key may be configured for browser messaging.',
+    };
+  }
+
+  if (!PUBLIC_VAPID_KEY_REGEX.test(trimmed)) {
+    return {
+      isConfigured: false,
+      status: 'invalid',
+      error:
+        'Firebase Cloud Messaging configuration error: VITE_FIREBASE_VAPID_KEY must be a valid public Web Push VAPID key.',
+    };
+  }
+
+  const verification = firebaseVerificationOverride ?? verifyFirebaseConfig();
+  if (!verification.isComplete || !verification.isConsistent) {
+    return {
+      isConfigured: false,
+      status: 'firebase-unconfigured',
+      error: 'Firebase application configuration is incomplete for Cloud Messaging.',
+    };
+  }
+
+  return {
+    isConfigured: true,
+    status: 'configured',
+    vapidKey: trimmed,
+  };
+}
+
 let cachedApp: FirebaseApp | null = null;
 let cachedAuth: Auth | null = null;
 let cachedDb: Firestore | null = null;
@@ -192,13 +276,39 @@ function ensureInitialized(): {
       cachedDb = initializeFirestore(
         cachedApp,
         {
+          localCache: persistentLocalCache({
+            tabManager: persistentMultipleTabManager(),
+          }),
           experimentalForceLongPolling: true,
           experimentalLongPollingOptions: { timeoutSeconds: 10 },
         },
         config.firestoreDatabaseId
       );
     } catch {
-      cachedDb = getFirestore(cachedApp, config.firestoreDatabaseId);
+      try {
+        cachedDb = initializeFirestore(
+          cachedApp,
+          {
+            localCache: persistentLocalCache({}),
+            experimentalForceLongPolling: true,
+            experimentalLongPollingOptions: { timeoutSeconds: 10 },
+          },
+          config.firestoreDatabaseId
+        );
+      } catch {
+        try {
+          cachedDb = initializeFirestore(
+            cachedApp,
+            {
+              experimentalForceLongPolling: true,
+              experimentalLongPollingOptions: { timeoutSeconds: 10 },
+            },
+            config.firestoreDatabaseId
+          );
+        } catch {
+          cachedDb = getFirestore(cachedApp, config.firestoreDatabaseId);
+        }
+      }
     }
   }
 

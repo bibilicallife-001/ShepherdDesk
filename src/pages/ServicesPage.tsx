@@ -27,6 +27,7 @@ import {
   canAppointGuestLeaderInScope,
   canAppointWeeklyLeaderInScope,
   canEditServiceInScope,
+  canManageMonthlyPlanInScope,
   formatDayMonth,
 } from '../utils/permissions';
 
@@ -44,6 +45,7 @@ export const ServicesPage: React.FC = () => {
     demoRole,
     actorUid,
     currentDemoLeader,
+    effectivePermanentPosition,
     isGuestUser,
     getLeaderById,
     getGroupById,
@@ -119,12 +121,28 @@ export const ServicesPage: React.FC = () => {
   );
   const activePlanForService = monthlyPlans.find((p) => p.id === activeService?.monthlyPlanId);
 
-  const effectivePermanentPosition =
-    isGuestUser || demoRole === DemoRole.GuestLeader
-      ? PermanentPosition.Guest
-      : demoRole === DemoRole.MonthlyLeader || demoRole === DemoRole.WeeklyLeader
-      ? currentDemoLeader?.permanentPosition || PermanentPosition.Minister
-      : (demoRole as unknown as PermanentPosition);
+  const canCreateServiceHere =
+    !isGuestUser &&
+    (capabilities.canAppointMonthlyLeader ||
+      canManageMonthlyPlanInScope({
+        permanentPosition: effectivePermanentPosition,
+        uid: actorUid || undefined,
+        leaderId: currentDemoLeader?.id,
+        plan:
+          activePlanForService ||
+          monthlyPlans.find((p) =>
+            canManageMonthlyPlanInScope({
+              permanentPosition: effectivePermanentPosition,
+              uid: actorUid || undefined,
+              leaderId: currentDemoLeader?.id,
+              plan: p,
+              appointments,
+              delegations,
+            })
+          ),
+        appointments,
+        delegations,
+      }));
 
   const canEditActiveService = canEditServiceInScope({
     permanentPosition: effectivePermanentPosition,
@@ -167,7 +185,7 @@ export const ServicesPage: React.FC = () => {
         description="Inspect service leadership, assigned ministry teams, guest leaders, preparation checklists, and linked duties."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {(capabilities.canAppointMonthlyLeader || capabilities.canAppointWeeklyLeader) && (
+            {canCreateServiceHere && (
               <button
                 type="button"
                 onClick={() => setCreateServiceOpen(true)}
@@ -206,16 +224,8 @@ export const ServicesPage: React.FC = () => {
           icon={ClipboardList}
           title="No weekly services have been scheduled yet."
           description="Schedule your first Sunday, midweek, or special service to assign weekly leaders, ministry teams, and readiness checklists."
-          actionLabel={
-            capabilities.canAppointMonthlyLeader || capabilities.canAppointWeeklyLeader
-              ? 'Schedule First Service'
-              : undefined
-          }
-          onAction={
-            capabilities.canAppointMonthlyLeader || capabilities.canAppointWeeklyLeader
-              ? () => setCreateServiceOpen(true)
-              : undefined
-          }
+          actionLabel={canCreateServiceHere ? 'Schedule First Service' : undefined}
+          onAction={canCreateServiceHere ? () => setCreateServiceOpen(true) : undefined}
         />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -563,8 +573,13 @@ export const ServicesPage: React.FC = () => {
                           <button
                             key={item.id}
                             type="button"
+                            disabled={!canEditActiveService}
                             onClick={() => toggleServiceChecklistItem(activeService.id, item.id)}
-                            className="w-full text-left py-2.5 flex items-center justify-between gap-3 hover:bg-[#EAF2FF]/60 dark:hover:bg-[#245BDB]/15 px-2 rounded-lg transition-colors"
+                            className={`w-full text-left py-2.5 flex items-center justify-between gap-3 px-2 rounded-lg transition-colors ${
+                              canEditActiveService
+                                ? 'hover:bg-[#EAF2FF]/60 dark:hover:bg-[#245BDB]/15'
+                                : 'opacity-75 cursor-default'
+                            }`}
                           >
                             <span className="flex items-center gap-2.5 min-w-0">
                               {item.completed ? (
@@ -727,7 +742,11 @@ export const ServicesPage: React.FC = () => {
               return;
             }
             const [yStr, mStr] = svcDate.split('-');
-            const plan = ensureMonthlyPlan(Number(mStr) || 12, Number(yStr) || 2026);
+            const fallbackNow = new Date();
+            const plan = ensureMonthlyPlan(
+              Number(mStr) || fallbackNow.getMonth() + 1,
+              Number(yStr) || fallbackNow.getFullYear()
+            );
             const created = createWeeklyService({
               monthlyPlanId: plan.id,
               weekNumber: services.length + 1,

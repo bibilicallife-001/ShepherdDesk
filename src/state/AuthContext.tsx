@@ -18,6 +18,7 @@ import { getFirebaseAuthInstance } from '../lib/firebase';
 import {
   ChurchWorkspace,
   OnboardingSessionSnapshot,
+  SessionRecoveryDiagnostics,
   ShepherdDeskUserProfile,
   UserChurchMembership,
 } from '../types/domain';
@@ -28,7 +29,244 @@ export type AuthGateStatus =
   | 'unauthenticated'
   | 'email-unverified'
   | 'onboarding-required'
+  | 'session-recovery'
   | 'authenticated';
+
+export function mapOnboardingSessionError(
+  status: number,
+  code?: string,
+  serverMessage?: string
+): { gateStatus: AuthGateStatus; message: string } {
+  const safeServerMsg =
+    serverMessage && !/firebase|firestore|iam|\batomic\b/i.test(serverMessage)
+      ? serverMessage
+      : undefined;
+
+  if (status === 401) {
+    if (code === 'TOKEN_REVOKED') {
+      return {
+        gateStatus: 'unauthenticated',
+        message: 'Your sign-in session is no longer active. Please sign in again to continue.',
+      };
+    }
+    if (code === 'TOKEN_EXPIRED') {
+      return {
+        gateStatus: 'unauthenticated',
+        message: 'Your session expired and could not be refreshed automatically. Please sign in again.',
+      };
+    }
+    return {
+      gateStatus: 'unauthenticated',
+      message: safeServerMsg || 'Authentication required. Please sign in again to continue.',
+    };
+  }
+
+  if (status === 403) {
+    if (code === 'EMAIL_NOT_VERIFIED') {
+      return {
+        gateStatus: 'email-unverified',
+        message:
+          safeServerMsg ||
+          'Email verification required. Verify your email address, then click Check Verification Status.',
+      };
+    }
+    if (code === 'MEMBERSHIP_INACTIVE') {
+      return {
+        gateStatus: 'session-recovery',
+        message:
+          safeServerMsg ||
+          'Your church membership is currently suspended or revoked. Contact your Church Overseer to restore access.',
+      };
+    }
+    if (code === 'MEMBERSHIP_UNAVAILABLE') {
+      return {
+        gateStatus: 'session-recovery',
+        message:
+          safeServerMsg ||
+          'Church membership is unavailable for this account. Contact your Church Overseer for workspace access.',
+      };
+    }
+    if (code === 'TENANT_MISMATCH') {
+      return {
+        gateStatus: 'session-recovery',
+        message:
+          safeServerMsg ||
+          'Access denied: your account is not authorized for the requested church workspace.',
+      };
+    }
+    return {
+      gateStatus: 'session-recovery',
+      message:
+        safeServerMsg ||
+        'Access denied while verifying your account session. Click Re-check Account or sign out and sign back in.',
+    };
+  }
+
+  if (status === 500 || status === 502 || status === 503 || status === 504) {
+    return {
+      gateStatus: 'session-recovery',
+      message:
+        'Temporary workspace service failure while verifying your session. Click Re-check Account to retry.',
+    };
+  }
+
+  return {
+    gateStatus: 'session-recovery',
+    message:
+      safeServerMsg ||
+      `Unable to verify your account session (${status}). Click Re-check Account to retry.`,
+  };
+}
+
+export interface SessionResolutionResult {
+  gateStatus: AuthGateStatus;
+  profile: ShepherdDeskUserProfile | null;
+  memberships: UserChurchMembership[];
+  workspaces: ChurchWorkspace[];
+  sessionError: string | null;
+  sessionDiagnostics: SessionRecoveryDiagnostics | null;
+}
+
+export async function fetchAuthorizedSessionState(
+  user: Pick<User, 'emailVerified' | 'getIdToken'>,
+  options?: {
+    forceRefreshToken?: boolean;
+    isExplicitRecheck?: boolean;
+    fetcher?: typeof fetch;
+  }
+): Promise<SessionResolutionResult> {
+  const forceRefreshToken = Boolean(options?.forceRefreshToken);
+  const isExplicitRecheck = Boolean(options?.isExplicitRecheck);
+  const fetcher = options?.fetcher ?? fetch;
+
+  if (!user.emailVerified) {
+    return {
+      gateStatus: 'email-unverified',
+      profile: null,
+      memberships: [],
+      workspaces: [],
+      sessionError: isExplicitRecheck
+        ? 'Email verification is still pending. Open the verification link sent to your inbox, then check again.'
+        : null,
+      sessionDiagnostics: null,
+    };
+  }
+
+  try {
+    let idToken = await user.getIdToken(forceRefreshToken);
+    if (!idToken) {
+      return {
+        gateStatus: 'unauthenticated',
+        profile: null,
+        memberships: [],
+        workspaces: [],
+        sessionError: 'Authentication required. Please sign in again to continue.',
+        sessionDiagnostics: null,
+      };
+    }
+
+    let res = await fetcher('/api/onboarding/session', {
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+      },
+    });
+
+    if (res.status === 401 && !forceRefreshToken) {
+      const refreshedToken = await user.getIdToken(true);
+      if (refreshedToken) {
+        idToken = refreshedToken;
+        res = await fetcher('/api/onboarding/session', {
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+          },
+        });
+      }
+    }
+
+    if (!res.ok) {
+      const parsedBody = (await res.json().catch(() => null)) as {
+        error?: string;
+        code?: string;
+        diagnostics?: SessionRecoveryDiagnostics;
+      } | null;
+      const body = parsedBody || {};
+      const mapped = mapOnboardingSessionError(res.status, body.code, body.error);
+      const diagnostics: SessionRecoveryDiagnostics = body.diagnostics ?? {
+        code: body.code || `HTTP_${res.status}`,
+        httpStatus: res.status,
+        denialCategory: parsedBody ? 'firestore-security-rules' : 'proxy-or-non-json',
+        authSource: parsedBody ? 'caller-rest-fallback' : 'upstream',
+        adminIamDenied: false,
+        projectId: 'shepherddesk-ae14a',
+        databaseId: '(default)',
+      };
+      return {
+        gateStatus: mapped.gateStatus,
+        profile: null,
+        memberships: [],
+        workspaces: [],
+        sessionError: mapped.message,
+        sessionDiagnostics: diagnostics,
+      };
+    }
+
+    const snapshot = (await res.json()) as OnboardingSessionSnapshot;
+    const workspaces = snapshot.workspaces || [];
+    const memberships = snapshot.memberships || [];
+
+    if (
+      !snapshot.profile ||
+      snapshot.profile.onboardingStatus !== 'completed' ||
+      snapshot.sessionState === 'onboarding-required' ||
+      snapshot.sessionState === 'onboarding-incomplete' ||
+      workspaces.length === 0
+    ) {
+      return {
+        gateStatus: 'onboarding-required',
+        profile: snapshot.profile,
+        memberships,
+        workspaces,
+        sessionError: isExplicitRecheck
+          ? snapshot.profile?.onboardingStatus === 'incomplete' ||
+            snapshot.sessionState === 'onboarding-incomplete'
+            ? 'Onboarding is incomplete. Finish your personal and church details below to continue.'
+            : 'Complete your personal profile and church workspace registration below to continue.'
+          : null,
+        sessionDiagnostics: null,
+      };
+    }
+
+    return {
+      gateStatus: 'authenticated',
+      profile: snapshot.profile,
+      memberships,
+      workspaces,
+      sessionError: null,
+      sessionDiagnostics: null,
+    };
+  } catch (err) {
+    const mapped = mapFirebaseAuthError(err);
+    const safeMsg = /firebase|firestore|iam/i.test(mapped)
+      ? 'Temporary workspace connection error while verifying your session. Click Re-check Account to retry.'
+      : mapped || 'Temporary connection error while verifying your session. Click Re-check Account to retry.';
+    return {
+      gateStatus: 'session-recovery',
+      profile: null,
+      memberships: [],
+      workspaces: [],
+      sessionError: safeMsg,
+      sessionDiagnostics: {
+        code: 'NETWORK_OR_CLIENT_ERROR',
+        httpStatus: 0,
+        denialCategory: 'service-unavailable',
+        authSource: 'upstream',
+        adminIamDenied: false,
+        projectId: 'shepherddesk-ae14a',
+        databaseId: '(default)',
+      },
+    };
+  }
+}
 
 interface AuthContextValue {
   status: AuthGateStatus;
@@ -37,6 +275,7 @@ interface AuthContextValue {
   memberships: UserChurchMembership[];
   authorizedWorkspaces: ChurchWorkspace[];
   sessionError: string | null;
+  sessionDiagnostics: SessionRecoveryDiagnostics | null;
   isBusy: boolean;
   hasGoogleProvider: boolean;
 
@@ -125,77 +364,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [memberships, setMemberships] = useState<UserChurchMembership[]>([]);
   const [authorizedWorkspaces, setAuthorizedWorkspaces] = useState<ChurchWorkspace[]>([]);
   const [sessionError, setSessionError] = useState<string | null>(null);
+  const [sessionDiagnostics, setSessionDiagnostics] = useState<SessionRecoveryDiagnostics | null>(null);
   const [isBusy, setIsBusy] = useState(false);
 
   const inFlightSessionRef = React.useRef<{ uid: string; promise: Promise<void> } | null>(null);
+  const sessionRequestSeqRef = React.useRef(0);
 
-  const loadAuthorizedSession = useCallback(async (user: User) => {
-    if (inFlightSessionRef.current && inFlightSessionRef.current.uid === user.uid) {
-      return inFlightSessionRef.current.promise;
-    }
+  const loadAuthorizedSession = useCallback(
+    async (user: User, options?: { forceRefreshToken?: boolean; isExplicitRecheck?: boolean }) => {
+      const forceRefreshToken = Boolean(options?.forceRefreshToken);
+      const isExplicitRecheck = Boolean(options?.isExplicitRecheck);
 
-    const run = (async () => {
-      setSessionError(null);
-      const isVerified = user.emailVerified;
-      if (!isVerified) {
-        setProfile(null);
-        setMemberships([]);
-        setAuthorizedWorkspaces([]);
-        setStatus('email-unverified');
-        return;
+      if (!forceRefreshToken && !isExplicitRecheck && inFlightSessionRef.current?.uid === user.uid) {
+        return inFlightSessionRef.current.promise;
       }
 
-      try {
-        const idToken = await user.getIdToken();
-        const res = await fetch('/api/onboarding/session', {
-          headers: {
-            Authorization: `Bearer ${idToken}`,
-          },
-        });
+      const requestSeq = ++sessionRequestSeqRef.current;
 
-        if (!res.ok) {
-          const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
-          // If Firestore security rules haven't been deployed yet or profile hasn't been created yet,
-          // surface recovery-friendly onboarding state rather than leaving user stranded.
-          if (res.status === 404) {
-            setProfile(null);
-            setMemberships([]);
-            setAuthorizedWorkspaces([]);
-            setStatus('onboarding-required');
-            return;
+      const run = (async () => {
+        if (!isExplicitRecheck) {
+          setSessionError(null);
+          setSessionDiagnostics(null);
+        }
+
+        try {
+          const result = await fetchAuthorizedSessionState(user, {
+            forceRefreshToken,
+            isExplicitRecheck,
+          });
+          if (requestSeq !== sessionRequestSeqRef.current) return;
+
+          setProfile(result.profile);
+          setMemberships(result.memberships);
+          setAuthorizedWorkspaces(result.workspaces);
+          setSessionError(result.sessionError);
+          setSessionDiagnostics(result.sessionDiagnostics);
+          setStatus(result.gateStatus);
+        } finally {
+          if (inFlightSessionRef.current?.uid === user.uid && requestSeq === sessionRequestSeqRef.current) {
+            inFlightSessionRef.current = null;
           }
-          throw new Error(body.error || `Failed to load account session (${res.status}).`);
         }
+      })();
 
-        const snapshot = (await res.json()) as OnboardingSessionSnapshot;
-        setProfile(snapshot.profile);
-        setMemberships(snapshot.memberships || []);
-        setAuthorizedWorkspaces(snapshot.workspaces || []);
-
-        if (
-          !snapshot.profile ||
-          snapshot.profile.onboardingStatus !== 'completed' ||
-          (snapshot.workspaces || []).length === 0
-        ) {
-          setStatus('onboarding-required');
-        } else {
-          setStatus('authenticated');
-        }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        setSessionError(msg);
-        // Allow user to enter Onboarding / Recovery screen where they can retry or sign out
-        setStatus('onboarding-required');
-      } finally {
-        if (inFlightSessionRef.current?.uid === user.uid) {
-          inFlightSessionRef.current = null;
-        }
-      }
-    })();
-
-    inFlightSessionRef.current = { uid: user.uid, promise: run };
-    return run;
-  }, []);
+      inFlightSessionRef.current = { uid: user.uid, promise: run };
+      return run;
+    },
+    []
+  );
 
   useEffect(() => {
     const auth = getFirebaseAuthInstance();
@@ -206,37 +422,52 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     let isMounted = true;
+    let unsubscribe: (() => void) | undefined;
 
-    void getRedirectResult(auth)
-      .then((result) => {
-        if (isMounted && result?.user) {
-          setFirebaseUser(result.user);
-          return loadAuthorizedSession(result.user);
+    const initializeAuth = async () => {
+      try {
+        if (typeof auth.authStateReady === 'function') {
+          await auth.authStateReady();
         }
-        return undefined;
-      })
-      .catch((err) => {
+      } catch {
+        // Proceed to listener even if authStateReady rejects
+      }
+
+      if (!isMounted) return;
+
+      try {
+        const redirectResult = await getRedirectResult(auth);
+        if (isMounted && redirectResult?.user) {
+          setFirebaseUser(redirectResult.user);
+          await loadAuthorizedSession(redirectResult.user);
+        }
+      } catch (err) {
         if (isMounted) {
           setSessionError(mapFirebaseAuthError(err));
         }
-      });
-
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      if (!isMounted) return;
-      setFirebaseUser(user);
-      if (!user) {
-        setProfile(null);
-        setMemberships([]);
-        setAuthorizedWorkspaces([]);
-        setStatus('unauthenticated');
-        return;
       }
-      void loadAuthorizedSession(user);
-    });
+
+      if (!isMounted) return;
+
+      unsubscribe = onAuthStateChanged(auth, (user) => {
+        if (!isMounted) return;
+        setFirebaseUser(user);
+        if (!user) {
+          setProfile(null);
+          setMemberships([]);
+          setAuthorizedWorkspaces([]);
+          setStatus('unauthenticated');
+          return;
+        }
+        void loadAuthorizedSession(user);
+      });
+    };
+
+    void initializeAuth();
 
     return () => {
       isMounted = false;
-      unsubscribe();
+      if (unsubscribe) unsubscribe();
     };
   }, [loadAuthorizedSession]);
 
@@ -478,11 +709,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const refreshSession = useCallback(async () => {
     const auth = getFirebaseAuthInstance();
     const user = auth?.currentUser;
-    if (!user) return;
+    if (!user) {
+      setProfile(null);
+      setMemberships([]);
+      setAuthorizedWorkspaces([]);
+      setSessionError('Authentication required. Please sign in again to continue.');
+      setStatus('unauthenticated');
+      return;
+    }
+
     setIsBusy(true);
+    setSessionError(null);
     try {
       await reload(user);
-      await loadAuthorizedSession(auth.currentUser || user);
+      await loadAuthorizedSession(auth.currentUser || user, {
+        forceRefreshToken: true,
+        isExplicitRecheck: true,
+      });
+    } catch (err) {
+      const mapped = mapFirebaseAuthError(err);
+      const safeMsg = /firebase|firestore|iam/i.test(mapped)
+        ? 'Unable to verify your account right now. Click Re-check Account to retry or sign in again.'
+        : mapped;
+      setSessionError(safeMsg);
     } finally {
       setIsBusy(false);
     }
@@ -508,13 +757,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setProfile(null);
       setMemberships([]);
       setAuthorizedWorkspaces([]);
+      setSessionDiagnostics(null);
       setStatus('unauthenticated');
     } finally {
       setIsBusy(false);
     }
   }, []);
 
-  const clearSessionError = useCallback(() => setSessionError(null), []);
+  const clearSessionError = useCallback(() => {
+    setSessionError(null);
+    setSessionDiagnostics(null);
+  }, []);
 
   const hasGoogleProvider = Boolean(
     firebaseUser?.providerData?.some((p) => p.providerId === 'google.com')
@@ -529,6 +782,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         memberships,
         authorizedWorkspaces,
         sessionError,
+        sessionDiagnostics,
         isBusy,
         hasGoogleProvider,
         signInWithEmail,

@@ -5,13 +5,17 @@ import { Avatar } from '../components/ui/Avatar';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useShepherdDesk } from '../state/ShepherdDeskContext';
-import { formatShortDate } from '../utils/permissions';
+import { canEditAnnouncementInScope, formatShortDate } from '../utils/permissions';
 
 export const AnnouncementsPage: React.FC = () => {
   const {
     activeChurch,
     announcements,
+    delegations,
     capabilities,
+    actorUid,
+    currentDemoLeader,
+    effectivePermanentPosition,
     getLeaderById,
     getGroupById,
     toggleAnnouncementPin,
@@ -140,7 +144,13 @@ export const AnnouncementsPage: React.FC = () => {
                     </h2>
                   </div>
 
-                  {capabilities.canPublishAnnouncements && (
+                  {canEditAnnouncementInScope({
+                    permanentPosition: effectivePermanentPosition,
+                    uid: actorUid || undefined,
+                    leaderId: currentDemoLeader?.id,
+                    announcement: ann,
+                    delegations,
+                  }) && (
                     <button
                       type="button"
                       onClick={() => toggleAnnouncementPin(ann.id)}

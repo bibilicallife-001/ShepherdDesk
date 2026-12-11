@@ -19,14 +19,16 @@ import { Avatar } from '../components/ui/Avatar';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useShepherdDesk } from '../state/ShepherdDeskContext';
 import { PermanentPosition, TaskStatus } from '../types/domain';
-import { formatDayMonth, getMonthName } from '../utils/permissions';
+import { canUpdateTaskInScope, formatDayMonth, getMonthName } from '../utils/permissions';
 
 export const DashboardPage: React.FC = () => {
   const {
     activeChurch,
     demoRole,
+    actorUid,
     capabilities,
     currentDemoLeader,
+    effectivePermanentPosition,
     isGuestUser,
     leaders,
     groups,
@@ -88,6 +90,10 @@ export const DashboardPage: React.FC = () => {
   const upcomingCalendar = calendarEvents.slice(0, 5);
   const scheduledMeetingsCount = meetings.filter((m) => m.status === 'Scheduled').length;
 
+  const isSeniorGroupAdmin =
+    effectivePermanentPosition === PermanentPosition.ChurchOverseer ||
+    effectivePermanentPosition === PermanentPosition.AssistantPastor;
+
   const quickActionsList: Array<{
     key: QuickActionType;
     label: string;
@@ -95,7 +101,7 @@ export const DashboardPage: React.FC = () => {
     visible: boolean;
   }> = [
     { key: 'add-leader', label: 'Add Leader', icon: UserPlus, visible: capabilities.canCreateLeader },
-    { key: 'create-group', label: 'Create Group', icon: UsersRound, visible: capabilities.canManageGroups },
+    { key: 'create-group', label: 'Create Group', icon: UsersRound, visible: isSeniorGroupAdmin },
     { key: 'appoint-monthly', label: 'Appoint Monthly Leader', icon: CalendarClock, visible: capabilities.canAppointMonthlyLeader },
     { key: 'appoint-weekly', label: 'Appoint Weekly Leader', icon: UserCheck, visible: capabilities.canAppointWeeklyLeader },
     { key: 'create-event', label: 'Schedule Activity', icon: Calendar, visible: capabilities.canCreateEvents },
@@ -236,15 +242,21 @@ export const DashboardPage: React.FC = () => {
                         {task.status} · Due {task.deadline}
                       </p>
                     </div>
-                    {task.status === TaskStatus.AcknowledgementPending && (
-                      <button
-                        type="button"
-                        onClick={() => acknowledgeTask(task.id)}
-                        className="shrink-0 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1.5 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:bg-[#EAF2FF]"
-                      >
-                        Acknowledge
-                      </button>
-                    )}
+                    {task.status === TaskStatus.AcknowledgementPending &&
+                      canUpdateTaskInScope({
+                        permanentPosition: effectivePermanentPosition,
+                        uid: actorUid || undefined,
+                        leaderId: currentDemoLeader?.id,
+                        task,
+                      }) && (
+                        <button
+                          type="button"
+                          onClick={() => acknowledgeTask(task.id)}
+                          className="shrink-0 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1.5 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:bg-[#EAF2FF]"
+                        >
+                          Acknowledge
+                        </button>
+                      )}
                   </div>
                 ))}
               </div>
@@ -635,15 +647,21 @@ export const DashboardPage: React.FC = () => {
                         </p>
                       </div>
 
-                      {isAckPending && (
-                        <button
-                          type="button"
-                          onClick={() => acknowledgeTask(task.id)}
-                          className="shrink-0 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1.5 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20 transition-colors whitespace-nowrap"
-                        >
-                          Acknowledge
-                        </button>
-                      )}
+                      {isAckPending &&
+                        canUpdateTaskInScope({
+                          permanentPosition: effectivePermanentPosition,
+                          uid: actorUid || undefined,
+                          leaderId: currentDemoLeader?.id,
+                          task,
+                        }) && (
+                          <button
+                            type="button"
+                            onClick={() => acknowledgeTask(task.id)}
+                            className="shrink-0 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1.5 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20 transition-colors whitespace-nowrap"
+                          >
+                            Acknowledge
+                          </button>
+                        )}
                     </div>
                   );
                 })}

@@ -16,10 +16,11 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useShepherdDesk } from '../state/ShepherdDeskContext';
-import { DemoRole, PermanentPosition, TaskStatus } from '../types/domain';
+import { TaskStatus } from '../types/domain';
 import {
   canAppointGuestLeaderInScope,
   canAppointWeeklyLeaderInScope,
+  canUpdateTaskInScope,
   formatDayMonth,
   getMonthName,
 } from '../utils/permissions';
@@ -34,9 +35,9 @@ export const MonthlyLeaderWorkspacePage: React.FC = () => {
     tasks,
     leaders,
     capabilities,
-    demoRole,
     actorUid,
     currentDemoLeader,
+    effectivePermanentPosition,
     getLeaderById,
     appointGuestLeader,
     revokeServiceAppointment,
@@ -84,12 +85,6 @@ export const MonthlyLeaderWorkspacePage: React.FC = () => {
   const guestLeaders = leaders.filter((l) => l.isGuest);
   const resolvedGuestId = selectedGuestId || guestLeaders[0]?.id || '';
 
-  const effectivePermanentPosition =
-    demoRole === DemoRole.GuestLeader
-      ? PermanentPosition.Guest
-      : demoRole === DemoRole.MonthlyLeader || demoRole === DemoRole.WeeklyLeader
-      ? currentDemoLeader?.permanentPosition || PermanentPosition.Minister
-      : (demoRole as unknown as PermanentPosition);
 
   const canAppointWeeklyHere = canAppointWeeklyLeaderInScope({
     permanentPosition: effectivePermanentPosition,
@@ -360,6 +355,12 @@ export const MonthlyLeaderWorkspacePage: React.FC = () => {
                 <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
                   {delegatedTasks.map((task) => {
                     const assignee = getLeaderById(task.assigneeId);
+                    const canUpdateThisTask = canUpdateTaskInScope({
+                      permanentPosition: effectivePermanentPosition,
+                      uid: actorUid || undefined,
+                      leaderId: currentDemoLeader?.id,
+                      task,
+                    });
                     return (
                       <div key={task.id} className="px-5 py-3.5 flex items-center justify-between gap-3">
                         <div className="min-w-0">
@@ -372,21 +373,25 @@ export const MonthlyLeaderWorkspacePage: React.FC = () => {
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           {task.status === TaskStatus.AcknowledgementPending ? (
-                            <button
-                              type="button"
-                              onClick={() => acknowledgeTask(task.id)}
-                              className="rounded-lg border border-[#E9A23B]/40 px-2.5 py-1.5 text-xs font-semibold text-[#E9A23B] hover:bg-[#E9A23B]/10"
-                            >
-                              Mark Ack
-                            </button>
+                            canUpdateThisTask && (
+                              <button
+                                type="button"
+                                onClick={() => acknowledgeTask(task.id)}
+                                className="rounded-lg border border-[#E9A23B]/40 px-2.5 py-1.5 text-xs font-semibold text-[#E9A23B] hover:bg-[#E9A23B]/10"
+                              >
+                                Mark Ack
+                              </button>
+                            )
                           ) : task.status !== TaskStatus.Completed ? (
-                            <button
-                              type="button"
-                              onClick={() => updateTaskStatus(task.id, TaskStatus.Completed)}
-                              className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1.5 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
-                            >
-                              Complete
-                            </button>
+                            canUpdateThisTask && (
+                              <button
+                                type="button"
+                                onClick={() => updateTaskStatus(task.id, TaskStatus.Completed)}
+                                className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1.5 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+                              >
+                                Complete
+                              </button>
+                            )
                           ) : (
                             <CheckCircle2 className="w-4 h-4 text-[#16A36A]" />
                           )}

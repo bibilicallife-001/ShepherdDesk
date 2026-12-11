@@ -48,6 +48,8 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff2}'],
+          navigateFallbackDenylist: [/^\/api\//],
+          importScripts: ['/sw-push.js'],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -80,8 +82,8 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: false,
-          type: 'module',
+          enabled: true,
+          type: 'classic',
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like

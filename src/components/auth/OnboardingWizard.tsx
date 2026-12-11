@@ -382,10 +382,10 @@ export const OnboardingWizard: React.FC = () => {
               type="button"
               disabled={isBusy}
               onClick={() => void refreshSession()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] text-xs font-semibold shrink-0 hover:bg-[#EAF2FF]"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] text-xs font-semibold shrink-0 hover:bg-[#EAF2FF] disabled:opacity-60"
             >
-              <RefreshCw className="w-3.5 h-3.5 text-[#245BDB]" />
-              <span>Re-check Account</span>
+              <RefreshCw className={`w-3.5 h-3.5 text-[#245BDB] ${isBusy ? 'animate-spin' : ''}`} />
+              <span>{isBusy ? 'Checking...' : 'Re-check Account'}</span>
             </button>
           </div>
         )}

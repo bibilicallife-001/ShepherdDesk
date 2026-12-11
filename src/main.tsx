@@ -4,21 +4,12 @@ import App from './App.tsx';
 import './index.css';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  if (import.meta.env.PROD) {
-    registerSW({
-      immediate: true,
-      onOfflineReady() {
-        // Ready for offline shell caching in production builds
-      },
-    });
-  } else {
-    void navigator.serviceWorker
-      .getRegistrations()
-      .then((registrations) => Promise.all(registrations.map((reg) => reg.unregister())))
-      .catch(() => {
-        // ignore cleanup restrictions
-      });
-  }
+  registerSW({
+    immediate: true,
+    onOfflineReady() {
+      // Offline app shell cached
+    },
+  });
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

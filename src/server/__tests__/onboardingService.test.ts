@@ -89,8 +89,15 @@ describe('Backend Onboarding Authentication & Authorization Security', () => {
 
   it('rejects requests with invalid or expired Firebase ID tokens', async () => {
     mockVerifyIdToken.mockRejectedValueOnce(new Error('Token expired'));
-    const req = { headers: { authorization: 'Bearer bad.jwt.token' } } as Request;
-    await expect(authenticateRequest(req)).rejects.toMatchObject({
+    const expiredReq = { headers: { authorization: 'Bearer expired.jwt.token' } } as Request;
+    await expect(authenticateRequest(expiredReq)).rejects.toMatchObject({
+      status: 401,
+      code: 'TOKEN_EXPIRED',
+    });
+
+    mockVerifyIdToken.mockRejectedValueOnce(new Error('Decoding Firebase ID token failed'));
+    const invalidReq = { headers: { authorization: 'Bearer bad.jwt.token' } } as Request;
+    await expect(authenticateRequest(invalidReq)).rejects.toMatchObject({
       status: 401,
       code: 'INVALID_TOKEN',
     });

@@ -51,7 +51,13 @@ async function createApp() {
   app.get('/api/onboarding/session', async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { caller, rawToken } = await authenticateRequest(req);
-      const snapshot = await fetchSessionSnapshot(caller, rawToken);
+      const requestedChurchId =
+        typeof req.query.churchId === 'string' && req.query.churchId.trim()
+          ? req.query.churchId.trim()
+          : undefined;
+      const snapshot = await fetchSessionSnapshot(caller, rawToken, {
+        churchId: requestedChurchId,
+      });
       res.json(snapshot);
     } catch (err) {
       next(err);
@@ -157,11 +163,19 @@ async function createApp() {
     }
   );
 
-  app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  app.use('/api', (err: unknown, req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof OnboardingApiError) {
+      console.warn('[API Error]', {
+        method: req.method,
+        path: req.path,
+        status: err.status,
+        code: err.code,
+        ...(err.diagnostics ? { diagnostics: err.diagnostics } : {}),
+      });
       res.status(err.status).json({
         error: err.message,
         code: err.code,
+        ...(err.diagnostics ? { diagnostics: err.diagnostics } : {}),
       });
       return;
     }

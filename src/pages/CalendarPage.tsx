@@ -13,7 +13,7 @@ import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useShepherdDesk } from '../state/ShepherdDeskContext';
 import { CalendarEntryType, CalendarEvent } from '../types/domain';
-import { formatDayMonth, getMonthName } from '../utils/permissions';
+import { canEditCalendarEventInScope, formatDayMonth, getMonthName } from '../utils/permissions';
 
 type CalendarViewMode = 'month' | 'week' | 'day' | 'agenda';
 
@@ -34,7 +34,11 @@ export const CalendarPage: React.FC = () => {
   const {
     activeChurch,
     calendarEvents,
+    delegations,
     capabilities,
+    actorUid,
+    currentDemoLeader,
+    effectivePermanentPosition,
     getLeaderById,
     getGroupById,
     updateCalendarEvent,
@@ -67,7 +71,12 @@ export const CalendarPage: React.FC = () => {
 
   const parsedCursor = useMemo(() => {
     const [y, m, d] = cursorDate.split('-').map(Number);
-    return { year: y || 2026, month: m || 12, day: d || 8 };
+    const now = new Date();
+    return {
+      year: y || now.getFullYear(),
+      month: m || now.getMonth() + 1,
+      day: d || now.getDate(),
+    };
   }, [cursorDate]);
 
   const filteredEvents = useMemo(
@@ -497,7 +506,14 @@ export const CalendarPage: React.FC = () => {
         }
         size="md"
         footer={
-          selectedEvent && capabilities.canCreateEvents ? (
+          selectedEvent &&
+          canEditCalendarEventInScope({
+            permanentPosition: effectivePermanentPosition,
+            uid: actorUid || undefined,
+            leaderId: currentDemoLeader?.id,
+            event: selectedEvent,
+            delegations,
+          }) ? (
             editing ? (
               <>
                 <button

@@ -13,7 +13,7 @@ import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useShepherdDesk } from '../state/ShepherdDeskContext';
 import { MinistryTask, TaskPriority, TaskStatus } from '../types/domain';
-import { formatDayMonth } from '../utils/permissions';
+import { canUpdateTaskInScope, formatDayMonth } from '../utils/permissions';
 
 const BOARD_STATUSES: TaskStatus[] = [
   TaskStatus.AcknowledgementPending,
@@ -29,6 +29,9 @@ export const TasksPage: React.FC = () => {
     tasks,
     leaders,
     capabilities,
+    actorUid,
+    currentDemoLeader,
+    effectivePermanentPosition,
     getLeaderById,
     getGroupById,
     acknowledgeTask,
@@ -61,6 +64,16 @@ export const TasksPage: React.FC = () => {
     () => (selectedTask ? tasks.find((t) => t.id === selectedTask.id) || null : null),
     [selectedTask, tasks]
   );
+
+  const canUpdateTask = (task: MinistryTask) =>
+    canUpdateTaskInScope({
+      permanentPosition: effectivePermanentPosition,
+      uid: actorUid || undefined,
+      leaderId: currentDemoLeader?.id,
+      task,
+    });
+
+  const canUpdateCurrentTask = currentTask ? canUpdateTask(currentTask) : false;
 
   const filteredTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -280,21 +293,29 @@ export const TasksPage: React.FC = () => {
                           </td>
                           <td className="px-4 py-3.5 text-right whitespace-nowrap">
                             {task.status === TaskStatus.AcknowledgementPending ? (
-                              <button
-                                type="button"
-                                onClick={() => acknowledgeTask(task.id)}
-                                className="rounded-md border border-[#E9A23B]/45 px-2.5 py-1 text-xs font-semibold text-[#E9A23B] hover:bg-[#E9A23B]/10"
-                              >
-                                Acknowledge
-                              </button>
+                              canUpdateTask(task) ? (
+                                <button
+                                  type="button"
+                                  onClick={() => acknowledgeTask(task.id)}
+                                  className="rounded-md border border-[#E9A23B]/45 px-2.5 py-1 text-xs font-semibold text-[#E9A23B] hover:bg-[#E9A23B]/10"
+                                >
+                                  Acknowledge
+                                </button>
+                              ) : (
+                                <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                                  Pending Ack
+                                </span>
+                              )
                             ) : task.status !== TaskStatus.Completed ? (
-                              <button
-                                type="button"
-                                onClick={() => updateTaskStatus(task.id, TaskStatus.Completed)}
-                                className="rounded-md border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
-                              >
-                                Mark Done
-                              </button>
+                              canUpdateTask(task) ? (
+                                <button
+                                  type="button"
+                                  onClick={() => updateTaskStatus(task.id, TaskStatus.Completed)}
+                                  className="rounded-md border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+                                >
+                                  Mark Done
+                                </button>
+                              ) : null
                             ) : (
                               <span className="inline-flex items-center gap-1 text-[#16A36A] font-medium">
                                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -362,21 +383,25 @@ export const TasksPage: React.FC = () => {
                                 {assignee?.fullName || 'Unassigned'}
                               </span>
                               {t.status === TaskStatus.AcknowledgementPending ? (
-                                <button
-                                  type="button"
-                                  onClick={() => acknowledgeTask(t.id)}
-                                  className="text-[11px] font-semibold text-[#E9A23B] hover:underline shrink-0"
-                                >
-                                  Ack
-                                </button>
+                                canUpdateTask(t) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => acknowledgeTask(t.id)}
+                                    className="text-[11px] font-semibold text-[#E9A23B] hover:underline shrink-0"
+                                  >
+                                    Ack
+                                  </button>
+                                )
                               ) : t.status !== TaskStatus.Completed ? (
-                                <button
-                                  type="button"
-                                  onClick={() => updateTaskStatus(t.id, TaskStatus.Completed)}
-                                  className="text-[11px] font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline shrink-0"
-                                >
-                                  Complete
-                                </button>
+                                canUpdateTask(t) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => updateTaskStatus(t.id, TaskStatus.Completed)}
+                                    className="text-[11px] font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline shrink-0"
+                                  >
+                                    Complete
+                                  </button>
+                                )
                               ) : null}
                             </div>
                           </div>
@@ -474,11 +499,12 @@ export const TasksPage: React.FC = () => {
               <div>
                 <span className="text-[#64748B] dark:text-[#94A3B8] block">Update Status</span>
                 <select
+                  disabled={!canUpdateCurrentTask}
                   value={currentTask.status}
                   onChange={(e) =>
                     updateTaskStatus(currentTask.id, e.target.value as TaskStatus, noteInput)
                   }
-                  className="mt-1 w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-2.5 py-1.5 text-xs font-semibold"
+                  className="mt-1 w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-2.5 py-1.5 text-xs font-semibold disabled:opacity-60"
                 >
                   {Object.values(TaskStatus).map((st) => (
                     <option key={st} value={st}>
@@ -489,7 +515,7 @@ export const TasksPage: React.FC = () => {
               </div>
             </div>
 
-            {currentTask.status === TaskStatus.AcknowledgementPending && (
+            {currentTask.status === TaskStatus.AcknowledgementPending && canUpdateCurrentTask && (
               <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E9A23B]/40 bg-[#E9A23B]/10 px-4 py-3">
                 <p className="text-xs font-medium text-[#26364A] dark:text-[#F1F5F9]">
                   This assignment is awaiting recipient acknowledgement.
@@ -509,18 +535,21 @@ export const TasksPage: React.FC = () => {
               <div className="flex flex-col sm:flex-row gap-2">
                 <textarea
                   rows={2}
+                  readOnly={!canUpdateCurrentTask}
                   value={noteInput}
                   onChange={(e) => setNoteInput(e.target.value)}
-                  className="flex-1 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-xs"
+                  className="flex-1 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-xs read-only:opacity-75"
                   placeholder="Add progress updates or coordination notes..."
                 />
-                <button
-                  type="button"
-                  onClick={() => updateTask(currentTask.id, { notes: noteInput })}
-                  className="self-end px-4 py-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-xs font-semibold hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20 whitespace-nowrap"
-                >
-                  Save Note
-                </button>
+                {canUpdateCurrentTask && (
+                  <button
+                    type="button"
+                    onClick={() => updateTask(currentTask.id, { notes: noteInput })}
+                    className="self-end px-4 py-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-xs font-semibold hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20 whitespace-nowrap"
+                  >
+                    Save Note
+                  </button>
+                )}
               </div>
             </div>
 

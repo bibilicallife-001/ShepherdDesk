@@ -13,16 +13,19 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useShepherdDesk } from '../state/ShepherdDeskContext';
-import { ChurchGroup } from '../types/domain';
-import { formatDayMonth } from '../utils/permissions';
+import { ChurchGroup, PermanentPosition } from '../types/domain';
+import { canManageGroupInScope, formatDayMonth } from '../utils/permissions';
 
 export const GroupsPage: React.FC = () => {
   const {
     activeChurch,
     groups,
     leaders,
+    delegations,
     tasks,
-    capabilities,
+    actorUid,
+    currentDemoLeader,
+    effectivePermanentPosition,
     getLeaderById,
     updateGroup,
     addGroupActivity,
@@ -77,6 +80,20 @@ export const GroupsPage: React.FC = () => {
     });
   }, [groups, search, catFilter]);
 
+  const isSeniorGroupAdmin =
+    effectivePermanentPosition === PermanentPosition.ChurchOverseer ||
+    effectivePermanentPosition === PermanentPosition.AssistantPastor;
+
+  const canEditSelectedGroup = currentSelectedGroup
+    ? canManageGroupInScope({
+        permanentPosition: effectivePermanentPosition,
+        uid: actorUid || undefined,
+        leaderId: currentDemoLeader?.id,
+        group: currentSelectedGroup,
+        delegations,
+      })
+    : false;
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -84,7 +101,7 @@ export const GroupsPage: React.FC = () => {
         title="Church Groups & Ministries"
         description="Manage ministry groups, appoint group and assistant leaders, organize memberships, and schedule group activities."
         actions={
-          capabilities.canManageGroups ? (
+          isSeniorGroupAdmin ? (
             <button
               type="button"
               onClick={() => setQuickAction('create-group')}
@@ -127,16 +144,16 @@ export const GroupsPage: React.FC = () => {
           icon={UsersRound}
           title="No groups or ministries have been created yet."
           description="Establish operational ministry teams, assign a Group Leader and Assistant Leader, and coordinate group schedules."
-          actionLabel={capabilities.canManageGroups ? 'Create First Group' : undefined}
-          onAction={capabilities.canManageGroups ? () => setQuickAction('create-group') : undefined}
+          actionLabel={isSeniorGroupAdmin ? 'Create First Group' : undefined}
+          onAction={isSeniorGroupAdmin ? () => setQuickAction('create-group') : undefined}
         />
       ) : filteredGroups.length === 0 ? (
         <EmptyState
           icon={UsersRound}
           title="No groups matched your filter"
           description="Create a new church ministry group or clear the current filter."
-          actionLabel={capabilities.canManageGroups ? 'Create Group' : undefined}
-          onAction={capabilities.canManageGroups ? () => setQuickAction('create-group') : undefined}
+          actionLabel={isSeniorGroupAdmin ? 'Create Group' : undefined}
+          onAction={isSeniorGroupAdmin ? () => setQuickAction('create-group') : undefined}
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -215,7 +232,7 @@ export const GroupsPage: React.FC = () => {
               <p className="text-sm text-[#26364A] dark:text-[#CBD5E1]">
                 {currentSelectedGroup.description}
               </p>
-              {capabilities.canManageGroups && (
+              {canEditSelectedGroup && (
                 <button
                   type="button"
                   onClick={() => {
@@ -227,59 +244,68 @@ export const GroupsPage: React.FC = () => {
                   className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-3 py-1.5 text-xs font-semibold hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
-                  Edit Leadership
+                  {isSeniorGroupAdmin ? 'Edit Leadership' : 'Edit Schedule'}
                 </button>
               )}
             </div>
 
-            {editOpen && (
+            {editOpen && canEditSelectedGroup && (
               <form
                 className="rounded-xl bg-[#F5F8FC] dark:bg-[#0F172A] border border-[#DCE6F5] dark:border-[#27354D] p-4 space-y-3"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  updateGroup(currentSelectedGroup.id, {
-                    leaderId: editLeaderId,
-                    assistantLeaderId: editAsstId || undefined,
-                    meetingSchedule: editSchedule,
-                  });
+                  updateGroup(
+                    currentSelectedGroup.id,
+                    isSeniorGroupAdmin
+                      ? {
+                          leaderId: editLeaderId,
+                          assistantLeaderId: editAsstId || undefined,
+                          meetingSchedule: editSchedule,
+                        }
+                      : {
+                          meetingSchedule: editSchedule,
+                        }
+                  );
                   setEditOpen(false);
                 }}
               >
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Group Leader</label>
-                    <select
-                      value={editLeaderId}
-                      onChange={(e) => setEditLeaderId(e.target.value)}
-                      className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3 py-1.5 text-xs"
-                    >
-                      {leaders
-                        .filter((l) => !l.isGuest)
-                        .map((l) => (
-                          <option key={l.id} value={l.id}>
-                            {l.fullName}
-                          </option>
-                        ))}
-                    </select>
+                {isSeniorGroupAdmin && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">Group Leader</label>
+                      <select
+                        value={editLeaderId}
+                        onChange={(e) => setEditLeaderId(e.target.value)}
+                        className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3 py-1.5 text-xs"
+                      >
+                        {leaders
+                          .filter((l) => !l.isGuest)
+                          .map((l) => (
+                            <option key={l.id} value={l.id}>
+                              {l.fullName}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">Assistant Leader</label>
+                      <select
+                        value={editAsstId}
+                        onChange={(e) => setEditAsstId(e.target.value)}
+                        className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3 py-1.5 text-xs"
+                      >
+                        <option value="">None</option>
+                        {leaders
+                          .filter((l) => !l.isGuest && l.id !== editLeaderId)
+                          .map((l) => (
+                            <option key={l.id} value={l.id}>
+                              {l.fullName}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Assistant Leader</label>
-                    <select
-                      value={editAsstId}
-                      onChange={(e) => setEditAsstId(e.target.value)}
-                      className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3 py-1.5 text-xs"
-                    >
-                      <option value="">None</option>
-                      {leaders
-                        .filter((l) => !l.isGuest && l.id !== editLeaderId)
-                        .map((l) => (
-                          <option key={l.id} value={l.id}>
-                            {l.fullName}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-                </div>
+                )}
                 <div>
                   <label className="block text-xs font-semibold mb-1">Meeting Schedule</label>
                   <input
@@ -336,7 +362,7 @@ export const GroupsPage: React.FC = () => {
                             </p>
                           </div>
                         </div>
-                        {capabilities.canManageGroups && mid !== currentSelectedGroup.leaderId && (
+                        {canEditSelectedGroup && mid !== currentSelectedGroup.leaderId && (
                           <button
                             type="button"
                             onClick={() =>
@@ -354,7 +380,7 @@ export const GroupsPage: React.FC = () => {
                   })}
                 </div>
 
-                {capabilities.canManageGroups && (
+                {canEditSelectedGroup && (
                   <div className="flex gap-2">
                     <select
                       value={addMemberId}
@@ -420,7 +446,7 @@ export const GroupsPage: React.FC = () => {
                   )}
                 </div>
 
-                {capabilities.canManageGroups && (
+                {canEditSelectedGroup && (
                   <form
                     className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] p-3 space-y-2.5"
                     onSubmit={(e) => {

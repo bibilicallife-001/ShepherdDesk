@@ -1224,32 +1224,161 @@ export async function createTemporaryAppointmentOnServer(
       createdByUid: caller.uid,
     };
 
-    await restCommitWrites(
-      [
-        {
-          relativePath: `churches/${input.churchId}/appointments/${appointmentId}`,
-          data: appointment as unknown as Record<string, unknown>,
-          timestampFields: ['createdAt', 'updatedAt'],
-          precondition: { exists: false },
+    const restWrites: Array<{
+      relativePath: string;
+      data: Record<string, unknown>;
+      timestampFields: string[];
+      updateMaskFieldPaths?: string[];
+      precondition?: { exists?: boolean; updateTime?: string };
+    }> = [
+      {
+        relativePath: `churches/${input.churchId}/appointments/${appointmentId}`,
+        data: appointment as unknown as Record<string, unknown>,
+        timestampFields: ['createdAt', 'updatedAt'],
+        precondition: { exists: false },
+      },
+      {
+        relativePath: `churches/${input.churchId}/auditLogs/${auditId}`,
+        data: {
+          id: auditId,
+          churchId: input.churchId,
+          action: 'APPOINTMENT_CREATED',
+          actorUid: caller.uid,
+          targetCollection: 'appointments',
+          targetRecordId: appointmentId,
+          targetUid: targetLeader.linkedUid || '',
+          summary: `Appointed ${targetLeader.fullName} as ${input.appointmentType} (${appointment.scopeLabel}).`,
         },
-        {
-          relativePath: `churches/${input.churchId}/auditLogs/${auditId}`,
+        timestampFields: ['createdAt'],
+        precondition: { exists: false },
+      },
+    ];
+
+    if (input.appointmentType === TemporaryAppointmentType.MonthlyServiceLeader && plan) {
+      for (const existing of ctx.appointments) {
+        if (
+          existing.planId === plan.id &&
+          existing.appointmentType === TemporaryAppointmentType.MonthlyServiceLeader &&
+          existing.status === 'Active'
+        ) {
+          restWrites.push({
+            relativePath: `churches/${input.churchId}/appointments/${existing.id}`,
+            data: {
+              ...existing,
+              status: 'Replaced',
+              updatedByUid: caller.uid,
+            },
+            timestampFields: ['updatedAt'],
+            updateMaskFieldPaths: ['status', 'updatedByUid', 'updatedAt'],
+            precondition: { exists: true },
+          });
+        }
+      }
+      const planMeta = await restGetDocumentWithMeta(
+        `churches/${input.churchId}/monthlyPlans/${plan.id}`,
+        rawToken
+      );
+      if (planMeta) {
+        restWrites.push({
+          relativePath: `churches/${input.churchId}/monthlyPlans/${plan.id}`,
           data: {
-            id: auditId,
-            churchId: input.churchId,
-            action: 'APPOINTMENT_CREATED',
-            actorUid: caller.uid,
-            targetCollection: 'appointments',
-            targetRecordId: appointmentId,
-            targetUid: targetLeader.linkedUid || '',
-            summary: `Appointed ${targetLeader.fullName} as ${input.appointmentType} (${appointment.scopeLabel}).`,
+            ...planMeta.data,
+            monthlyLeaderId: targetLeader.id,
+            monthlyLeaderUid: targetLeader.linkedUid || '',
+            delegatedWeeklyAuthority: appointment.delegatedWeeklyAuthority,
+            allowGuestAppointmentByMonthlyLeader: appointment.allowGuestAppointment,
+            updatedByUid: caller.uid,
           },
-          timestampFields: ['createdAt'],
-          precondition: { exists: false },
-        },
-      ],
-      rawToken
-    );
+          timestampFields: ['updatedAt'],
+          updateMaskFieldPaths: [
+            'monthlyLeaderId',
+            'monthlyLeaderUid',
+            'delegatedWeeklyAuthority',
+            'allowGuestAppointmentByMonthlyLeader',
+            'updatedByUid',
+            'updatedAt',
+          ],
+          precondition: planMeta.updateTime ? { updateTime: planMeta.updateTime } : { exists: true },
+        });
+      }
+    } else if (input.appointmentType === TemporaryAppointmentType.WeeklyServiceLeader && service) {
+      for (const existing of ctx.appointments) {
+        if (
+          existing.serviceId === service.id &&
+          existing.appointmentType === TemporaryAppointmentType.WeeklyServiceLeader &&
+          existing.status === 'Active'
+        ) {
+          restWrites.push({
+            relativePath: `churches/${input.churchId}/appointments/${existing.id}`,
+            data: {
+              ...existing,
+              status: 'Replaced',
+              updatedByUid: caller.uid,
+            },
+            timestampFields: ['updatedAt'],
+            updateMaskFieldPaths: ['status', 'updatedByUid', 'updatedAt'],
+            precondition: { exists: true },
+          });
+        }
+      }
+      const svcMeta = await restGetDocumentWithMeta(
+        `churches/${input.churchId}/services/${service.id}`,
+        rawToken
+      );
+      if (svcMeta) {
+        const currentSvc = svcMeta.data as unknown as WeeklyService;
+        restWrites.push({
+          relativePath: `churches/${input.churchId}/services/${service.id}`,
+          data: {
+            ...currentSvc,
+            weeklyLeaderId: targetLeader.id,
+            weeklyLeaderUid: targetLeader.linkedUid || '',
+            appointmentStatus: 'Confirmed',
+            status: currentSvc.status === 'Draft' ? 'Scheduled' : currentSvc.status,
+            updatedByUid: caller.uid,
+          },
+          timestampFields: ['updatedAt'],
+          updateMaskFieldPaths: [
+            'weeklyLeaderId',
+            'weeklyLeaderUid',
+            'appointmentStatus',
+            'status',
+            'updatedByUid',
+            'updatedAt',
+          ],
+          precondition: svcMeta.updateTime ? { updateTime: svcMeta.updateTime } : { exists: true },
+        });
+      }
+    } else if (input.appointmentType === TemporaryAppointmentType.GuestLeader && service) {
+      const svcMeta = await restGetDocumentWithMeta(
+        `churches/${input.churchId}/services/${service.id}`,
+        rawToken
+      );
+      if (svcMeta) {
+        const currentSvc = svcMeta.data as unknown as WeeklyService;
+        const nextGuestIds = Array.from(new Set([...(currentSvc.guestLeaderIds || []), targetLeader.id]));
+        const nextGuestUids = Array.from(
+          new Set([
+            ...(currentSvc.guestLeaderUids || []),
+            ...(targetLeader.linkedUid ? [targetLeader.linkedUid] : []),
+          ])
+        );
+        restWrites.push({
+          relativePath: `churches/${input.churchId}/services/${service.id}`,
+          data: {
+            ...currentSvc,
+            guestLeaderIds: nextGuestIds,
+            guestLeaderUids: nextGuestUids,
+            updatedByUid: caller.uid,
+          },
+          timestampFields: ['updatedAt'],
+          updateMaskFieldPaths: ['guestLeaderIds', 'guestLeaderUids', 'updatedByUid', 'updatedAt'],
+          precondition: svcMeta.updateTime ? { updateTime: svcMeta.updateTime } : { exists: true },
+        });
+      }
+    }
+
+    await restCommitWrites(restWrites, rawToken);
 
     return appointment;
   }

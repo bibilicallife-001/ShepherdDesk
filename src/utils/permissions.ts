@@ -9,6 +9,7 @@ import {
   DelegationStatus,
   DemoRole,
   LeadershipAppointment,
+  Meeting,
   MinistryTask,
   MonthlyServicePlan,
   PermanentPosition,
@@ -155,7 +156,7 @@ export function getRoleCapabilities(role: DemoRole): RoleCapabilities {
         canAssignTasks: true,
         canCreateEvents: false,
         canPublishAnnouncements: false,
-        canManageMeetings: true,
+        canManageMeetings: false,
         canViewReports: false,
         canEditChurchSettings: false,
         canRevokeDelegations: false,
@@ -788,6 +789,136 @@ export function canManageGroupInScope(params: {
     (Boolean(uid) && group.leaderUid === uid) ||
     (Boolean(leaderId) && (group.leaderId === leaderId || group.assistantLeaderId === leaderId))
   );
+}
+
+export function canUpdateTaskInScope(params: {
+  permanentPosition: PermanentPosition;
+  uid?: string;
+  leaderId?: string;
+  task?: MinistryTask;
+}): boolean {
+  const { permanentPosition, uid, leaderId, task } = params;
+  if (!task) return false;
+  if (
+    permanentPosition === PermanentPosition.ChurchOverseer ||
+    permanentPosition === PermanentPosition.AssistantPastor ||
+    permanentPosition === PermanentPosition.Minister
+  ) {
+    return true;
+  }
+  if (permanentPosition === PermanentPosition.Guest) {
+    return (
+      (Boolean(uid) && task.assigneeUid === uid) ||
+      (Boolean(leaderId) && task.assigneeId === leaderId)
+    );
+  }
+  return (
+    (Boolean(uid) &&
+      (task.createdByUid === uid ||
+        task.assigningLeaderUid === uid ||
+        task.assigneeUid === uid)) ||
+    (Boolean(leaderId) &&
+      (task.assigningLeaderId === leaderId || task.assigneeId === leaderId))
+  );
+}
+
+export function canEditMeetingInScope(params: {
+  permanentPosition: PermanentPosition;
+  uid?: string;
+  leaderId?: string;
+  meeting?: Meeting;
+  delegations?: DelegationRecord[];
+  todayIso?: string;
+}): boolean {
+  const { permanentPosition, uid, leaderId, meeting, delegations = [], todayIso } = params;
+  if (!meeting || permanentPosition === PermanentPosition.Guest) return false;
+  if (
+    permanentPosition === PermanentPosition.ChurchOverseer ||
+    permanentPosition === PermanentPosition.AssistantPastor ||
+    permanentPosition === PermanentPosition.Minister
+  ) {
+    return true;
+  }
+  if (
+    (Boolean(uid) && (meeting.createdByUid === uid || meeting.organizerUid === uid)) ||
+    (Boolean(leaderId) && meeting.organizerId === leaderId)
+  ) {
+    return true;
+  }
+  return hasActiveDelegationFor({
+    delegations,
+    uid,
+    leaderId,
+    authority: 'SCHEDULE_MEETINGS',
+    scopeType: 'Church-wide',
+    todayIso,
+  });
+}
+
+export function canEditCalendarEventInScope(params: {
+  permanentPosition: PermanentPosition;
+  uid?: string;
+  leaderId?: string;
+  event?: CalendarEvent;
+  delegations?: DelegationRecord[];
+  todayIso?: string;
+}): boolean {
+  const { permanentPosition, uid, leaderId, event, delegations = [], todayIso } = params;
+  if (!event || permanentPosition === PermanentPosition.Guest) return false;
+  if (
+    permanentPosition === PermanentPosition.ChurchOverseer ||
+    permanentPosition === PermanentPosition.AssistantPastor ||
+    permanentPosition === PermanentPosition.Minister
+  ) {
+    return true;
+  }
+  if (
+    (Boolean(uid) && (event.createdByUid === uid || event.organizerUid === uid)) ||
+    (Boolean(leaderId) && event.organizerId === leaderId)
+  ) {
+    return true;
+  }
+  return hasActiveDelegationFor({
+    delegations,
+    uid,
+    leaderId,
+    authority: 'CREATE_EVENTS',
+    scopeType: 'Church-wide',
+    todayIso,
+  });
+}
+
+export function canEditAnnouncementInScope(params: {
+  permanentPosition: PermanentPosition;
+  uid?: string;
+  leaderId?: string;
+  announcement?: Announcement;
+  delegations?: DelegationRecord[];
+  todayIso?: string;
+}): boolean {
+  const { permanentPosition, uid, leaderId, announcement, delegations = [], todayIso } = params;
+  if (!announcement || permanentPosition === PermanentPosition.Guest) return false;
+  if (
+    permanentPosition === PermanentPosition.ChurchOverseer ||
+    permanentPosition === PermanentPosition.AssistantPastor ||
+    permanentPosition === PermanentPosition.Minister
+  ) {
+    return true;
+  }
+  if (
+    (Boolean(uid) && (announcement.createdByUid === uid || announcement.authorUid === uid)) ||
+    (Boolean(leaderId) && announcement.authorId === leaderId)
+  ) {
+    return true;
+  }
+  return hasActiveDelegationFor({
+    delegations,
+    uid,
+    leaderId,
+    authority: 'PUBLISH_ANNOUNCEMENTS',
+    scopeType: 'Church-wide',
+    todayIso,
+  });
 }
 
 export function isGuestOnlyForService(params: {

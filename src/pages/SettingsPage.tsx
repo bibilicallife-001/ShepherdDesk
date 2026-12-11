@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, History, Moon, Plus, Shield, Smartphone, Sun } from 'lucide-react';
+import { Bell, BellOff, Building2, History, Moon, Plus, Shield, Smartphone, Sun } from 'lucide-react';
 import {
   CountrySubdivisionFields,
   LocationFieldsValue,
@@ -7,6 +7,7 @@ import {
 import { Avatar } from '../components/ui/Avatar';
 import { PageHeader } from '../components/ui/PageHeader';
 import { PWAInstallButton } from '../components/ui/PWAInstallButton';
+import { usePushNotifications } from '../hooks/usePushNotifications';
 import { useShepherdDesk } from '../state/ShepherdDeskContext';
 import { PERMANENT_HIERARCHY_TIERS } from '../types/domain';
 import { getCountryByName, getSubdivisionLabel } from '../utils/locations';
@@ -19,12 +20,26 @@ export const SettingsPage: React.FC = () => {
     theme,
     toggleTheme,
     demoRole,
+    actorUid,
     currentDemoLeader,
     isGuestUser,
     capabilities,
     auditLogs,
     pushToast,
   } = useShepherdDesk();
+
+  const {
+    isSupported: pushSupported,
+    isFcmConfigured,
+    configurationError,
+    pushError,
+    permission: pushPermission,
+    isActive: pushActive,
+    isUpdating: pushUpdating,
+    enablePush,
+    disablePush,
+    sendTestNotification,
+  } = usePushNotifications(actorUid);
 
   const resolvedCountry = activeChurch.countryCode
     ? activeChurch.countryCode
@@ -78,7 +93,123 @@ export const SettingsPage: React.FC = () => {
   ]);
 
   const inputCls =
-    'w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm text-[#26364A] dark:text-[#F1F5F9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245BDB]';
+    'w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm text-[#26364A] dark:text-[#F1F5F9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245BDB] disabled:opacity-65 disabled:cursor-not-allowed';
+
+  const handleEnableDeviceAlerts = async () => {
+    const res = await enablePush();
+    if (res.ok) {
+      pushToast(
+        'Device notifications enabled',
+        'ShepherdDesk will alert you on this device based on your selected categories.',
+        'success'
+      );
+    } else if (res.error) {
+      pushToast('Push notification setup', res.error, 'warning');
+    }
+  };
+
+  const handleTestNotification = async () => {
+    const res = await sendTestNotification();
+    if (res.ok) {
+      pushToast('Test notification sent', 'Check your device notification tray.', 'info');
+    } else if (res.error) {
+      pushToast('Unable to display test notification', res.error, 'warning');
+    }
+  };
+
+  const effectivePushError = pushError || (!isFcmConfigured ? configurationError : null);
+
+  const renderDeviceAlertsBox = () => (
+    <div className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] p-3.5 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          {pushActive ? (
+            <Bell className="w-4 h-4 text-[#16A36A]" />
+          ) : (
+            <BellOff className="w-4 h-4 text-[#64748B]" />
+          )}
+          <span className="text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+            Device Push Notifications
+          </span>
+        </div>
+        <span
+          className={`text-[11px] font-semibold ${
+            !pushSupported
+              ? 'text-[#64748B]'
+              : !isFcmConfigured
+                ? 'text-[#DC4545]'
+                : pushActive
+                  ? 'text-[#16A36A]'
+                  : pushPermission === 'denied'
+                    ? 'text-[#DC4545]'
+                    : 'text-[#E9A23B]'
+          }`}
+        >
+          {!pushSupported
+            ? 'Unavailable in this browser'
+            : !isFcmConfigured
+              ? 'Configuration required'
+              : pushActive
+                ? 'Active on this device'
+                : pushPermission === 'denied'
+                  ? 'Blocked in browser settings'
+                  : 'Not enabled yet'}
+        </span>
+      </div>
+
+      <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+        Receive real-time alerts for new leadership appointments, assigned duties, deadlines, and urgent notices even while switching tabs or using the installed app.
+      </p>
+
+      {effectivePushError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-[#DC4545]/30 bg-[#DC4545]/10 px-3 py-2 text-[11px] font-medium text-[#B91C1C] dark:text-[#FCA5A5]"
+        >
+          {effectivePushError}
+        </div>
+      )}
+
+      {pushSupported && (
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          {pushActive ? (
+            <>
+              <button
+                type="button"
+                onClick={handleTestNotification}
+                className="rounded-lg bg-[#245BDB] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4BB8]"
+              >
+                Send Test Alert
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  disablePush();
+                  pushToast(
+                    'Device notifications paused',
+                    'Alerts remain visible inside the Notification Centre.',
+                    'info'
+                  );
+                }}
+                className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3 py-1.5 text-xs font-semibold hover:bg-[#EAF2FF] dark:hover:bg-white/10"
+              >
+                Pause Device Alerts
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={pushUpdating || pushPermission === 'denied'}
+              onClick={handleEnableDeviceAlerts}
+              className="rounded-lg bg-[#245BDB] disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4BB8]"
+            >
+              {pushUpdating ? 'Checking configuration...' : 'Enable Device Notifications'}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
 
   if (isGuestUser) {
     return (
@@ -149,6 +280,13 @@ export const SettingsPage: React.FC = () => {
               <PWAInstallButton variant="panel" />
             </div>
           </section>
+
+          <section className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-3 lg:col-span-2">
+            <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+              Notification Preferences
+            </h2>
+            {renderDeviceAlertsBox()}
+          </section>
         </div>
       </div>
     );
@@ -167,11 +305,18 @@ export const SettingsPage: React.FC = () => {
         <div className="lg:col-span-7 space-y-6">
           {/* Church Profile & Identity */}
           <section className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-4">
-            <div className="flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
-              <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
-                Church Profile & Identity
-              </h2>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                  Church Profile & Identity
+                </h2>
+              </div>
+              {!capabilities.canEditChurchSettings && (
+                <span className="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
+                  Overseer Managed
+                </span>
+              )}
             </div>
 
             <form
@@ -180,23 +325,38 @@ export const SettingsPage: React.FC = () => {
                 e.preventDefault();
                 if (!capabilities.canEditChurchSettings) {
                   pushToast(
-                    'Read-only in current preview role',
-                    'Switch to Church Overseer to modify workspace governance settings.',
+                    'Church Overseer required',
+                    'Only the Church Overseer can modify workspace profile settings.',
                     'warning'
                   );
                   return;
                 }
-                const cleanName = churchName.trim() || activeChurch.name;
+                const cleanName = churchName.trim();
+                const cleanCountry = location.countryName.trim();
+                const cleanCity = location.city.trim();
+                const cleanAddress = (location.addressLine || '').trim();
+                if (!cleanName || cleanName.length < 2) {
+                  pushToast('Church name required', 'Enter a valid church or workspace name.', 'warning');
+                  return;
+                }
+                if (!location.countryCode || !cleanCountry || !cleanCity || cleanAddress.length < 3) {
+                  pushToast(
+                    'Complete location required',
+                    'Select a country and provide city and physical street address (at least 3 characters).',
+                    'warning'
+                  );
+                  return;
+                }
                 updateChurchProfile({
                   name: cleanName,
                   shortName: cleanName.slice(0, 20),
-                  city: location.city.trim(),
-                  country: location.countryName.trim(),
+                  city: cleanCity,
+                  country: cleanCountry,
                   countryCode: location.countryCode,
                   subdivisionLabel: location.subdivisionLabel,
                   subdivisionCode: location.subdivisionCode,
                   subdivisionName: location.subdivisionName,
-                  addressLine: (location.addressLine || '').trim(),
+                  addressLine: cleanAddress,
                   primaryVenue: primaryVenue.trim(),
                   motto: motto.trim(),
                 });
@@ -205,6 +365,7 @@ export const SettingsPage: React.FC = () => {
               <div>
                 <label className="block text-xs font-semibold mb-1">Church Name</label>
                 <input
+                  disabled={!capabilities.canEditChurchSettings}
                   className={inputCls}
                   value={churchName}
                   onChange={(e) => setChurchName(e.target.value)}
@@ -215,6 +376,7 @@ export const SettingsPage: React.FC = () => {
               <CountrySubdivisionFields
                 value={location}
                 onChange={setLocation}
+                disabled={!capabilities.canEditChurchSettings}
                 required={false}
                 addressLabel="Physical Church Address"
                 addressPlaceholder="Church street address"
@@ -223,6 +385,7 @@ export const SettingsPage: React.FC = () => {
                 <div>
                   <label className="block text-xs font-semibold mb-1">Primary Sanctuary / Venue</label>
                   <input
+                    disabled={!capabilities.canEditChurchSettings}
                     className={inputCls}
                     value={primaryVenue}
                     onChange={(e) => setPrimaryVenue(e.target.value)}
@@ -232,6 +395,7 @@ export const SettingsPage: React.FC = () => {
                 <div>
                   <label className="block text-xs font-semibold mb-1">Ministry Motto</label>
                   <input
+                    disabled={!capabilities.canEditChurchSettings}
                     className={inputCls}
                     value={motto}
                     onChange={(e) => setMotto(e.target.value)}
@@ -239,14 +403,16 @@ export const SettingsPage: React.FC = () => {
                   />
                 </div>
               </div>
-              <div className="pt-1">
-                <button
-                  type="submit"
-                  className="rounded-lg bg-[#245BDB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4BB8]"
-                >
-                  Save Church Profile
-                </button>
-              </div>
+              {capabilities.canEditChurchSettings && (
+                <div className="pt-1">
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-[#245BDB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4BB8]"
+                  >
+                    Save Church Profile
+                  </button>
+                </div>
+              )}
             </form>
           </section>
 
@@ -378,33 +544,35 @@ export const SettingsPage: React.FC = () => {
                     <li key={c}>· {c}</li>
                   ))}
                 </ul>
-                <form
-                  className="flex gap-1.5"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!newServiceCat.trim()) return;
-                    updateChurchSettings({
-                      serviceCategories: [
-                        ...activeChurch.settings.serviceCategories,
-                        newServiceCat.trim(),
-                      ],
-                    });
-                    setNewServiceCat('');
-                  }}
-                >
-                  <input
-                    value={newServiceCat}
-                    onChange={(e) => setNewServiceCat(e.target.value)}
-                    placeholder="Add category..."
-                    className="flex-1 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-2.5 py-1.5 text-xs"
-                  />
-                  <button
-                    type="submit"
-                    className="rounded-lg bg-[#245BDB] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4BB8]"
+                {capabilities.canEditChurchSettings && (
+                  <form
+                    className="flex gap-1.5"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!newServiceCat.trim()) return;
+                      updateChurchSettings({
+                        serviceCategories: [
+                          ...activeChurch.settings.serviceCategories,
+                          newServiceCat.trim(),
+                        ],
+                      });
+                      setNewServiceCat('');
+                    }}
                   >
-                    Add
-                  </button>
-                </form>
+                    <input
+                      value={newServiceCat}
+                      onChange={(e) => setNewServiceCat(e.target.value)}
+                      placeholder="Add category..."
+                      className="flex-1 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-2.5 py-1.5 text-xs"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-lg bg-[#245BDB] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4BB8]"
+                    >
+                      Add
+                    </button>
+                  </form>
+                )}
               </div>
 
               <div className="space-y-2.5">
@@ -414,33 +582,35 @@ export const SettingsPage: React.FC = () => {
                     <li key={c}>· {c}</li>
                   ))}
                 </ul>
-                <form
-                  className="flex gap-1.5"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!newGroupCat.trim()) return;
-                    updateChurchSettings({
-                      groupCategories: [
-                        ...activeChurch.settings.groupCategories,
-                        newGroupCat.trim(),
-                      ],
-                    });
-                    setNewGroupCat('');
-                  }}
-                >
-                  <input
-                    value={newGroupCat}
-                    onChange={(e) => setNewGroupCat(e.target.value)}
-                    placeholder="Add category..."
-                    className="flex-1 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-2.5 py-1.5 text-xs"
-                  />
-                  <button
-                    type="submit"
-                    className="rounded-lg bg-[#245BDB] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4BB8]"
+                {capabilities.canEditChurchSettings && (
+                  <form
+                    className="flex gap-1.5"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!newGroupCat.trim()) return;
+                      updateChurchSettings({
+                        groupCategories: [
+                          ...activeChurch.settings.groupCategories,
+                          newGroupCat.trim(),
+                        ],
+                      });
+                      setNewGroupCat('');
+                    }}
                   >
-                    Add
-                  </button>
-                </form>
+                    <input
+                      value={newGroupCat}
+                      onChange={(e) => setNewGroupCat(e.target.value)}
+                      placeholder="Add category..."
+                      className="flex-1 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-2.5 py-1.5 text-xs"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-lg bg-[#245BDB] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4BB8]"
+                    >
+                      Add
+                    </button>
+                  </form>
+                )}
               </div>
             </div>
           </section>
@@ -510,13 +680,14 @@ export const SettingsPage: React.FC = () => {
               <div className="flex items-center justify-between">
                 <span>Week Starts On</span>
                 <select
+                  disabled={!capabilities.canEditChurchSettings}
                   value={activeChurch.settings.weekStartsOn}
                   onChange={(e) =>
                     updateChurchSettings({
                       weekStartsOn: e.target.value as 'Sunday' | 'Monday',
                     })
                   }
-                  className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-2.5 py-1.5 font-semibold"
+                  className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-2.5 py-1.5 font-semibold disabled:opacity-60"
                 >
                   <option value="Sunday">Sunday</option>
                   <option value="Monday">Monday</option>
@@ -526,24 +697,26 @@ export const SettingsPage: React.FC = () => {
                 <span>Require Task Acknowledgement</span>
                 <input
                   type="checkbox"
+                  disabled={!capabilities.canEditChurchSettings}
                   checked={activeChurch.settings.requireTaskAcknowledgement}
                   onChange={(e) =>
                     updateChurchSettings({ requireTaskAcknowledgement: e.target.checked })
                   }
-                  className="rounded border-[#DCE6F5] text-[#245BDB] focus:ring-[#245BDB]"
+                  className="rounded border-[#DCE6F5] text-[#245BDB] focus:ring-[#245BDB] disabled:opacity-60"
                 />
               </label>
               <label className="flex items-center justify-between gap-3">
                 <span>Monthly Leader Guest Appointments</span>
                 <input
                   type="checkbox"
+                  disabled={!capabilities.canEditChurchSettings}
                   checked={activeChurch.settings.allowMonthlyLeaderGuestAppointment}
                   onChange={(e) =>
                     updateChurchSettings({
                       allowMonthlyLeaderGuestAppointment: e.target.checked,
                     })
                   }
-                  className="rounded border-[#DCE6F5] text-[#245BDB] focus:ring-[#245BDB]"
+                  className="rounded border-[#DCE6F5] text-[#245BDB] focus:ring-[#245BDB] disabled:opacity-60"
                 />
               </label>
             </div>
@@ -554,33 +727,36 @@ export const SettingsPage: React.FC = () => {
             <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
               Notification Preferences
             </h2>
-            {(
-              [
-                ['appointments', 'New Leadership Appointments'],
-                ['taskAssignments', 'Task Assignments & Delegations'],
-                ['taskAcknowledgements', 'Acknowledgement Receipts'],
-                ['deadlines', 'Upcoming & Overdue Deadlines'],
-                ['announcements', 'Internal Leadership Announcements'],
-                ['scheduleChanges', 'Service & Calendar Schedule Updates'],
-              ] as const
-            ).map(([key, label]) => (
-              <label key={key} className="flex items-center justify-between gap-3 text-xs py-1">
-                <span>{label}</span>
-                <input
-                  type="checkbox"
-                  checked={activeChurch.settings.notificationPreferences[key]}
-                  onChange={(e) =>
-                    updateChurchSettings({
-                      notificationPreferences: {
-                        ...activeChurch.settings.notificationPreferences,
-                        [key]: e.target.checked,
-                      },
-                    })
-                  }
-                  className="rounded border-[#DCE6F5] text-[#245BDB] focus:ring-[#245BDB]"
-                />
-              </label>
-            ))}
+            {renderDeviceAlertsBox()}
+            <div className="pt-1">
+              {(
+                [
+                  ['appointments', 'New Leadership Appointments'],
+                  ['taskAssignments', 'Task Assignments & Delegations'],
+                  ['taskAcknowledgements', 'Acknowledgement Receipts'],
+                  ['deadlines', 'Upcoming & Overdue Deadlines'],
+                  ['announcements', 'Internal Leadership Announcements'],
+                  ['scheduleChanges', 'Service & Calendar Schedule Updates'],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} className="flex items-center justify-between gap-3 text-xs py-1.5">
+                  <span>{label}</span>
+                  <input
+                    type="checkbox"
+                    checked={activeChurch.settings.notificationPreferences[key]}
+                    onChange={(e) =>
+                      updateChurchSettings({
+                        notificationPreferences: {
+                          ...activeChurch.settings.notificationPreferences,
+                          [key]: e.target.checked,
+                        },
+                      })
+                    }
+                    className="rounded border-[#DCE6F5] text-[#245BDB] focus:ring-[#245BDB]"
+                  />
+                </label>
+              ))}
+            </div>
           </section>
 
           {/* PWA Application Status */}

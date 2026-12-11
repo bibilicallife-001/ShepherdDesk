@@ -332,6 +332,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </p>
           </div>
         </div>
+        <div className="lg:hidden">
+          <PWAInstallButton variant="compact" />
+        </div>
         <button
           type="button"
           onClick={() => void signOut()}
@@ -411,7 +414,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               <span className="hidden sm:inline">Search workspace</span>
             </button>
 
-            <div className="hidden md:block">
+            <div className="hidden sm:block">
               <PWAInstallButton variant="compact" />
             </div>
 

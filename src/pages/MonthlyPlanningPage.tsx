@@ -18,8 +18,13 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useShepherdDesk } from '../state/ShepherdDeskContext';
-import { DemoRole, PermanentPosition, SERVICE_TYPE_PRESETS } from '../types/domain';
-import { canAppointWeeklyLeaderInScope, formatDayMonth, getMonthName } from '../utils/permissions';
+import { SERVICE_TYPE_PRESETS } from '../types/domain';
+import {
+  canAppointWeeklyLeaderInScope,
+  canManageMonthlyPlanInScope,
+  formatDayMonth,
+  getMonthName,
+} from '../utils/permissions';
 import { isDateInMonthYear } from '../utils/validation';
 
 export const MonthlyPlanningPage: React.FC = () => {
@@ -31,9 +36,9 @@ export const MonthlyPlanningPage: React.FC = () => {
     delegations,
     services,
     capabilities,
-    demoRole,
     actorUid,
     currentDemoLeader,
+    effectivePermanentPosition,
     getLeaderById,
     ensureMonthlyPlan,
     appointMonthlyLeader,
@@ -100,12 +105,14 @@ export const MonthlyPlanningPage: React.FC = () => {
     setSelectedYear(y);
   };
 
-  const effectivePermanentPosition =
-    demoRole === DemoRole.GuestLeader
-      ? PermanentPosition.Guest
-      : demoRole === DemoRole.MonthlyLeader || demoRole === DemoRole.WeeklyLeader
-      ? currentDemoLeader?.permanentPosition || PermanentPosition.Minister
-      : (demoRole as unknown as PermanentPosition);
+  const canManageActivePlan = canManageMonthlyPlanInScope({
+    permanentPosition: effectivePermanentPosition,
+    uid: actorUid || undefined,
+    leaderId: currentDemoLeader?.id,
+    plan: activePlan,
+    appointments,
+    delegations,
+  });
 
   const canAppointWeeklyHere =
     capabilities.canAppointMonthlyLeader ||
@@ -117,6 +124,13 @@ export const MonthlyPlanningPage: React.FC = () => {
       appointments,
       delegations,
     });
+
+  const yearOptions = [
+    now.getFullYear() - 1,
+    now.getFullYear(),
+    now.getFullYear() + 1,
+    now.getFullYear() + 2,
+  ];
 
   return (
     <div className="space-y-6">
@@ -136,7 +150,7 @@ export const MonthlyPlanningPage: React.FC = () => {
                 Publish Monthly Plan
               </button>
             )}
-            {(capabilities.canAppointMonthlyLeader || capabilities.canAppointWeeklyLeader) && (
+            {(capabilities.canAppointMonthlyLeader || canManageActivePlan) && (
               <button
                 type="button"
                 onClick={() => {
@@ -184,8 +198,11 @@ export const MonthlyPlanningPage: React.FC = () => {
               onChange={(e) => setSelectedYear(Number(e.target.value))}
               className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-2 text-sm font-semibold tabular-nums text-[#26364A] dark:text-[#F1F5F9]"
             >
-              <option value={2026}>2026</option>
-              <option value={2027}>2027</option>
+              {yearOptions.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
             </select>
           </div>
           <button
@@ -341,7 +358,7 @@ export const MonthlyPlanningPage: React.FC = () => {
             title={`No services scheduled for ${getMonthName(selectedMonth, selectedYear)} yet.`}
             description="Add a Sunday or midweek service to begin appointing weekly service leaders and readiness checklists."
             actionLabel={
-              capabilities.canAppointMonthlyLeader || capabilities.canAppointWeeklyLeader
+              capabilities.canAppointMonthlyLeader || canManageActivePlan
                 ? 'Schedule Service'
                 : undefined
             }

@@ -2,8 +2,10 @@ import { App, getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { Auth, getAuth } from 'firebase-admin/auth';
 import { Firestore, getFirestore } from 'firebase-admin/firestore';
 
+const EXPECTED_FIREBASE_PROJECT_ID = 'shepherddesk-ae14a';
+
 export function getFirebaseProjectId(): string {
-  return process.env.VITE_FIREBASE_PROJECT_ID?.trim() || 'shepherddesk-ae14a';
+  return process.env.VITE_FIREBASE_PROJECT_ID?.trim() || EXPECTED_FIREBASE_PROJECT_ID;
 }
 
 export function getFirestoreDatabaseId(): string {
@@ -12,6 +14,25 @@ export function getFirestoreDatabaseId(): string {
     return candidate;
   }
   return '(default)';
+}
+
+export function validateServerFirebaseProjectConfig(): {
+  valid: boolean;
+  projectId: string;
+  databaseId: string;
+  error?: string;
+} {
+  const projectId = getFirebaseProjectId();
+  const databaseId = getFirestoreDatabaseId();
+  if (projectId !== EXPECTED_FIREBASE_PROJECT_ID) {
+    return {
+      valid: false,
+      projectId,
+      databaseId,
+      error: `Firebase project mismatch: expected ${EXPECTED_FIREBASE_PROJECT_ID} but server resolved ${projectId}.`,
+    };
+  }
+  return { valid: true, projectId, databaseId };
 }
 
 let cachedAdminApp: App | null = null;

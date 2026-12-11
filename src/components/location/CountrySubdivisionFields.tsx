@@ -26,6 +26,7 @@ interface CountrySubdivisionFieldsProps {
   addressPlaceholder?: string;
   cityLabel?: string;
   required?: boolean;
+  disabled?: boolean;
   errors?: {
     countryCode?: string;
     subdivisionName?: string;
@@ -42,6 +43,7 @@ export const CountrySubdivisionFields: React.FC<CountrySubdivisionFieldsProps> =
   addressPlaceholder = 'Street address, building, or landmark',
   cityLabel = 'City / Town',
   required = true,
+  disabled = false,
   errors,
 }) => {
   const countries = useMemo(() => getAllCountriesAlphabetical(), []);
@@ -91,6 +93,7 @@ export const CountrySubdivisionFields: React.FC<CountrySubdivisionFieldsProps> =
         <SearchableSelect
           label="Country"
           required={required}
+          disabled={disabled}
           value={value.countryCode}
           options={countryOptions}
           placeholder="Select country..."
@@ -132,6 +135,7 @@ export const CountrySubdivisionFields: React.FC<CountrySubdivisionFieldsProps> =
           <SearchableSelect
             label={subdivisionLabel}
             required={required}
+            disabled={disabled}
             value={value.subdivisionName}
             options={subdivisionOptions}
             placeholder={`Select ${subdivisionLabel.toLowerCase()}...`}
@@ -156,6 +160,7 @@ export const CountrySubdivisionFields: React.FC<CountrySubdivisionFieldsProps> =
             </label>
             <input
               type="text"
+              disabled={disabled}
               value={value.subdivisionName}
               onChange={(e) =>
                 onChange({
@@ -183,10 +188,11 @@ export const CountrySubdivisionFields: React.FC<CountrySubdivisionFieldsProps> =
           </label>
           <input
             type="text"
+            disabled={disabled}
             value={value.city}
             onChange={(e) => onChange({ ...value, city: e.target.value })}
             placeholder="Enter city or town"
-            className={`${inputCls} ${errors?.city ? 'border-[#DC4545]' : ''}`}
+            className={`${inputCls} ${disabled ? 'opacity-65 cursor-not-allowed' : ''} ${errors?.city ? 'border-[#DC4545]' : ''}`}
           />
           {errors?.city && <p className="mt-1 text-xs text-[#DC4545]">{errors.city}</p>}
         </div>
@@ -199,10 +205,11 @@ export const CountrySubdivisionFields: React.FC<CountrySubdivisionFieldsProps> =
             </label>
             <input
               type="text"
+              disabled={disabled}
               value={value.addressLine || ''}
               onChange={(e) => onChange({ ...value, addressLine: e.target.value })}
               placeholder={addressPlaceholder}
-              className={`${inputCls} ${errors?.addressLine ? 'border-[#DC4545]' : ''}`}
+              className={`${inputCls} ${disabled ? 'opacity-65 cursor-not-allowed' : ''} ${errors?.addressLine ? 'border-[#DC4545]' : ''}`}
             />
             {errors?.addressLine && (
               <p className="mt-1 text-xs text-[#DC4545]">{errors.addressLine}</p>
