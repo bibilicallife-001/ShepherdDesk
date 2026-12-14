@@ -98,14 +98,21 @@ describe('Firestore Security Rules — Dirty Dozen Invariant Audit', () => {
     }
   });
 
-  it('enforces scoped Monthly/Weekly/Guest appointment delegation and prevents non-overseer plan takeover', () => {
-    expect(rulesText).toContain('hasDelegatedWeeklyAuthorityForPlan(churchId, incoming().planId)');
-    expect(rulesText).toContain('hasGuestAuthorityForPlan(churchId, incoming().planId)');
+  it('denies all direct client writes to appointments and delegations while protecting plan and service authority fields', () => {
     expect(rulesText).toMatch(
-      /match \/monthlyPlans\/\{planId\}[\s\S]*?allow create:[\s\S]*?isChurchOverseer\(churchId\)/
+      /match \/appointments\/\{appointmentId\}[\s\S]*?allow create, update, delete: if false;/
     );
     expect(rulesText).toMatch(
-      /match \/services\/\{serviceId\}[\s\S]*?!incoming\(\)\.diff\(existing\(\)\)\.affectedKeys\(\)\.hasAny\(\['monthlyLeaderId', 'monthlyLeaderUid'\]\)/
+      /match \/delegations\/\{delegationId\}[\s\S]*?allow create, update, delete: if false;/
+    );
+    expect(rulesText).toMatch(
+      /match \/monthlyPlans\/\{planId\}[\s\S]*?allow create:[\s\S]*?isChurchOverseer\(churchId\)[\s\S]*?incoming\(\)\.delegatedWeeklyAuthority == false/
+    );
+    expect(rulesText).toMatch(
+      /match \/monthlyPlans\/\{planId\}[\s\S]*?allow update:[\s\S]*?!incoming\(\)\.diff\(existing\(\)\)\.affectedKeys\(\)\.hasAny\(\[[\s\S]*?'monthlyLeaderId'[\s\S]*?'delegatedWeeklyAuthority'[\s\S]*?'allowGuestAppointmentByMonthlyLeader'/
+    );
+    expect(rulesText).toMatch(
+      /match \/services\/\{serviceId\}[\s\S]*?allow update:[\s\S]*?!incoming\(\)\.diff\(existing\(\)\)\.affectedKeys\(\)\.hasAny\(\[[\s\S]*?'monthlyLeaderId'[\s\S]*?'weeklyLeaderId'[\s\S]*?'guestLeaderIds'[\s\S]*?'appointmentStatus'/
     );
     expect(rulesText).toMatch(
       /match \/services\/\{serviceId\}[\s\S]*?existing\(\)\.weeklyLeaderUid == request\.auth\.uid/
@@ -152,35 +159,27 @@ describe('Firestore Security Rules — Dirty Dozen Invariant Audit', () => {
     expect(rulesText).toMatch(/match \/delegations\/\{delegationId\}[\s\S]*?allow get:[\s\S]*?isNonGuestMember\(churchId\)/);
   });
 
-  it('enforces Phase 4 audit hardening: Overseer delete/status lock, delegation list/update locks, Guest targetLeaderUids, notification ownership, and Guest audit restrictions', () => {
-    // Church Overseer cannot be deleted or deactivated in members, memberships, or leaders
+  it('enforces Phase 7B.1 authority field locks on leaders, members, memberships, and services alongside Guest isolation', () => {
+    // Church Overseer cannot be deleted in leaders and directory updates cannot mutate authority fields
     expect(rulesText).toMatch(
       /match \/leaders\/\{leaderId\}[\s\S]*?allow delete:[\s\S]*?existing\(\)\.permanentPosition != 'Church Overseer'/
     );
     expect(rulesText).toMatch(
-      /match \/members\/\{memberUid\}[\s\S]*?allow update:[\s\S]*?existing\(\)\.permanentPosition != 'Church Overseer'\s*\|\|\s*incoming\(\)\.status == 'Active'/
+      /match \/leaders\/\{leaderId\}[\s\S]*?allow update:[\s\S]*?incoming\(\)\.permanentPosition == existing\(\)\.permanentPosition[\s\S]*?incoming\(\)\.activeStatus == existing\(\)\.activeStatus[\s\S]*?incoming\(\)\.assignmentHistory == existing\(\)\.assignmentHistory/
     );
     expect(rulesText).toMatch(
-      /match \/memberships\/\{churchId\}[\s\S]*?allow update:[\s\S]*?existing\(\)\.permanentPosition != 'Church Overseer'\s*\|\|\s*incoming\(\)\.status == 'Active'/
+      /match \/members\/\{memberUid\}[\s\S]*?allow update:[\s\S]*?incoming\(\)\.permanentPosition == existing\(\)\.permanentPosition[\s\S]*?incoming\(\)\.status == existing\(\)\.status/
+    );
+    expect(rulesText).toMatch(
+      /match \/memberships\/\{churchId\}[\s\S]*?allow update:[\s\S]*?incoming\(\)\.permanentPosition == existing\(\)\.permanentPosition[\s\S]*?incoming\(\)\.status == existing\(\)\.status/
     );
     expect(rulesText).toContain("(data.permanentPosition == 'Guest') == data.isGuest");
     expect(rulesText).toContain("data.permanentPosition != 'Church Overseer' || data.activeStatus == 'Active'");
 
-    // Delegation authorities array validated and restricted against Assistant Pastor escalation & post-revocation tampering
-    expect(rulesText).toContain('data.authorities.hasOnly(');
-    expect(rulesText).toContain('data.authority in data.authorities');
-    expect(rulesText).toContain('data.startDate <= data.expiryDate');
-    expect(rulesText).toContain("!incoming().authorities.hasAny(['APPOINT_WEEKLY_LEADERS', 'APPOINT_GUEST_LEADERS', 'MANAGE_SERVICE_SCHEDULE'])");
-    expect(rulesText).toMatch(/match \/delegations\/\{delegationId\}[\s\S]*?allow update:[\s\S]*?existing\(\)\.status == 'Active'/);
-
-    // Appointments lock immutable fields & closed status
-    expect(rulesText).toMatch(
-      /match \/appointments\/\{appointmentId\}[\s\S]*?allow update:[\s\S]*?existing\(\)\.status == 'Active' \|\| incoming\(\)\.status == existing\(\)\.status/
-    );
-
-    // Services check UID fields alongside leader ID fields
+    // Services lock weekly/guest/appointmentStatus on create and block all authority fields on update
     expect(rulesText).toContain("(!('weeklyLeaderUid' in incoming()) || incoming().weeklyLeaderUid == '')");
     expect(rulesText).toContain("(!('guestLeaderUids' in incoming()) || incoming().guestLeaderUids.size() == 0)");
+    expect(rulesText).toContain("incoming().appointmentStatus == 'Unassigned'");
 
     // Guests restricted to targeted announcements, own notifications, and denial-only audit logs
     expect(rulesText).toMatch(

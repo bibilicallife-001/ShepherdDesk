@@ -421,6 +421,48 @@ export const delegationRevokeSchema = z.object({
   reason: z.string().trim().max(280).optional().default('Revoked immediately by church leadership.'),
 });
 
+export const monthlyPlanDelegationRevokeSchema = z
+  .object({
+    churchId: z.string().trim().regex(VALID_ID_REGEX, 'Invalid church workspace ID.'),
+    planId: z.string().trim().regex(VALID_ID_REGEX, 'Invalid monthly plan ID.'),
+    revokeWeeklyAuthority: z.boolean().optional().default(false),
+    revokeGuestAuthority: z.boolean().optional().default(false),
+    clearMonthlyLeader: z.boolean().optional().default(false),
+    reason: z.string().trim().max(280).optional().default('Authority revoked by Church Overseer.'),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.revokeWeeklyAuthority && !data.revokeGuestAuthority && !data.clearMonthlyLeader) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['clearMonthlyLeader'],
+        message: 'Specify at least one delegation or monthly leader authority to revoke.',
+      });
+    }
+  });
+
+export const serviceAppointmentRevokeSchema = z
+  .object({
+    churchId: z.string().trim().regex(VALID_ID_REGEX, 'Invalid church workspace ID.'),
+    serviceId: z.string().trim().regex(VALID_ID_REGEX, 'Invalid service ID.'),
+    targetType: z.enum(['weekly', 'guest']),
+    guestLeaderId: z
+      .string()
+      .trim()
+      .max(128)
+      .refine((v) => !v || VALID_ID_REGEX.test(v), 'Invalid guest leader ID.')
+      .optional(),
+    reason: z.string().trim().max(280).optional().default('Appointment revoked by leadership'),
+  })
+  .superRefine((data, ctx) => {
+    if (data.targetType === 'guest' && !data.guestLeaderId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['guestLeaderId'],
+        message: 'Specify the Guest Leader ID to remove from this service.',
+      });
+    }
+  });
+
 export const appointmentCreateSchema = z
   .object({
     churchId: z.string().trim().regex(VALID_ID_REGEX, 'Invalid church workspace ID.'),
@@ -442,6 +484,7 @@ export const appointmentCreateSchema = z
       .default(''),
     month: z.number().int().min(1).max(12).optional(),
     year: z.number().int().min(2000).max(2100).optional(),
+    theme: z.string().trim().max(160).optional(),
     delegatedWeeklyAuthority: z.boolean().optional().default(false),
     allowGuestAppointment: z.boolean().optional().default(false),
     validFrom: z.string().trim().refine(isValidIsoDate, 'Enter a valid start date (YYYY-MM-DD).'),

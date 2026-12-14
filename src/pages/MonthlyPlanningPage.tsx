@@ -299,12 +299,17 @@ export const MonthlyPlanningPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    const plan = ensureMonthlyPlan(selectedMonth, selectedYear);
+                    const plan = ensureMonthlyPlan(selectedMonth, selectedYear, undefined, { deferPersist: true });
                     appointMonthlyLeader(
                       plan.id,
                       overseer.id,
                       true,
-                      activeChurch.settings.allowMonthlyLeaderGuestAppointment
+                      activeChurch.settings.allowMonthlyLeaderGuestAppointment,
+                      {
+                        month: plan.month,
+                        year: plan.year,
+                        theme: plan.theme,
+                      }
                     );
                   }}
                   className="px-3.5 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-xs font-semibold hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20 whitespace-nowrap"
@@ -666,7 +671,8 @@ export const MonthlyPlanningPage: React.FC = () => {
               startTime: svcStart,
               endTime: svcEnd,
               venue: svcVenue.trim() || activeChurch.primaryVenue || 'Main Venue',
-              monthlyLeaderId: plan.monthlyLeaderId || activeChurch.overseerId,
+              monthlyLeaderId: plan.monthlyLeaderId || '',
+              monthlyLeaderUid: plan.monthlyLeaderUid || '',
               guestLeaderIds: [],
               assignedGroupIds: [],
               description: `${svcCategory} scheduled under ${getMonthName(selectedMonth, selectedYear)} plan.`,

@@ -170,13 +170,21 @@ interface ShepherdDeskContextValue {
   updateGroup: (groupId: string, updates: Partial<ChurchGroup>) => void;
   addGroupActivity: (groupId: string, activity: Omit<GroupActivity, 'id' | 'churchId' | 'groupId'>) => void;
 
-  ensureMonthlyPlan: (month: number, year: number, theme?: string) => MonthlyServicePlan;
+  ensureMonthlyPlan: (
+    month: number,
+    year: number,
+    theme?: string,
+    options?: { deferPersist?: boolean }
+  ) => MonthlyServicePlan;
   appointMonthlyLeader: (
     planId: string,
     leaderId: string,
     delegatedWeeklyAuthority: boolean,
     allowGuestAppointment: boolean,
     options?: {
+      month?: number;
+      year?: number;
+      theme?: string;
       validFrom?: string;
       validUntil?: string;
       responsibilities?: string[];
@@ -1188,13 +1196,22 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     [persistenceEnabled, actorUid, pushToast]
   );
 
-  const syncAuthorityEndpoint = useCallback(
-    async (path: string, body: Record<string, unknown>, errorPrefix: string): Promise<boolean> => {
-      if (!persistenceEnabled || !actorUid) return true;
+  const callAuthorityEndpoint = useCallback(
+    async <T = unknown>(
+      path: string,
+      body: Record<string, unknown>,
+      errorPrefix: string
+    ): Promise<{ ok: true; data?: T } | { ok: false }> => {
+      if (!persistenceEnabled || !actorUid) return { ok: true };
       try {
         const auth = getFirebaseAuthInstance();
         const token = await auth?.currentUser?.getIdToken();
-        if (!token) return false;
+        if (!token) {
+          const msg = 'Authentication session expired. Please sign in again to continue.';
+          setWorkspaceDataError(msg);
+          pushToast(errorPrefix, msg, 'warning');
+          return { ok: false };
+        }
         const res = await fetch(path, {
           method: 'POST',
           headers: {
@@ -1208,19 +1225,28 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           const msg = payload.error || 'Server authority verification blocked this change.';
           setWorkspaceDataError(msg);
           pushToast(errorPrefix, msg, 'warning');
-          return false;
+          return { ok: false };
         }
-        return true;
+        const data = (await res.json().catch(() => undefined)) as T | undefined;
+        return { ok: true, data };
       } catch (err) {
         const parsed = formatSyncError(err);
         if (!parsed.isOfflineError) {
           setWorkspaceDataError(parsed.message);
         }
         pushToast(errorPrefix, parsed.message, parsed.isOfflineError ? 'info' : 'warning');
-        return false;
+        return { ok: false };
       }
     },
     [persistenceEnabled, actorUid, pushToast]
+  );
+
+  const syncAuthorityEndpoint = useCallback(
+    async (path: string, body: Record<string, unknown>, errorPrefix: string): Promise<boolean> => {
+      const res = await callAuthorityEndpoint(path, body, errorPrefix);
+      return res.ok;
+    },
+    [callAuthorityEndpoint]
   );
 
   const recordDeniedAuthorityAction = useCallback(
@@ -1464,47 +1490,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     [activeChurch.id, activeChurch.shortName, actorDisplayName, actorUid, appendActivityAndNotification, persistAsync, pushToast, userProfile?.email]
   );
 
-  const updateLeader = useCallback(
-    (leaderId: string, updates: Partial<LeaderProfile>) => {
-      if (updates.permanentPosition !== undefined) {
-        const target = rawLeaders.find((l) => l.id === leaderId);
-        if (target) {
-          const check = canAssignPermanentPosition({
-            actorPosition: effectivePermanentPosition,
-            currentTargetPosition: target.permanentPosition,
-            nextPosition: updates.permanentPosition,
-          });
-          if (!check.allowed) {
-            recordDeniedAuthorityAction(
-              'leaders',
-              leaderId,
-              `Denied permanent position change on ${target.fullName}: ${check.reason}`
-            );
-            pushToast('Position update blocked', check.reason, 'warning');
-            return;
-          }
-        }
-      }
-      setAllLeaders((prev) =>
-        prev.map((l) => (l.id === leaderId ? { ...l, ...updates } : l))
-      );
-      persistAsync(
-        () => firestoreLeaderRepository.update(activeChurch.id, leaderId, updates, actorUid),
-        'Failed to update leader profile'
-      );
-      pushToast('Leader profile updated');
-    },
-    [
-      rawLeaders,
-      effectivePermanentPosition,
-      recordDeniedAuthorityAction,
-      pushToast,
-      persistAsync,
-      activeChurch.id,
-      actorUid,
-    ]
-  );
-
   const updateLeaderPermanentPosition = useCallback(
     (
       leaderId: string,
@@ -1620,6 +1605,57 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       syncAuthorityEndpoint,
       activeChurch.id,
       appendActivityAndNotification,
+    ]
+  );
+
+  const updateLeader = useCallback(
+    (leaderId: string, updates: Partial<LeaderProfile>) => {
+      const target = rawLeaders.find((l) => l.id === leaderId);
+      if (!target) return;
+
+      const {
+        permanentPosition,
+        activeStatus,
+        isGuest: _ignoredIsGuest,
+        linkedUid: _ignoredLinkedUid,
+        assignmentHistory: _ignoredAssignmentHistory,
+        ...directoryUpdates
+      } = updates;
+
+      if (permanentPosition !== undefined || activeStatus !== undefined) {
+        const res = updateLeaderPermanentPosition(
+          leaderId,
+          permanentPosition ?? target.permanentPosition,
+          {
+            activeStatus,
+            customPositionTitle: directoryUpdates.customPositionTitle,
+            reportsToId: directoryUpdates.reportsToId,
+            responsibilities: directoryUpdates.responsibilities,
+          }
+        );
+        if (!res.ok) return;
+      }
+
+      if (Object.keys(directoryUpdates).length > 0) {
+        setAllLeaders((prev) =>
+          prev.map((l) => (l.id === leaderId ? { ...l, ...directoryUpdates } : l))
+        );
+        persistAsync(
+          () => firestoreLeaderRepository.update(activeChurch.id, leaderId, directoryUpdates, actorUid),
+          'Failed to update leader profile'
+        );
+        if (permanentPosition === undefined && activeStatus === undefined) {
+          pushToast('Leader profile updated');
+        }
+      }
+    },
+    [
+      rawLeaders,
+      updateLeaderPermanentPosition,
+      persistAsync,
+      activeChurch.id,
+      actorUid,
+      pushToast,
     ]
   );
 
@@ -1787,7 +1823,12 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
   );
 
   const ensureMonthlyPlan = useCallback(
-    (month: number, year: number, theme?: string): MonthlyServicePlan => {
+    (
+      month: number,
+      year: number,
+      theme?: string,
+      options?: { deferPersist?: boolean }
+    ): MonthlyServicePlan => {
       const existing = allMonthlyPlans.find(
         (p) => p.churchId === activeChurch.id && p.month === month && p.year === year
       );
@@ -1807,15 +1848,17 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         createdByUid: actorUid || undefined,
       };
       setAllMonthlyPlans((prev) => [...prev, created]);
-      persistAsync(
-        () =>
-          firestoreServicePlanRepository.upsertPlan(activeChurch.id, created, {
-            actorUid,
-            action: 'MONTHLY_PLAN_INITIALIZED',
-            summary: `Initialized ${month}/${year} monthly service plan.`,
-          }),
-        'Failed to save monthly service plan'
-      );
+      if (!options?.deferPersist) {
+        persistAsync(
+          () =>
+            firestoreServicePlanRepository.upsertPlan(activeChurch.id, created, {
+              actorUid,
+              action: 'MONTHLY_PLAN_INITIALIZED',
+              summary: `Initialized ${month}/${year} monthly service plan.`,
+            }),
+          'Failed to save monthly service plan'
+        );
+      }
       return created;
     },
     [allMonthlyPlans, activeChurch, currentDemoLeader, actorUid, persistAsync]
@@ -1828,6 +1871,9 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       delegatedWeeklyAuthority: boolean,
       allowGuestAppointment: boolean,
       options?: {
+        month?: number;
+        year?: number;
+        theme?: string;
         validFrom?: string;
         validUntil?: string;
         responsibilities?: string[];
@@ -1863,11 +1909,26 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
       const todayIso = new Date().toISOString().slice(0, 10);
       const currentPlan = rawMonthlyPlans.find((p) => p.id === planId);
+      const planMatch = /-(\d{4})-(\d{2})$/.exec(planId);
+      const planYear = currentPlan?.year ?? options?.year ?? (planMatch ? Number(planMatch[1]) : new Date().getFullYear());
+      const planMonth = currentPlan?.month ?? options?.month ?? (planMatch ? Number(planMatch[2]) : new Date().getMonth() + 1);
+
+      const monthStart = `${planYear}-${String(planMonth).padStart(2, '0')}-01`;
+      const monthEndDay = new Date(Date.UTC(planYear, planMonth, 0)).getUTCDate();
+      const monthEnd = `${planYear}-${String(planMonth).padStart(2, '0')}-${String(monthEndDay).padStart(2, '0')}`;
+      const validFrom = options?.validFrom || monthStart || todayIso;
+      const validUntil = options?.validUntil || monthEnd;
+
+      const prevPlansSnapshot = allMonthlyPlans;
+      const prevAppointmentsSnapshot = allAppointments;
+      const prevServicesSnapshot = allServices;
+      const prevLeadersSnapshot = allLeaders;
+
       const planSnap: MonthlyServicePlan | undefined = currentPlan
         ? {
             ...currentPlan,
             monthlyLeaderId: leaderId,
-            monthlyLeaderUid: targetLeader?.linkedUid || '',
+            monthlyLeaderUid: targetLeader.linkedUid || '',
             delegatedWeeklyAuthority,
             allowGuestAppointmentByMonthlyLeader: allowGuestAppointment,
             history: [
@@ -1877,7 +1938,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
                   ? 'Updated Monthly Service Leader'
                   : 'Appointed Monthly Service Leader',
                 actorName: actorDisplayName,
-                targetName: targetLeader?.fullName || 'Leader',
+                targetName: targetLeader.fullName || 'Leader',
                 timestamp: nowStamp,
                 note: delegatedWeeklyAuthority
                   ? 'Weekly appointment authority delegated.'
@@ -1890,150 +1951,145 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
 
       if (planSnap) {
         setAllMonthlyPlans((prev) => prev.map((p) => (p.id === planId ? planSnap : p)));
-
-        const monthStart = `${planSnap.year}-${String(planSnap.month).padStart(2, '0')}-01`;
-        const monthEndDay = new Date(Date.UTC(planSnap.year, planSnap.month, 0)).getUTCDate();
-        const monthEnd = `${planSnap.year}-${String(planSnap.month).padStart(2, '0')}-${String(monthEndDay).padStart(2, '0')}`;
-
-        persistAsync(
-          () =>
-            firestoreServicePlanRepository.upsertPlan(activeChurch.id, planSnap, {
-              actorUid,
-              action: 'MONTHLY_LEADER_APPOINTED',
-              targetUid: targetLeader?.linkedUid || '',
-              summary: `Appointed ${targetLeader?.fullName || leaderId} as Monthly Service Leader for ${planSnap.month}/${planSnap.year}.`,
-            }),
-          'Failed to save Monthly Leader appointment'
-        );
-
-        const defaultPerms = [
-          'Coordinate monthly service cycle',
-          ...(delegatedWeeklyAuthority ? ['Appoint Weekly Service Leaders within assigned month'] : []),
-          ...(allowGuestAppointment ? ['Invite Guest Leaders to monthly services'] : []),
-        ];
-        const apptRecord: LeadershipAppointment = {
-          id: `appt-m-${planId}-${Date.now().toString(36)}`,
-          churchId: activeChurch.id,
-          appointmentType: TemporaryAppointmentType.MonthlyServiceLeader,
-          targetLeaderId: leaderId,
-          targetLeaderName: targetLeader?.fullName || 'Leader',
-          targetUid: targetLeader?.linkedUid || '',
-          planId,
-          month: planSnap.month,
-          year: planSnap.year,
-          delegatedWeeklyAuthority,
-          allowGuestAppointment,
-          appointedByUid: actorUid || activeChurch.overseerId || 'overseer',
-          appointedByName: actorDisplayName,
-          validFrom: options?.validFrom || monthStart || todayIso,
-          validUntil: options?.validUntil || monthEnd,
-          responsibilities: options?.responsibilities || [
-            'Oversee service preparation checklists across the monthly cycle',
-            'Coordinate ministry group readiness and briefings',
-          ],
-          permissions: options?.permissions || defaultPerms,
-          scopeLabel: `${planSnap.month}/${planSnap.year} Monthly Plan`,
-          status: 'Active',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-          createdByUid: actorUid || activeChurch.overseerId || 'overseer',
-        };
-        setAllAppointments((prev) => [
-          apptRecord,
-          ...prev.map((a) =>
-            a.planId === planId &&
-            a.appointmentType === TemporaryAppointmentType.MonthlyServiceLeader &&
-            a.status === 'Active'
-              ? { ...a, status: 'Replaced' as const }
-              : a
-          ),
-        ]);
-        persistAsync(
-          () =>
-            firestoreAppointmentRepository.upsert(activeChurch.id, apptRecord, {
-              actorUid,
-              action: 'APPOINTMENT_CREATED',
-              targetUid: apptRecord.targetUid,
-              summary: `Issued Monthly Service Leader appointment to ${apptRecord.targetLeaderName}.`,
-            }),
-          'Failed to save appointment record'
-        );
       }
+
+      const defaultPerms = [
+        'Coordinate monthly service cycle',
+        ...(delegatedWeeklyAuthority ? ['Appoint Weekly Service Leaders within assigned month'] : []),
+        ...(allowGuestAppointment ? ['Invite Guest Leaders to monthly services'] : []),
+      ];
+      const tempApptId = `appt-m-${planId}-${Date.now().toString(36)}`;
+      const apptRecord: LeadershipAppointment = {
+        id: tempApptId,
+        churchId: activeChurch.id,
+        appointmentType: TemporaryAppointmentType.MonthlyServiceLeader,
+        targetLeaderId: leaderId,
+        targetLeaderName: targetLeader.fullName || 'Leader',
+        targetUid: targetLeader.linkedUid || '',
+        planId,
+        month: planMonth,
+        year: planYear,
+        delegatedWeeklyAuthority,
+        allowGuestAppointment,
+        appointedByUid: actorUid || activeChurch.overseerId || 'overseer',
+        appointedByName: actorDisplayName,
+        validFrom,
+        validUntil,
+        responsibilities: options?.responsibilities || [
+          'Oversee service preparation checklists across the monthly cycle',
+          'Coordinate ministry group readiness and briefings',
+        ],
+        permissions: options?.permissions || defaultPerms,
+        scopeLabel: `${planMonth}/${planYear} Monthly Plan`,
+        status: 'Active',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        createdByUid: actorUid || activeChurch.overseerId || 'overseer',
+      };
+
+      setAllAppointments((prev) => [
+        apptRecord,
+        ...prev.map((a) =>
+          a.planId === planId &&
+          a.appointmentType === TemporaryAppointmentType.MonthlyServiceLeader &&
+          a.status === 'Active'
+            ? { ...a, status: 'Replaced' as const }
+            : a
+        ),
+      ]);
 
       const affectedServices = rawServices
         .filter((s) => s.monthlyPlanId === planId)
         .map((s) => ({
           ...s,
           monthlyLeaderId: leaderId,
-          monthlyLeaderUid: targetLeader?.linkedUid || '',
+          monthlyLeaderUid: targetLeader.linkedUid || '',
         }));
 
       if (affectedServices.length > 0) {
         const svcMap = new Map(affectedServices.map((s) => [s.id, s]));
         setAllServices((prev) => prev.map((s) => svcMap.get(s.id) || s));
-        for (const updatedSvc of affectedServices) {
-          persistAsync(
-            () =>
-              firestoreServicePlanRepository.upsertService(activeChurch.id, updatedSvc, {
-                actorUid,
-                action: 'SERVICE_MONTHLY_LEAD_SYNCED',
-                summary: `Synced Monthly Leader on service "${updatedSvc.title}".`,
-              }),
-            'Failed to update service monthly leader'
-          );
-        }
       }
 
-      if (targetLeader) {
-        const nextHistory = [
-          {
-            id: makeId('ah'),
-            type: TemporaryAppointmentType.MonthlyServiceLeader,
-            title: 'Monthly Service Leader Appointment',
-            periodLabel: planSnap ? `${planSnap.month}/${planSnap.year}` : 'Assigned Cycle',
-            appointedByName: actorDisplayName,
-            status: 'Active' as const,
-            date: todayIso,
-          },
-          ...targetLeader.assignmentHistory,
-        ];
-        setAllLeaders((prev) =>
-          prev.map((l) => (l.id === leaderId ? { ...l, assignmentHistory: nextHistory } : l))
-        );
-        persistAsync(
-          () =>
-            firestoreLeaderRepository.update(
-              activeChurch.id,
-              leaderId,
-              { assignmentHistory: nextHistory },
-              actorUid
-            ),
-          'Failed to update leader assignment history'
-        );
-      }
-
-      appendActivityAndNotification(
+      const nextHistory = [
         {
-          type: 'appointment',
-          title: `Monthly Leader Appointed: ${targetLeader?.fullName || 'Leader'}`,
-          detail: delegatedWeeklyAuthority
-            ? 'Authorized to coordinate weekly services and appoint weekly leaders.'
-            : 'Overseer retains direct weekly appointment control.',
-          actorName: actorDisplayName,
-          timestamp: 'Just now',
-          route: 'monthly-planning',
-        },
-        {
-          category: 'Appointments',
+          id: makeId('ah'),
+          type: TemporaryAppointmentType.MonthlyServiceLeader,
           title: 'Monthly Service Leader Appointment',
-          message: `${targetLeader?.fullName || 'A leader'} was appointed Monthly Service Leader.`,
-          targetRoute: 'monthly-planning',
-          targetRecordId: planId,
-          recipientUid: targetLeader?.linkedUid || '',
-        }
+          periodLabel: `${planMonth}/${planYear}`,
+          appointedByName: actorDisplayName,
+          status: 'Active' as const,
+          date: todayIso,
+        },
+        ...targetLeader.assignmentHistory,
+      ];
+      setAllLeaders((prev) =>
+        prev.map((l) => (l.id === leaderId ? { ...l, assignmentHistory: nextHistory } : l))
       );
 
-      pushToast('Monthly Service Leader appointed', targetLeader?.fullName);
+      const finalizeMonthlyEffects = () => {
+        appendActivityAndNotification(
+          {
+            type: 'appointment',
+            title: `Monthly Leader Appointed: ${targetLeader.fullName || 'Leader'}`,
+            detail: delegatedWeeklyAuthority
+              ? 'Authorized to coordinate weekly services and appoint weekly leaders.'
+              : 'Overseer retains direct weekly appointment control.',
+            actorName: actorDisplayName,
+            timestamp: 'Just now',
+            route: 'monthly-planning',
+          },
+          {
+            category: 'Appointments',
+            title: 'Monthly Service Leader Appointment',
+            message: `${targetLeader.fullName || 'A leader'} was appointed Monthly Service Leader.`,
+            targetRoute: 'monthly-planning',
+            targetRecordId: planId,
+            recipientUid: targetLeader.linkedUid || '',
+          }
+        );
+        pushToast('Monthly Service Leader appointed', targetLeader.fullName);
+      };
+
+      if (persistenceEnabled && actorUid) {
+        void callAuthorityEndpoint<LeadershipAppointment>(
+          '/api/authority/appointments',
+          {
+            churchId: activeChurch.id,
+            appointmentType: TemporaryAppointmentType.MonthlyServiceLeader,
+            targetLeaderId: leaderId,
+            planId,
+            month: planMonth,
+            year: planYear,
+            theme: options?.theme || currentPlan?.theme,
+            delegatedWeeklyAuthority,
+            allowGuestAppointment,
+            validFrom,
+            validUntil,
+            responsibilities: apptRecord.responsibilities,
+            permissions: apptRecord.permissions,
+            scopeLabel: apptRecord.scopeLabel,
+          },
+          'Failed to save Monthly Leader appointment'
+        ).then((res) => {
+          if (!res.ok) {
+            setAllMonthlyPlans(prevPlansSnapshot);
+            setAllAppointments(prevAppointmentsSnapshot);
+            setAllServices(prevServicesSnapshot);
+            setAllLeaders(prevLeadersSnapshot);
+            return;
+          }
+          if (res.data) {
+            setAllAppointments((prev) =>
+              prev.map((a) => (a.id === tempApptId ? res.data! : a))
+            );
+          }
+          finalizeMonthlyEffects();
+        });
+      } else {
+        finalizeMonthlyEffects();
+      }
+
       return { ok: true };
     },
     [
@@ -2044,10 +2100,15 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       actorUid,
       activeChurch.id,
       activeChurch.overseerId,
+      allMonthlyPlans,
+      allAppointments,
+      allServices,
+      allLeaders,
       rawMonthlyPlans,
       rawServices,
+      persistenceEnabled,
+      callAuthorityEndpoint,
       appendActivityAndNotification,
-      persistAsync,
       pushToast,
     ]
   );
@@ -2066,6 +2127,10 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         pushToast('Permission denied', 'Only the Church Overseer can revoke delegated authority.', 'warning');
         return;
       }
+
+      const prevPlansSnapshot = allMonthlyPlans;
+      const prevAppointmentsSnapshot = allAppointments;
+      const prevServicesSnapshot = allServices;
 
       const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
       const currentPlan = rawMonthlyPlans.find((p) => p.id === planId);
@@ -2099,15 +2164,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           ],
         };
         setAllMonthlyPlans((prev) => prev.map((p) => (p.id === planId ? planSnap : p)));
-        persistAsync(
-          () =>
-            firestoreServicePlanRepository.upsertPlan(activeChurch.id, planSnap, {
-              actorUid,
-              action: 'DELEGATION_REVOKED',
-              summary: `Revoked delegation on plan ${planSnap.month}/${planSnap.year}: ${options.reason}`,
-            }),
-          'Failed to save revocation'
-        );
       }
 
       if (options.clearMonthlyLeader) {
@@ -2135,49 +2191,74 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
                 : a
             )
           );
-          for (const appt of toRevoke) {
-            persistAsync(
-              () =>
-                firestoreAppointmentRepository.revoke(
-                  activeChurch.id,
-                  appt.id,
-                  actorUid,
-                  options.reason || 'Revoked by Church Overseer'
-                ),
-              'Failed to revoke appointment record'
-            );
-          }
         }
+        setAllServices((prev) =>
+          prev.map((s) =>
+            s.monthlyPlanId === planId && s.churchId === activeChurch.id
+              ? { ...s, monthlyLeaderId: '', monthlyLeaderUid: '' }
+              : s
+          )
+        );
       }
 
-      appendActivityAndNotification({
-        type: 'appointment',
-        title: options.clearMonthlyLeader
-          ? 'Monthly Leader Appointment Revoked'
-          : 'Delegated Authority Updated',
-        detail: options.reason || 'Overseer updated monthly delegation scope.',
-        actorName: actorDisplayName,
-        timestamp: 'Just now',
-        route: 'monthly-planning',
-      });
+      const finalizeRevokeEffects = () => {
+        appendActivityAndNotification({
+          type: 'appointment',
+          title: options.clearMonthlyLeader
+            ? 'Monthly Leader Appointment Revoked'
+            : 'Delegated Authority Updated',
+          detail: options.reason || 'Overseer updated monthly delegation scope.',
+          actorName: actorDisplayName,
+          timestamp: 'Just now',
+          route: 'monthly-planning',
+        });
 
-      pushToast(
-        options.clearMonthlyLeader ? 'Monthly Leader revoked' : 'Delegation revoked',
-        options.reason,
-        'info'
-      );
+        pushToast(
+          options.clearMonthlyLeader ? 'Monthly Leader revoked' : 'Delegation revoked',
+          options.reason,
+          'info'
+        );
+      };
+
+      if (persistenceEnabled && actorUid) {
+        void callAuthorityEndpoint(
+          `/api/authority/plans/${encodeURIComponent(planId)}/delegation`,
+          {
+            churchId: activeChurch.id,
+            revokeWeeklyAuthority: Boolean(options.revokeWeeklyAuthority),
+            revokeGuestAuthority: Boolean(options.revokeGuestAuthority),
+            clearMonthlyLeader: Boolean(options.clearMonthlyLeader),
+            reason: options.reason,
+          },
+          'Failed to revoke monthly delegation'
+        ).then((res) => {
+          if (!res.ok) {
+            setAllMonthlyPlans(prevPlansSnapshot);
+            setAllAppointments(prevAppointmentsSnapshot);
+            setAllServices(prevServicesSnapshot);
+            return;
+          }
+          finalizeRevokeEffects();
+        });
+      } else {
+        finalizeRevokeEffects();
+      }
     },
     [
       capabilities.canRevokeDelegations,
       capabilities.canAppointMonthlyLeader,
+      allMonthlyPlans,
+      allAppointments,
+      allServices,
       getLeaderById,
       actorDisplayName,
       actorUid,
       activeChurch.id,
       rawMonthlyPlans,
       rawAppointments,
+      persistenceEnabled,
+      callAuthorityEndpoint,
       appendActivityAndNotification,
-      persistAsync,
       pushToast,
     ]
   );
@@ -2266,39 +2347,17 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         return null;
       }
 
-      if (input.weeklyLeaderId) {
-        const conflict = findWeeklyServiceLeaderConflict({
-          candidateLeaderId: input.weeklyLeaderId,
-          targetService: {
-            id: 'new-service',
-            date: input.date,
-            startTime: input.startTime,
-            endTime: input.endTime,
-            title: input.title,
-          },
-          allServices: rawServices,
-          appointments: rawAppointments,
-        });
-        if (conflict.hasConflict) {
-          recordDeniedAuthorityAction(
-            'services',
-            input.weeklyLeaderId,
-            conflict.reason || 'Weekly leader schedule conflict.'
-          );
-          pushToast('Schedule conflict', conflict.reason, 'warning');
-          return null;
-        }
-      }
-
-      const monthlyLead = getLeaderById(input.monthlyLeaderId);
-      const weeklyLead = getLeaderById(input.weeklyLeaderId);
       const created: WeeklyService = {
         ...input,
         id: makeId('svc'),
         churchId: activeChurch.id,
-        monthlyLeaderUid: input.monthlyLeaderUid || monthlyLead?.linkedUid || '',
-        weeklyLeaderUid: input.weeklyLeaderUid || weeklyLead?.linkedUid || '',
-        guestLeaderUids: input.guestLeaderUids || [],
+        monthlyLeaderId: targetPlan?.monthlyLeaderId || '',
+        monthlyLeaderUid: targetPlan?.monthlyLeaderUid || '',
+        weeklyLeaderId: '',
+        weeklyLeaderUid: '',
+        guestLeaderIds: [],
+        guestLeaderUids: [],
+        appointmentStatus: 'Unassigned',
         createdByUid: actorUid || undefined,
       };
       setAllServices((prev) => [...prev, created]);
@@ -2327,8 +2386,8 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         startTime: created.startTime,
         endTime: created.endTime,
         venue: created.venue,
-        organizerId: created.weeklyLeaderId || created.monthlyLeaderId || '',
-        organizerUid: created.weeklyLeaderUid || created.monthlyLeaderUid || '',
+        organizerId: created.monthlyLeaderId || '',
+        organizerUid: created.monthlyLeaderUid || '',
         relatedServiceId: created.id,
         description: created.description,
         status: 'Scheduled',
@@ -2358,10 +2417,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     [
       isGuestUser,
       rawMonthlyPlans,
-      rawServices,
-      rawAppointments,
       recordDeniedAuthorityAction,
-      getLeaderById,
       activeChurch.id,
       actorUid,
       persistAsync,
@@ -2441,6 +2497,10 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         return { ok: false, error: msg };
       }
 
+      const prevServicesSnapshot = allServices;
+      const prevAppointmentsSnapshot = allAppointments;
+      const prevLeadersSnapshot = allLeaders;
+
       const todayIso = new Date().toISOString().slice(0, 10);
       const updatedSvc: WeeklyService = {
         ...targetSvc,
@@ -2449,21 +2509,11 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         appointmentStatus: 'Confirmed',
         status: targetSvc.status === 'Draft' ? 'Scheduled' : targetSvc.status,
       };
-
       setAllServices((prev) => prev.map((s) => (s.id === serviceId ? updatedSvc : s)));
-      persistAsync(
-        () =>
-          firestoreServicePlanRepository.upsertService(activeChurch.id, updatedSvc, {
-            actorUid,
-            action: 'WEEKLY_LEADER_APPOINTED',
-            targetUid: targetLeader.linkedUid || '',
-            summary: `Appointed ${targetLeader.fullName} as Weekly Service Leader for "${updatedSvc.title}".`,
-          }),
-        'Failed to save Weekly Service Leader appointment'
-      );
 
+      const tempApptId = `appt-w-${serviceId}-${Date.now().toString(36)}`;
       const apptRecord: LeadershipAppointment = {
-        id: `appt-w-${serviceId}-${Date.now().toString(36)}`,
+        id: tempApptId,
         churchId: activeChurch.id,
         appointmentType: TemporaryAppointmentType.WeeklyServiceLeader,
         targetLeaderId: leaderId,
@@ -2501,16 +2551,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
             : a
         ),
       ]);
-      persistAsync(
-        () =>
-          firestoreAppointmentRepository.upsert(activeChurch.id, apptRecord, {
-            actorUid,
-            action: 'WEEKLY_APPOINTMENT_CREATED',
-            targetUid: apptRecord.targetUid,
-            summary: `Issued Weekly Service Leader appointment for "${updatedSvc.title}".`,
-          }),
-        'Failed to record Weekly Leader appointment'
-      );
 
       const nextHistory = [
         {
@@ -2527,42 +2567,71 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       setAllLeaders((prev) =>
         prev.map((l) => (l.id === leaderId ? { ...l, assignmentHistory: nextHistory } : l))
       );
-      persistAsync(
-        () =>
-          firestoreLeaderRepository.update(
-            activeChurch.id,
-            leaderId,
-            { assignmentHistory: nextHistory },
-            actorUid
-          ),
-        'Failed to update leader assignment history'
-      );
 
-      appendActivityAndNotification(
-        {
-          type: 'appointment',
-          title: `Weekly Leader Appointed: ${targetLeader.fullName}`,
-          detail: `Assigned to lead ${updatedSvc.title}.`,
-          actorName: actorDisplayName,
-          timestamp: 'Just now',
-          route: 'services',
-        },
-        {
-          category: 'Appointments',
-          title: `Weekly Service Appointment: ${updatedSvc.title}`,
-          message: `${targetLeader.fullName} assigned as Weekly Service Leader.`,
-          targetRoute: 'services',
-          targetRecordId: serviceId,
-          recipientUid: targetLeader.linkedUid || '',
-        }
-      );
+      const finalizeWeeklyEffects = () => {
+        appendActivityAndNotification(
+          {
+            type: 'appointment',
+            title: `Weekly Leader Appointed: ${targetLeader.fullName}`,
+            detail: `Assigned to lead ${updatedSvc.title}.`,
+            actorName: actorDisplayName,
+            timestamp: 'Just now',
+            route: 'services',
+          },
+          {
+            category: 'Appointments',
+            title: `Weekly Service Appointment: ${updatedSvc.title}`,
+            message: `${targetLeader.fullName} assigned as Weekly Service Leader.`,
+            targetRoute: 'services',
+            targetRecordId: serviceId,
+            recipientUid: targetLeader.linkedUid || '',
+          }
+        );
+        pushToast('Weekly Service Leader appointed', `${targetLeader.fullName} → ${updatedSvc.title}`);
+      };
 
-      pushToast('Weekly Service Leader appointed', `${targetLeader.fullName} → ${updatedSvc.title}`);
+      if (persistenceEnabled && actorUid) {
+        void callAuthorityEndpoint<LeadershipAppointment>(
+          '/api/authority/appointments',
+          {
+            churchId: activeChurch.id,
+            appointmentType: TemporaryAppointmentType.WeeklyServiceLeader,
+            targetLeaderId: leaderId,
+            planId: updatedSvc.monthlyPlanId,
+            serviceId,
+            validFrom: apptRecord.validFrom,
+            validUntil: apptRecord.validUntil,
+            responsibilities: apptRecord.responsibilities,
+            permissions: apptRecord.permissions,
+            scopeLabel: apptRecord.scopeLabel,
+          },
+          'Failed to save Weekly Service Leader appointment'
+        ).then((res) => {
+          if (!res.ok) {
+            setAllServices(prevServicesSnapshot);
+            setAllAppointments(prevAppointmentsSnapshot);
+            setAllLeaders(prevLeadersSnapshot);
+            return;
+          }
+          if (res.data) {
+            setAllAppointments((prev) =>
+              prev.map((a) => (a.id === tempApptId ? res.data! : a))
+            );
+          }
+          finalizeWeeklyEffects();
+        });
+      } else {
+        finalizeWeeklyEffects();
+      }
+
       return { ok: true };
     },
     [
       rawServices,
       rawMonthlyPlans,
+      allServices,
+      allAppointments,
+      allLeaders,
       effectivePermanentPosition,
       actorUid,
       currentDemoLeader?.id,
@@ -2572,8 +2641,9 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       getLeaderById,
       activeChurch.id,
       actorDisplayName,
+      persistenceEnabled,
+      callAuthorityEndpoint,
       appendActivityAndNotification,
-      persistAsync,
       pushToast,
     ]
   );
@@ -2619,6 +2689,9 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         return { ok: false, error: 'Guest leader is already assigned to this service.' };
       }
 
+      const prevServicesSnapshot = allServices;
+      const prevAppointmentsSnapshot = allAppointments;
+
       const updatedSvc: WeeklyService = {
         ...targetSvc,
         guestLeaderIds: [...targetSvc.guestLeaderIds, guestLeaderId],
@@ -2629,21 +2702,11 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           ])
         ),
       };
-
       setAllServices((prev) => prev.map((s) => (s.id === serviceId ? updatedSvc : s)));
-      persistAsync(
-        () =>
-          firestoreServicePlanRepository.upsertService(activeChurch.id, updatedSvc, {
-            actorUid,
-            action: 'GUEST_LEADER_APPOINTED',
-            targetUid: guestLeader.linkedUid || '',
-            summary: `Appointed guest leader ${guestLeader.fullName} to "${targetSvc.title}".`,
-          }),
-        'Failed to assign guest leader'
-      );
 
+      const tempApptId = `appt-g-${serviceId}-${guestLeaderId}-${Date.now().toString(36)}`;
       const apptRecord: LeadershipAppointment = {
-        id: `appt-g-${serviceId}-${guestLeaderId}-${Date.now().toString(36)}`,
+        id: tempApptId,
         churchId: activeChurch.id,
         appointmentType: TemporaryAppointmentType.GuestLeader,
         targetLeaderId: guestLeaderId,
@@ -2668,23 +2731,47 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         createdByUid: actorUid || 'overseer',
       };
       setAllAppointments((prev) => [apptRecord, ...prev]);
-      persistAsync(
-        () =>
-          firestoreAppointmentRepository.upsert(activeChurch.id, apptRecord, {
-            actorUid,
-            action: 'GUEST_APPOINTMENT_CREATED',
-            targetUid: guestLeader.linkedUid || '',
-            summary: `Issued temporary Guest Leader engagement for "${targetSvc.title}".`,
-          }),
-        'Failed to record guest appointment'
-      );
 
-      pushToast('Guest leader assigned', `${guestLeader.fullName} → ${targetSvc.title}`);
+      if (persistenceEnabled && actorUid) {
+        void callAuthorityEndpoint<LeadershipAppointment>(
+          '/api/authority/appointments',
+          {
+            churchId: activeChurch.id,
+            appointmentType: TemporaryAppointmentType.GuestLeader,
+            targetLeaderId: guestLeaderId,
+            planId: targetSvc.monthlyPlanId,
+            serviceId,
+            validFrom: apptRecord.validFrom,
+            validUntil: apptRecord.validUntil,
+            responsibilities: apptRecord.responsibilities,
+            permissions: apptRecord.permissions,
+            scopeLabel: apptRecord.scopeLabel,
+          },
+          'Failed to assign guest leader'
+        ).then((res) => {
+          if (!res.ok) {
+            setAllServices(prevServicesSnapshot);
+            setAllAppointments(prevAppointmentsSnapshot);
+            return;
+          }
+          if (res.data) {
+            setAllAppointments((prev) =>
+              prev.map((a) => (a.id === tempApptId ? res.data! : a))
+            );
+          }
+          pushToast('Guest leader assigned', `${guestLeader.fullName} → ${targetSvc.title}`);
+        });
+      } else {
+        pushToast('Guest leader assigned', `${guestLeader.fullName} → ${targetSvc.title}`);
+      }
+
       return { ok: true };
     },
     [
       rawServices,
       rawMonthlyPlans,
+      allServices,
+      allAppointments,
       effectivePermanentPosition,
       actorUid,
       currentDemoLeader?.id,
@@ -2694,7 +2781,8 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       getLeaderById,
       activeChurch.id,
       actorDisplayName,
-      persistAsync,
+      persistenceEnabled,
+      callAuthorityEndpoint,
       pushToast,
     ]
   );
@@ -2736,6 +2824,9 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         return;
       }
 
+      const prevServicesSnapshot = allServices;
+      const prevAppointmentsSnapshot = allAppointments;
+
       const removedGuest = guestLeaderId ? getLeaderById(guestLeaderId) : undefined;
       const matchingGuestApptUids = new Set(
         rawAppointments
@@ -2766,17 +2857,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
                 (uid) => !matchingGuestApptUids.has(uid)
               ),
             };
-
       setAllServices((prev) => prev.map((s) => (s.id === serviceId ? updatedSvc : s)));
-      persistAsync(
-        () =>
-          firestoreServicePlanRepository.upsertService(activeChurch.id, updatedSvc, {
-            actorUid,
-            action: targetType === 'weekly' ? 'WEEKLY_LEADER_REVOKED' : 'GUEST_LEADER_REMOVED',
-            summary: `${targetType === 'weekly' ? 'Revoked weekly leader' : 'Removed guest leader'} on "${updatedSvc.title}": ${reason}`,
-          }),
-        'Failed to revoke service appointment'
-      );
 
       const matchingApptsToRevoke = rawAppointments.filter((a) => {
         const matchesWeekly =
@@ -2809,23 +2890,43 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
               : a
           )
         );
-        for (const appt of matchingApptsToRevoke) {
-          persistAsync(
-            () => firestoreAppointmentRepository.revoke(activeChurch.id, appt.id, actorUid, reason),
-            'Failed to update appointment revocation status'
-          );
-        }
       }
 
-      pushToast(
-        targetType === 'weekly' ? 'Weekly leader appointment revoked' : 'Guest leader removed',
-        updatedSvc.title,
-        'info'
-      );
+      if (persistenceEnabled && actorUid) {
+        void callAuthorityEndpoint(
+          `/api/authority/services/${encodeURIComponent(serviceId)}/appointments/revoke`,
+          {
+            churchId: activeChurch.id,
+            targetType,
+            ...(guestLeaderId ? { guestLeaderId } : {}),
+            reason,
+          },
+          'Failed to revoke service appointment'
+        ).then((res) => {
+          if (!res.ok) {
+            setAllServices(prevServicesSnapshot);
+            setAllAppointments(prevAppointmentsSnapshot);
+            return;
+          }
+          pushToast(
+            targetType === 'weekly' ? 'Weekly leader appointment revoked' : 'Guest leader removed',
+            updatedSvc.title,
+            'info'
+          );
+        });
+      } else {
+        pushToast(
+          targetType === 'weekly' ? 'Weekly leader appointment revoked' : 'Guest leader removed',
+          updatedSvc.title,
+          'info'
+        );
+      }
     },
     [
       rawServices,
       rawMonthlyPlans,
+      allServices,
+      allAppointments,
       capabilities.canRevokeDelegations,
       effectivePermanentPosition,
       actorUid,
@@ -2835,7 +2936,8 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       recordDeniedAuthorityAction,
       getLeaderById,
       activeChurch.id,
-      persistAsync,
+      persistenceEnabled,
+      callAuthorityEndpoint,
       pushToast,
     ]
   );
@@ -2879,6 +2981,10 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         return;
       }
 
+      const prevAppointmentsSnapshot = allAppointments;
+      const prevPlansSnapshot = allMonthlyPlans;
+      const prevServicesSnapshot = allServices;
+
       const todayIso = new Date().toISOString().slice(0, 10);
       setAllAppointments((prev) =>
         prev.map((a) => {
@@ -2908,7 +3014,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         })
       );
 
-      // Sync linked plan/service slot in BOTH local state and Firestore when revoking or cancelling an active appointment
       if (status !== 'Completed') {
         if (
           targetAppt.appointmentType === TemporaryAppointmentType.MonthlyServiceLeader &&
@@ -2926,16 +3031,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
               allowGuestAppointmentByMonthlyLeader: false,
             };
             setAllMonthlyPlans((prev) => prev.map((p) => (p.id === planSnap.id ? planSnap : p)));
-            persistAsync(
-              () =>
-                firestoreServicePlanRepository.upsertPlan(activeChurch.id, planSnap, {
-                  actorUid,
-                  action: 'MONTHLY_LEADER_CLEARED',
-                  targetUid: targetAppt.targetUid || '',
-                  summary: `Cleared Monthly Service Leader slot on plan ${planSnap.month}/${planSnap.year} after appointment ${status.toLowerCase()}.`,
-                }),
-              'Failed to sync monthly plan clearance'
-            );
           }
         } else if (
           targetAppt.appointmentType === TemporaryAppointmentType.WeeklyServiceLeader &&
@@ -2952,16 +3047,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
               appointmentStatus: 'Unassigned',
             };
             setAllServices((prev) => prev.map((s) => (s.id === svcSnap.id ? svcSnap : s)));
-            persistAsync(
-              () =>
-                firestoreServicePlanRepository.upsertService(activeChurch.id, svcSnap, {
-                  actorUid,
-                  action: 'WEEKLY_LEADER_CLEARED',
-                  targetUid: targetAppt.targetUid || '',
-                  summary: `Cleared Weekly Service Leader slot on "${svcSnap.title}" after appointment ${status.toLowerCase()}.`,
-                }),
-              'Failed to sync service leader clearance'
-            );
           }
         } else if (
           targetAppt.appointmentType === TemporaryAppointmentType.GuestLeader &&
@@ -2983,72 +3068,47 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
               ),
             };
             setAllServices((prev) => prev.map((s) => (s.id === svcSnap.id ? svcSnap : s)));
-            persistAsync(
-              () =>
-                firestoreServicePlanRepository.upsertService(activeChurch.id, svcSnap, {
-                  actorUid,
-                  action: 'GUEST_LEADER_CLEARED',
-                  targetUid: targetAppt.targetUid || '',
-                  summary: `Removed Guest Leader ${targetAppt.targetLeaderName} from "${svcSnap.title}" after appointment ${status.toLowerCase()}.`,
-                }),
-              'Failed to revoke Guest service access'
-            );
           }
         }
       }
 
-      if (status === 'Revoked') {
-        persistAsync(
-          () =>
-            firestoreAppointmentRepository.revoke(
-              activeChurch.id,
-              appointmentId,
-              actorUid,
-              reason || 'Revoked by church leadership'
-            ),
-          'Failed to revoke appointment'
-        );
-      } else if (status === 'Cancelled') {
-        persistAsync(
-          () =>
-            firestoreAppointmentRepository.cancel(
-              activeChurch.id,
-              appointmentId,
-              actorUid,
-              reason || 'Cancelled by church leadership'
-            ),
-          'Failed to cancel appointment'
-        );
+      if (persistenceEnabled && actorUid) {
+        void callAuthorityEndpoint(
+          `/api/authority/appointments/${encodeURIComponent(appointmentId)}/status`,
+          {
+            churchId: activeChurch.id,
+            status,
+            reason,
+          },
+          `Failed to ${status.toLowerCase()} appointment`
+        ).then((res) => {
+          if (!res.ok) {
+            setAllAppointments(prevAppointmentsSnapshot);
+            setAllMonthlyPlans(prevPlansSnapshot);
+            setAllServices(prevServicesSnapshot);
+            return;
+          }
+          pushToast(`Appointment ${status.toLowerCase()}`, targetAppt.targetLeaderName, 'info');
+        });
       } else {
-        persistAsync(
-          () =>
-            firestoreAppointmentRepository.upsert(
-              activeChurch.id,
-              { ...targetAppt, status: 'Completed', updatedAt: new Date().toISOString() },
-              {
-                actorUid,
-                action: 'APPOINTMENT_COMPLETED',
-                targetUid: targetAppt.targetUid,
-                summary: `Marked ${targetAppt.appointmentType} for ${targetAppt.targetLeaderName} as Completed.`,
-              }
-            ),
-          'Failed to complete appointment'
-        );
+        pushToast(`Appointment ${status.toLowerCase()}`, targetAppt.targetLeaderName, 'info');
       }
-
-      pushToast(`Appointment ${status.toLowerCase()}`, targetAppt.targetLeaderName, 'info');
     },
     [
       rawAppointments,
       rawMonthlyPlans,
       rawServices,
+      allAppointments,
+      allMonthlyPlans,
+      allServices,
       effectivePermanentPosition,
       actorUid,
       currentDemoLeader?.id,
       rawDelegations,
       recordDeniedAuthorityAction,
       getLeaderById,
-      persistAsync,
+      persistenceEnabled,
+      callAuthorityEndpoint,
       activeChurch.id,
       pushToast,
     ]
@@ -3130,9 +3190,11 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         }
       }
 
+      const prevDelegationsSnapshot = allDelegations;
       const nowIso = new Date().toISOString();
+      const tempDelegationId = makeId('del');
       const record: DelegationRecord = {
-        id: makeId('del'),
+        id: tempDelegationId,
         churchId: activeChurch.id,
         delegatorLeaderId: currentDemoLeader?.id || actorUid || 'overseer',
         delegatorUid: actorUid || 'overseer',
@@ -3157,43 +3219,58 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       };
 
       setAllDelegations((prev) => [record, ...prev]);
-      persistAsync(
-        () =>
-          firestoreDelegationRepository.upsert(activeChurch.id, record, {
-            actorUid,
-            action: 'DELEGATION_CREATED',
-            targetUid: record.delegateeUid || '',
-            summary: `Delegated ${record.authorities.join(', ')} to ${record.delegateeName} (${record.scopeLabel}).`,
-          }),
-        'Failed to save delegation record'
-      );
 
-      appendActivityAndNotification(
-        {
-          type: 'appointment',
-          title: `Authority Delegated to ${delegatee.fullName}`,
-          detail: `${record.scopeLabel} · Valid ${record.startDate} to ${record.expiryDate}`,
-          actorName: actorDisplayName,
-          timestamp: 'Just now',
-          route: 'leadership',
-        },
-        delegatee.linkedUid
-          ? {
-              category: 'Appointments',
-              title: 'Authority Delegated',
-              message: `${actorDisplayName} delegated scoped authority (${record.scopeLabel}) through ${record.expiryDate}.`,
-              targetRoute: 'leadership',
-              targetRecordId: record.id,
-              recipientUid: delegatee.linkedUid,
-            }
-          : undefined
-      );
+      const finalizeDelegationEffects = (savedRecord: DelegationRecord) => {
+        appendActivityAndNotification(
+          {
+            type: 'appointment',
+            title: `Authority Delegated to ${delegatee.fullName}`,
+            detail: `${savedRecord.scopeLabel} · Valid ${savedRecord.startDate} to ${savedRecord.expiryDate}`,
+            actorName: actorDisplayName,
+            timestamp: 'Just now',
+            route: 'leadership',
+          },
+          delegatee.linkedUid
+            ? {
+                category: 'Appointments',
+                title: 'Authority Delegated',
+                message: `${actorDisplayName} delegated scoped authority (${savedRecord.scopeLabel}) through ${savedRecord.expiryDate}.`,
+                targetRoute: 'leadership',
+                targetRecordId: savedRecord.id,
+                recipientUid: delegatee.linkedUid,
+              }
+            : undefined
+        );
+        pushToast('Delegation issued', `${delegatee.fullName} · ${savedRecord.scopeLabel}`);
+      };
 
-      pushToast('Delegation issued', `${delegatee.fullName} · ${record.scopeLabel}`);
+      if (persistenceEnabled && actorUid) {
+        void callAuthorityEndpoint<DelegationRecord>(
+          '/api/authority/delegations',
+          parsed.data as unknown as Record<string, unknown>,
+          'Failed to save delegation record'
+        ).then((res) => {
+          if (!res.ok) {
+            setAllDelegations(prevDelegationsSnapshot);
+            return;
+          }
+          const saved = res.data || record;
+          if (res.data) {
+            setAllDelegations((prev) =>
+              prev.map((d) => (d.id === tempDelegationId ? res.data! : d))
+            );
+          }
+          finalizeDelegationEffects(saved);
+        });
+      } else {
+        finalizeDelegationEffects(record);
+      }
+
       return { ok: true, delegation: record };
     },
     [
       activeChurch.id,
+      allDelegations,
       getLeaderById,
       recordDeniedAuthorityAction,
       pushToast,
@@ -3204,7 +3281,8 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       rawMonthlyPlans,
       rawAppointments,
       actorDisplayName,
-      persistAsync,
+      persistenceEnabled,
+      callAuthorityEndpoint,
       appendActivityAndNotification,
     ]
   );
@@ -3226,6 +3304,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         return;
       }
 
+      const prevDelegationsSnapshot = allDelegations;
       const todayIso = new Date().toISOString().slice(0, 10);
       setAllDelegations((prev) =>
         prev.map((d) =>
@@ -3241,30 +3320,47 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         )
       );
 
-      persistAsync(
-        () => firestoreDelegationRepository.revoke(activeChurch.id, delegationId, actorUid, reason),
-        'Failed to revoke delegation'
-      );
+      const finalizeRevokeDelegation = () => {
+        appendActivityAndNotification({
+          type: 'appointment',
+          title: `Delegation Revoked: ${target.delegateeName}`,
+          detail: `${target.scopeLabel} · ${reason}`,
+          actorName: actorDisplayName,
+          timestamp: 'Just now',
+          route: 'leadership',
+        });
+        pushToast('Delegation revoked immediately', target.delegateeName, 'info');
+      };
 
-      appendActivityAndNotification({
-        type: 'appointment',
-        title: `Delegation Revoked: ${target.delegateeName}`,
-        detail: `${target.scopeLabel} · ${reason}`,
-        actorName: actorDisplayName,
-        timestamp: 'Just now',
-        route: 'leadership',
-      });
-
-      pushToast('Delegation revoked immediately', target.delegateeName, 'info');
+      if (persistenceEnabled && actorUid) {
+        void callAuthorityEndpoint(
+          `/api/authority/delegations/${encodeURIComponent(delegationId)}/revoke`,
+          {
+            churchId: activeChurch.id,
+            reason,
+          },
+          'Failed to revoke delegation'
+        ).then((res) => {
+          if (!res.ok) {
+            setAllDelegations(prevDelegationsSnapshot);
+            return;
+          }
+          finalizeRevokeDelegation();
+        });
+      } else {
+        finalizeRevokeDelegation();
+      }
     },
     [
       rawDelegations,
+      allDelegations,
       effectivePermanentPosition,
       actorUid,
       currentDemoLeader?.id,
       recordDeniedAuthorityAction,
       pushToast,
-      persistAsync,
+      persistenceEnabled,
+      callAuthorityEndpoint,
       activeChurch.id,
       appendActivityAndNotification,
       actorDisplayName,
@@ -3275,7 +3371,18 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     (serviceId: string, updates: Partial<WeeklyService>) => {
       const currentSvc = rawServices.find((s) => s.id === serviceId);
       if (!currentSvc) return;
-      const svcSnap: WeeklyService = { ...currentSvc, ...updates };
+      const {
+        monthlyLeaderId: _ignoredMonthlyLeaderId,
+        monthlyLeaderUid: _ignoredMonthlyLeaderUid,
+        weeklyLeaderId: _ignoredWeeklyLeaderId,
+        weeklyLeaderUid: _ignoredWeeklyLeaderUid,
+        guestLeaderIds: _ignoredGuestLeaderIds,
+        guestLeaderUids: _ignoredGuestLeaderUids,
+        appointmentStatus: _ignoredAppointmentStatus,
+        ...nonAuthorityUpdates
+      } = updates;
+      if (Object.keys(nonAuthorityUpdates).length === 0) return;
+      const svcSnap: WeeklyService = { ...currentSvc, ...nonAuthorityUpdates };
       setAllServices((prev) => prev.map((s) => (s.id === serviceId ? svcSnap : s)));
       persistAsync(
         () =>

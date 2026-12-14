@@ -1413,25 +1413,14 @@ service cloud.firestore {
           && incoming().uid == existing().uid
           && incoming().churchId == existing().churchId
           && incoming().joinedAt == existing().joinedAt
+          && incoming().permanentPosition == existing().permanentPosition
+          && incoming().status == existing().status
           && incoming().updatedAt == request.time
-          && (
-            incoming().permanentPosition == existing().permanentPosition
-            || (
-              existing().permanentPosition != 'Church Overseer'
-              && incoming().permanentPosition != 'Church Overseer'
-            )
-          )
-          && (
-            existing().permanentPosition != 'Church Overseer'
-            || incoming().status == 'Active'
-          )
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'churchName',
             'churchShortName',
             'churchCity',
             'churchCountry',
-            'permanentPosition',
-            'status',
             'updatedAt'
           ]);
 
@@ -1546,25 +1535,14 @@ service cloud.firestore {
           && incoming().uid == existing().uid
           && incoming().churchId == existing().churchId
           && incoming().joinedAt == existing().joinedAt
+          && incoming().permanentPosition == existing().permanentPosition
+          && incoming().status == existing().status
+          && incoming().appointedByUid == existing().appointedByUid
           && incoming().updatedAt == request.time
-          && (
-            incoming().permanentPosition == existing().permanentPosition
-            || (
-              existing().permanentPosition != 'Church Overseer'
-              && incoming().permanentPosition != 'Church Overseer'
-            )
-          )
-          && (
-            existing().permanentPosition != 'Church Overseer'
-            || incoming().status == 'Active'
-          )
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'firstName',
             'lastName',
             'displayName',
-            'permanentPosition',
-            'status',
-            'appointedByUid',
             'updatedAt'
           ]);
 
@@ -1649,22 +1627,19 @@ service cloud.firestore {
           && incoming().churchId == existing().churchId
           && incoming().createdAt == existing().createdAt
           && incoming().createdByUid == existing().createdByUid
+          && incoming().permanentPosition == existing().permanentPosition
+          && incoming().isGuest == existing().isGuest
+          && incoming().activeStatus == existing().activeStatus
+          && incoming().assignmentHistory == existing().assignmentHistory
+          && ((!('linkedUid' in existing()) && !('linkedUid' in incoming())) || ('linkedUid' in existing() && 'linkedUid' in incoming() && incoming().linkedUid == existing().linkedUid))
           && incoming().updatedAt == request.time
           && (
             (
-              isChurchOverseer(churchId)
-              && (
-                incoming().permanentPosition == existing().permanentPosition
-                || (
-                  existing().permanentPosition != 'Church Overseer'
-                  && incoming().permanentPosition != 'Church Overseer'
-                )
-              )
-            )
-            || (
               isOverseerOrAssistantPastor(churchId)
-              && existing().permanentPosition != 'Church Overseer'
-              && incoming().permanentPosition == existing().permanentPosition
+              && (
+                isChurchOverseer(churchId)
+                || existing().permanentPosition != 'Church Overseer'
+              )
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'fullName',
                 'email',
@@ -1677,18 +1652,6 @@ service cloud.firestore {
                 'responsibilities',
                 'bio',
                 'joinedDate',
-                'activeStatus',
-                'assignmentHistory',
-                'updatedAt',
-                'updatedByUid'
-              ])
-            )
-            || (
-              isSeniorLeadership(churchId)
-              && existing().permanentPosition != 'Church Overseer'
-              && incoming().diff(existing()).affectedKeys().hasOnly([
-                'assignmentHistory',
-                'groupIds',
                 'updatedAt',
                 'updatedByUid'
               ])
@@ -1805,6 +1768,10 @@ service cloud.firestore {
           && isValidId(planId)
           && isChurchOverseer(churchId)
           && isValidMonthlyServicePlan(incoming(), churchId, planId)
+          && (!('monthlyLeaderId' in incoming()) || incoming().monthlyLeaderId == '')
+          && (!('monthlyLeaderUid' in incoming()) || incoming().monthlyLeaderUid == '')
+          && incoming().delegatedWeeklyAuthority == false
+          && incoming().allowGuestAppointmentByMonthlyLeader == false
           && incoming().createdByUid == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
@@ -1818,8 +1785,25 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().createdByUid == existing().createdByUid
           && incoming().updatedAt == request.time
+          && !incoming().diff(existing()).affectedKeys().hasAny([
+            'monthlyLeaderId',
+            'monthlyLeaderUid',
+            'delegatedWeeklyAuthority',
+            'allowGuestAppointmentByMonthlyLeader'
+          ])
           && (
-            isChurchOverseer(churchId)
+            (
+              isChurchOverseer(churchId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'theme',
+                'notes',
+                'history',
+                'publicationStatus',
+                'publishedAt',
+                'updatedAt',
+                'updatedByUid'
+              ])
+            )
             || (
               isAssignedMonthlyLeaderForPlan(churchId, planId)
               && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -1845,136 +1829,16 @@ service cloud.firestore {
         allow list: if isNonGuestMember(churchId)
           || (isActiveMember(churchId) && existing().appointmentType == 'Guest Leader' && 'targetUid' in existing() && existing().targetUid == request.auth.uid);
 
-        allow create: if isEmailVerified()
-          && isValidId(churchId)
-          && isValidId(appointmentId)
-          && isValidLeadershipAppointment(incoming(), churchId, appointmentId)
-          && incoming().appointedByUid == request.auth.uid
-          && incoming().createdByUid == request.auth.uid
-          && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
-          && (
-            isChurchOverseer(churchId)
-            || (
-              incoming().appointmentType == 'Weekly Service Leader'
-              && 'planId' in incoming()
-              && hasDelegatedWeeklyAuthorityForPlan(churchId, incoming().planId)
-            )
-            || (
-              incoming().appointmentType == 'Guest Leader'
-              && 'planId' in incoming()
-              && hasGuestAuthorityForPlan(churchId, incoming().planId)
-            )
-          );
-
-        allow update: if isEmailVerified()
-          && isValidId(churchId)
-          && isValidId(appointmentId)
-          && isValidLeadershipAppointment(incoming(), churchId, appointmentId)
-          && incoming().id == existing().id
-          && incoming().churchId == existing().churchId
-          && incoming().appointmentType == existing().appointmentType
-          && incoming().targetLeaderId == existing().targetLeaderId
-          && incoming().appointedByUid == existing().appointedByUid
-          && ((!('planId' in existing()) && !('planId' in incoming())) || ('planId' in existing() && 'planId' in incoming() && incoming().planId == existing().planId))
-          && ((!('serviceId' in existing()) && !('serviceId' in incoming())) || ('serviceId' in existing() && 'serviceId' in incoming() && incoming().serviceId == existing().serviceId))
-          && incoming().createdAt == existing().createdAt
-          && incoming().createdByUid == existing().createdByUid
-          && incoming().updatedAt == request.time
-          && (existing().status == 'Active' || incoming().status == existing().status)
-          && (
-            isChurchOverseer(churchId)
-            || (
-              existing().appointmentType == 'Weekly Service Leader'
-              && 'planId' in existing()
-              && hasDelegatedWeeklyAuthorityForPlan(churchId, existing().planId)
-            )
-            || (
-              existing().appointmentType == 'Guest Leader'
-              && 'planId' in existing()
-              && hasGuestAuthorityForPlan(churchId, existing().planId)
-            )
-          );
-
-        allow delete: if false;
+        // Temporary appointments are governed exclusively by verified server transactions (/api/authority/*).
+        allow create, update, delete: if false;
       }
 
       match /delegations/{delegationId} {
         allow get: if isValidId(churchId) && isValidId(delegationId) && isNonGuestMember(churchId);
         allow list: if isNonGuestMember(churchId);
 
-        allow create: if isEmailVerified()
-          && isValidId(churchId)
-          && isValidId(delegationId)
-          && isValidDelegationRecord(incoming(), churchId, delegationId)
-          && incoming().delegatorUid == request.auth.uid
-          && incoming().createdByUid == request.auth.uid
-          && incoming().status == 'Active'
-          && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
-          && (
-            (
-              isChurchOverseer(churchId)
-              && (
-                incoming().canSubdelegate == false
-                || incoming().overseerApprovedSubdelegation == true
-              )
-            )
-            || (
-              isOverseerOrAssistantPastor(churchId)
-              && !(incoming().authority in ['APPOINT_WEEKLY_LEADERS', 'APPOINT_GUEST_LEADERS', 'MANAGE_SERVICE_SCHEDULE'])
-              && !incoming().authorities.hasAny(['APPOINT_WEEKLY_LEADERS', 'APPOINT_GUEST_LEADERS', 'MANAGE_SERVICE_SCHEDULE'])
-              && incoming().canSubdelegate == false
-              && incoming().overseerApprovedSubdelegation == false
-            )
-          );
-
-        allow update: if isEmailVerified()
-          && isValidId(churchId)
-          && isValidId(delegationId)
-          && isValidDelegationRecord(incoming(), churchId, delegationId)
-          && incoming().id == existing().id
-          && incoming().churchId == existing().churchId
-          && incoming().delegatorUid == existing().delegatorUid
-          && incoming().delegatorLeaderId == existing().delegatorLeaderId
-          && incoming().delegateeLeaderId == existing().delegateeLeaderId
-          && incoming().authority == existing().authority
-          && incoming().authorities == existing().authorities
-          && incoming().scopeType == existing().scopeType
-          && ((!('scopeId' in existing()) && !('scopeId' in incoming())) || ('scopeId' in existing() && 'scopeId' in incoming() && incoming().scopeId == existing().scopeId))
-          && incoming().startDate == existing().startDate
-          && incoming().createdAt == existing().createdAt
-          && incoming().createdByUid == existing().createdByUid
-          && incoming().updatedAt == request.time
-          && existing().status == 'Active'
-          && (
-            (
-              isChurchOverseer(churchId)
-              && incoming().status in ['Active', 'Revoked', 'Expired']
-              && (
-                incoming().canSubdelegate == false
-                || incoming().overseerApprovedSubdelegation == true
-              )
-            )
-            || (
-              isNonGuestMember(churchId)
-              && existing().delegatorUid == request.auth.uid
-              && incoming().status == 'Revoked'
-              && incoming().revokedByUid == request.auth.uid
-              && incoming().canSubdelegate == existing().canSubdelegate
-              && incoming().overseerApprovedSubdelegation == existing().overseerApprovedSubdelegation
-              && incoming().diff(existing()).affectedKeys().hasOnly([
-                'status',
-                'revokedAt',
-                'revokedByUid',
-                'revocationReason',
-                'updatedAt',
-                'updatedByUid'
-              ])
-            )
-          );
-
-        allow delete: if false;
+        // Authority delegations are governed exclusively by verified server transactions (/api/authority/*).
+        allow create, update, delete: if false;
       }
 
       match /services/{serviceId} {
@@ -1994,25 +1858,25 @@ service cloud.firestore {
           && incoming().createdByUid == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
+          && (!('weeklyLeaderId' in incoming()) || incoming().weeklyLeaderId == '')
+          && (!('weeklyLeaderUid' in incoming()) || incoming().weeklyLeaderUid == '')
+          && incoming().guestLeaderIds.size() == 0
+          && (!('guestLeaderUids' in incoming()) || incoming().guestLeaderUids.size() == 0)
+          && incoming().appointmentStatus == 'Unassigned'
+          && (
+            (
+              (!('monthlyLeaderId' in incoming()) || incoming().monthlyLeaderId == '')
+              && (!('monthlyLeaderUid' in incoming()) || incoming().monthlyLeaderUid == '')
+            )
+            || (
+              exists(planPath(churchId, incoming().monthlyPlanId))
+              && incoming().monthlyLeaderId == get(planPath(churchId, incoming().monthlyPlanId)).data.get('monthlyLeaderId', '')
+              && (!('monthlyLeaderUid' in incoming()) || incoming().monthlyLeaderUid == get(planPath(churchId, incoming().monthlyPlanId)).data.get('monthlyLeaderUid', ''))
+            )
+          )
           && (
             isChurchOverseer(churchId)
-            || (
-              isAssignedMonthlyLeaderForPlan(churchId, incoming().monthlyPlanId)
-              && (
-                (
-                  (!('weeklyLeaderId' in incoming()) || incoming().weeklyLeaderId == '')
-                  && (!('weeklyLeaderUid' in incoming()) || incoming().weeklyLeaderUid == '')
-                )
-                || hasDelegatedWeeklyAuthorityForPlan(churchId, incoming().monthlyPlanId)
-              )
-              && (
-                (
-                  incoming().guestLeaderIds.size() == 0
-                  && (!('guestLeaderUids' in incoming()) || incoming().guestLeaderUids.size() == 0)
-                )
-                || hasGuestAuthorityForPlan(churchId, incoming().monthlyPlanId)
-              )
-            )
+            || isAssignedMonthlyLeaderForPlan(churchId, incoming().monthlyPlanId)
           );
 
         allow update: if isEmailVerified()
@@ -2025,20 +1889,18 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().createdByUid == existing().createdByUid
           && incoming().updatedAt == request.time
+          && !incoming().diff(existing()).affectedKeys().hasAny([
+            'monthlyLeaderId',
+            'monthlyLeaderUid',
+            'weeklyLeaderId',
+            'weeklyLeaderUid',
+            'guestLeaderIds',
+            'guestLeaderUids',
+            'appointmentStatus'
+          ])
           && (
             isChurchOverseer(churchId)
-            || (
-              isAssignedMonthlyLeaderForPlan(churchId, existing().monthlyPlanId)
-              && !incoming().diff(existing()).affectedKeys().hasAny(['monthlyLeaderId', 'monthlyLeaderUid'])
-              && (
-                !incoming().diff(existing()).affectedKeys().hasAny(['weeklyLeaderId', 'weeklyLeaderUid'])
-                || hasDelegatedWeeklyAuthorityForPlan(churchId, existing().monthlyPlanId)
-              )
-              && (
-                !incoming().diff(existing()).affectedKeys().hasAny(['guestLeaderIds', 'guestLeaderUids'])
-                || hasGuestAuthorityForPlan(churchId, existing().monthlyPlanId)
-              )
-            )
+            || isAssignedMonthlyLeaderForPlan(churchId, existing().monthlyPlanId)
             || (
               isNonGuestMember(churchId)
               && 'weeklyLeaderUid' in existing()
@@ -2048,7 +1910,6 @@ service cloud.firestore {
                 'checklist',
                 'assignedGroupIds',
                 'status',
-                'appointmentStatus',
                 'updatedAt',
                 'updatedByUid'
               ])

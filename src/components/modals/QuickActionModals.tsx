@@ -564,12 +564,17 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
                 setError('Please select a leader.');
                 return;
               }
-              const plan = ensureMonthlyPlan(planMonth, planYear);
+              const plan = ensureMonthlyPlan(planMonth, planYear, undefined, { deferPersist: true });
               const result = appointMonthlyLeader(
                 plan.id,
                 monthlyLeaderId,
                 delegateWeekly,
-                allowGuestByMonthly
+                allowGuestByMonthly,
+                {
+                  month: plan.month,
+                  year: plan.year,
+                  theme: plan.theme,
+                }
               );
               if (!result.ok) {
                 setError(result.error || 'Unable to appoint Monthly Service Leader.');

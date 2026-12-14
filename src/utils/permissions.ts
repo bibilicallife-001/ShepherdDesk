@@ -516,7 +516,8 @@ export function canDelegateAuthority(params: {
     return { allowed: true };
   }
 
-  // Without Overseer delegation, senior pastors/ministers cannot delegate Overseer-reserved governance powers
+  // Without Overseer delegation, only senior pastoral roles (Assistant Pastor / Minister) may delegate
+  // non-governance operational authorities within explicit role and scope bounds.
   if (
     authority === 'APPOINT_WEEKLY_LEADERS' ||
     authority === 'APPOINT_GUEST_LEADERS' ||
@@ -528,19 +529,16 @@ export function canDelegateAuthority(params: {
     };
   }
 
-  const baseCaps = getRoleCapabilities(permanentPosition as unknown as DemoRole);
-  const ownsAuthorityByRole =
-    (authority === 'MANAGE_GROUP_ACTIVITIES' && baseCaps.canManageGroups) ||
-    (authority === 'ASSIGN_TASKS' && baseCaps.canAssignTasks) ||
-    (authority === 'CREATE_EVENTS' && baseCaps.canCreateEvents) ||
-    (authority === 'SCHEDULE_MEETINGS' && baseCaps.canManageMeetings) ||
-    (authority === 'PUBLISH_ANNOUNCEMENTS' && baseCaps.canPublishAnnouncements) ||
-    (authority === 'VIEW_REPORTS' && baseCaps.canViewReports);
-
-  if (!ownsAuthorityByRole) {
+  // Note: Task assignment capability (canAssignTasks for Group/Team Leaders) does NOT grant
+  // authority to issue formal DelegationRecord grants.
+  if (
+    permanentPosition !== PermanentPosition.AssistantPastor &&
+    permanentPosition !== PermanentPosition.Minister
+  ) {
     return {
       allowed: false,
-      reason: 'You cannot delegate an authority outside your own permitted role and scope.',
+      reason:
+        'Only the Church Overseer, Assistant Pastor, or Minister (within permitted scope) may issue authority delegations.',
     };
   }
 
@@ -548,6 +546,44 @@ export function canDelegateAuthority(params: {
     return {
       allowed: false,
       reason: 'Church-wide delegation requires Church Overseer or Assistant Pastor authority.',
+    };
+  }
+
+  const baseCaps = getRoleCapabilities(permanentPosition as unknown as DemoRole);
+  const roleAllowedAuthorities: Record<
+    PermanentPosition.AssistantPastor | PermanentPosition.Minister,
+    Set<DelegatedAuthority>
+  > = {
+    [PermanentPosition.AssistantPastor]: new Set<DelegatedAuthority>([
+      'MANAGE_GROUP_ACTIVITIES',
+      'ASSIGN_TASKS',
+      'CREATE_EVENTS',
+      'SCHEDULE_MEETINGS',
+      'PUBLISH_ANNOUNCEMENTS',
+      'VIEW_REPORTS',
+    ]),
+    [PermanentPosition.Minister]: new Set<DelegatedAuthority>([
+      'MANAGE_GROUP_ACTIVITIES',
+      'ASSIGN_TASKS',
+      'CREATE_EVENTS',
+      'SCHEDULE_MEETINGS',
+      'VIEW_REPORTS',
+    ]),
+  };
+
+  const ownsAuthorityByRole =
+    roleAllowedAuthorities[permanentPosition].has(authority) &&
+    ((authority === 'MANAGE_GROUP_ACTIVITIES' && baseCaps.canManageGroups) ||
+      (authority === 'ASSIGN_TASKS' && baseCaps.canAssignTasks) ||
+      (authority === 'CREATE_EVENTS' && baseCaps.canCreateEvents) ||
+      (authority === 'SCHEDULE_MEETINGS' && baseCaps.canManageMeetings) ||
+      (authority === 'PUBLISH_ANNOUNCEMENTS' && baseCaps.canPublishAnnouncements) ||
+      (authority === 'VIEW_REPORTS' && baseCaps.canViewReports));
+
+  if (!ownsAuthorityByRole) {
+    return {
+      allowed: false,
+      reason: 'You cannot delegate an authority outside your own permitted role and scope.',
     };
   }
 

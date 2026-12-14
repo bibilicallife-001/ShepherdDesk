@@ -25,7 +25,9 @@ import {
   delegationRevokeSchema,
   findWeeklyServiceLeaderConflict,
   isDateInMonthYear,
+  monthlyPlanDelegationRevokeSchema,
   permanentPositionUpdateSchema,
+  serviceAppointmentRevokeSchema,
 } from '../utils/validation';
 import {
   getAdminFirestore,
@@ -157,13 +159,14 @@ async function restGetDocument(relativePath: string, idToken: string): Promise<R
   return snap ? snap.data : null;
 }
 
-export async function restListCollection(
+export async function restListCollectionWithMeta(
   relativeCollectionPath: string,
   idToken: string
-): Promise<Array<Record<string, unknown>>> {
-  const docs: Array<Record<string, unknown>> = [];
+): Promise<RestDocumentSnapshot[]> {
+  const docs: RestDocumentSnapshot[] = [];
   let pageToken = '';
-  for (let page = 0; page < 10; page += 1) {
+  const maxPages = 20;
+  for (let page = 0; page < maxPages; page += 1) {
     const qs = pageToken
       ? `?pageSize=100&pageToken=${encodeURIComponent(pageToken)}`
       : '?pageSize=100';
@@ -183,16 +186,34 @@ export async function restListCollection(
       );
     }
     const json = (await res.json()) as {
-      documents?: Array<{ fields?: Record<string, Record<string, unknown>> }>;
+      documents?: Array<{ fields?: Record<string, Record<string, unknown>>; updateTime?: string }>;
       nextPageToken?: string;
     };
     for (const doc of json.documents || []) {
-      docs.push(fromFirestoreDoc(doc));
+      docs.push({
+        data: fromFirestoreDoc(doc),
+        updateTime: doc.updateTime,
+      });
     }
-    if (!json.nextPageToken) break;
+    if (!json.nextPageToken) {
+      return docs;
+    }
     pageToken = json.nextPageToken;
   }
-  return docs;
+
+  throw new OnboardingApiError(
+    502,
+    'FIRESTORE_LIST_TRUNCATED',
+    'Authority verification could not load the complete church collection safely.'
+  );
+}
+
+export async function restListCollection(
+  relativeCollectionPath: string,
+  idToken: string
+): Promise<Array<Record<string, unknown>>> {
+  const docs = await restListCollectionWithMeta(relativeCollectionPath, idToken);
+  return docs.map((d) => d.data);
 }
 
 async function restCommitWrites(
@@ -322,34 +343,66 @@ async function recordDeniedAttempt(
   }
 }
 
+function requireRestUpdateTime(
+  updateTime: string | undefined,
+  label: string
+): { updateTime: string } {
+  if (!updateTime) {
+    throw new OnboardingApiError(
+      409,
+      'CONCURRENT_CONFLICT',
+      `Missing concurrency token for ${label}. Please refresh and try again.`
+    );
+  }
+  return { updateTime };
+}
+
+/**
+ * Loads church authority context via caller-token Firestore REST when Admin IAM is unavailable.
+ * Note: Firestore REST reads are not snapshot-isolated across multiple collections; write operations
+ * use `documents:commit` with `updateTime` preconditions on modified records and fail closed when
+ * required context or concurrency tokens are unavailable.
+ */
 async function loadChurchAuthorityContextViaRest(
   churchId: string,
   actorUid: string,
   rawToken: string
 ): Promise<{
   member: AuthoritativeMemberContext;
+  church: Record<string, unknown>;
   leaders: LeaderProfile[];
   plans: MonthlyServicePlan[];
   services: WeeklyService[];
   appointments: LeadershipAppointment[];
   delegations: DelegationRecord[];
   groups: Array<{ id: string }>;
+  leaderMetaById: Map<string, string | undefined>;
+  planMetaById: Map<string, string | undefined>;
+  serviceMetaById: Map<string, string | undefined>;
+  appointmentMetaById: Map<string, string | undefined>;
 }> {
-  const mDoc = await restGetDocument(`churches/${churchId}/members/${actorUid}`, rawToken);
+  const [mSnap, churchSnap] = await Promise.all([
+    restGetDocumentWithMeta(`churches/${churchId}/members/${actorUid}`, rawToken),
+    restGetDocumentWithMeta(`churches/${churchId}`, rawToken),
+  ]);
+  const mDoc = mSnap?.data;
   if (!mDoc || mDoc.status !== 'Active') {
     throw new OnboardingApiError(403, 'NOT_CHURCH_MEMBER', 'Active church membership is required.');
   }
+  if (!churchSnap) {
+    throw new OnboardingApiError(404, 'CHURCH_NOT_FOUND', 'Church workspace record was not found.');
+  }
 
-  const [leadersRaw, plansRaw, servicesRaw, apptsRaw, delegationsRaw, groupsRaw] = await Promise.all([
-    restListCollection(`churches/${churchId}/leaders`, rawToken),
-    restListCollection(`churches/${churchId}/monthlyPlans`, rawToken),
-    restListCollection(`churches/${churchId}/services`, rawToken),
-    restListCollection(`churches/${churchId}/appointments`, rawToken),
-    restListCollection(`churches/${churchId}/delegations`, rawToken),
-    restListCollection(`churches/${churchId}/groups`, rawToken),
+  const [leadersMeta, plansMeta, servicesMeta, apptsMeta, delegationsMeta, groupsMeta] = await Promise.all([
+    restListCollectionWithMeta(`churches/${churchId}/leaders`, rawToken),
+    restListCollectionWithMeta(`churches/${churchId}/monthlyPlans`, rawToken),
+    restListCollectionWithMeta(`churches/${churchId}/services`, rawToken),
+    restListCollectionWithMeta(`churches/${churchId}/appointments`, rawToken),
+    restListCollectionWithMeta(`churches/${churchId}/delegations`, rawToken),
+    restListCollectionWithMeta(`churches/${churchId}/groups`, rawToken),
   ]);
 
-  const leaders = leadersRaw as unknown as LeaderProfile[];
+  const leaders = leadersMeta.map((d) => d.data as unknown as LeaderProfile);
   const selfLeader = leaders.find((l) => l.linkedUid === actorUid);
 
   return {
@@ -361,12 +414,17 @@ async function loadChurchAuthorityContextViaRest(
       status: String(mDoc.status),
       leaderId: selfLeader?.id,
     },
+    church: churchSnap.data,
     leaders,
-    plans: plansRaw as unknown as MonthlyServicePlan[],
-    services: servicesRaw as unknown as WeeklyService[],
-    appointments: apptsRaw as unknown as LeadershipAppointment[],
-    delegations: delegationsRaw as unknown as DelegationRecord[],
-    groups: groupsRaw.map((g) => ({ id: String(g.id || '') })).filter((g) => Boolean(g.id)),
+    plans: plansMeta.map((d) => d.data as unknown as MonthlyServicePlan),
+    services: servicesMeta.map((d) => d.data as unknown as WeeklyService),
+    appointments: apptsMeta.map((d) => d.data as unknown as LeadershipAppointment),
+    delegations: delegationsMeta.map((d) => d.data as unknown as DelegationRecord),
+    groups: groupsMeta.map((g) => ({ id: String(g.data.id || '') })).filter((g) => Boolean(g.id)),
+    leaderMetaById: new Map(leadersMeta.map((d) => [String(d.data.id || ''), d.updateTime])),
+    planMetaById: new Map(plansMeta.map((d) => [String(d.data.id || ''), d.updateTime])),
+    serviceMetaById: new Map(servicesMeta.map((d) => [String(d.data.id || ''), d.updateTime])),
+    appointmentMetaById: new Map(apptsMeta.map((d) => [String(d.data.id || ''), d.updateTime])),
   };
 }
 
@@ -390,8 +448,14 @@ export function evaluateAppointmentPolicy(params: {
   actor: AuthoritativeMemberContext;
   appointmentType: TemporaryAppointmentType;
   targetLeader: LeaderProfile;
+  targetMemberStatus?: string;
   plan?: MonthlyServicePlan;
   service?: WeeklyService;
+  requestedPlanId?: string;
+  requestedMonth?: number;
+  requestedYear?: number;
+  requestedValidFrom?: string;
+  requestedValidUntil?: string;
   allServices: WeeklyService[];
   appointments: LeadershipAppointment[];
   delegations: DelegationRecord[];
@@ -401,8 +465,14 @@ export function evaluateAppointmentPolicy(params: {
     actor,
     appointmentType,
     targetLeader,
+    targetMemberStatus,
     plan,
     service,
+    requestedPlanId,
+    requestedMonth,
+    requestedYear,
+    requestedValidFrom,
+    requestedValidUntil,
     allServices,
     appointments,
     delegations,
@@ -432,11 +502,38 @@ export function evaluateAppointmentPolicy(params: {
         reason: 'Guest Leaders cannot be appointed as Monthly Service Leaders.',
       };
     }
+    if (targetLeader.activeStatus !== 'Active' || (targetMemberStatus !== undefined && targetMemberStatus !== 'Active')) {
+      return {
+        allowed: false,
+        code: 'APPOINTEE_INACTIVE',
+        reason: 'Monthly Service Leaders must be active church leaders.',
+      };
+    }
     if (!plan) {
       return {
         allowed: false,
         code: 'SCOPE_MISSING',
         reason: 'Monthly Service Leader appointments require an existing monthly plan in this church.',
+      };
+    }
+    if (
+      (requestedMonth !== undefined && requestedMonth !== plan.month) ||
+      (requestedYear !== undefined && requestedYear !== plan.year)
+    ) {
+      return {
+        allowed: false,
+        code: 'OUT_OF_MONTH_SCOPE',
+        reason: `Appointment month/year does not match the ${plan.month}/${plan.year} monthly plan.`,
+      };
+    }
+    if (
+      (requestedValidFrom && !isDateInMonthYear(requestedValidFrom, plan.month, plan.year)) ||
+      (requestedValidUntil && !isDateInMonthYear(requestedValidUntil, plan.month, plan.year))
+    ) {
+      return {
+        allowed: false,
+        code: 'OUT_OF_MONTH_SCOPE',
+        reason: `Monthly Service Leader dates must fall inside the ${plan.month}/${plan.year} cycle.`,
       };
     }
     return { allowed: true };
@@ -466,11 +563,25 @@ export function evaluateAppointmentPolicy(params: {
         reason: 'Visiting Guest Leaders cannot hold Weekly Service Leader appointments.',
       };
     }
+    if (targetLeader.activeStatus !== 'Active' || (targetMemberStatus !== undefined && targetMemberStatus !== 'Active')) {
+      return {
+        allowed: false,
+        code: 'APPOINTEE_INACTIVE',
+        reason: 'Weekly Service Leaders must be active church leaders.',
+      };
+    }
     if (!service || !plan) {
       return {
         allowed: false,
         code: 'SCOPE_MISSING',
         reason: 'Weekly Service Leader appointments require both a valid monthly plan and weekly service.',
+      };
+    }
+    if (requestedPlanId && requestedPlanId !== service.monthlyPlanId) {
+      return {
+        allowed: false,
+        code: 'SCOPE_MISMATCH',
+        reason: 'Provided monthly plan does not match the target service.',
       };
     }
     if (!isDateInMonthYear(service.date, plan.month, plan.year)) {
@@ -518,6 +629,36 @@ export function evaluateAppointmentPolicy(params: {
       allowed: false,
       code: 'SERVICE_REQUIRED',
       reason: 'Guest Leaders must be scoped to a specific service.',
+    };
+  }
+  if (requestedPlanId && requestedPlanId !== service.monthlyPlanId) {
+    return {
+      allowed: false,
+      code: 'SCOPE_MISMATCH',
+      reason: 'Provided monthly plan does not match the target service.',
+    };
+  }
+  if (targetMemberStatus !== undefined && targetMemberStatus !== 'Active') {
+    return {
+      allowed: false,
+      code: 'APPOINTEE_INACTIVE',
+      reason: 'Selected guest leader account membership is not active.',
+    };
+  }
+  const alreadyAssignedOnService =
+    (service.guestLeaderIds || []).includes(targetLeader.id) ||
+    appointments.some(
+      (a) =>
+        a.serviceId === service.id &&
+        a.appointmentType === TemporaryAppointmentType.GuestLeader &&
+        a.targetLeaderId === targetLeader.id &&
+        a.status === 'Active'
+    );
+  if (alreadyAssignedOnService) {
+    return {
+      allowed: false,
+      code: 'DUPLICATE_APPOINTMENT',
+      reason: 'Guest leader is already assigned to this service.',
     };
   }
   return { allowed: true };
@@ -788,6 +929,23 @@ export async function updatePermanentPositionOnServer(
     }
     const targetLeader = targetSnap.data as unknown as LeaderProfile;
 
+    if (
+      ctx.church.overseerUid &&
+      targetLeader.linkedUid === ctx.church.overseerUid &&
+      input.permanentPosition !== PermanentPosition.ChurchOverseer
+    ) {
+      const denialReason = 'Primary Church Overseer cannot be demoted through permanent position editing.';
+      await recordDeniedAttempt(
+        input.churchId,
+        caller.uid,
+        'leaders',
+        input.leaderId,
+        `Denied permanent position change to ${input.permanentPosition} for ${targetLeader.fullName}: ${denialReason}`,
+        rawToken
+      );
+      throw new OnboardingApiError(403, 'POSITION_CHANGE_DENIED', denialReason);
+    }
+
     const check = evaluatePermanentPositionPolicy({
       actorPosition: ctx.member.permanentPosition,
       targetLeader,
@@ -986,24 +1144,75 @@ export async function createTemporaryAppointmentOnServer(
         leaderId: selfLeaderSnap.docs[0]?.id,
       };
       const targetLeader = { id: targetLeaderSnap.id, ...targetLeaderSnap.data() } as LeaderProfile;
+      let targetMemberStatus: string | undefined;
+      if (targetLeader.linkedUid) {
+        const targetMemberSnap = await tx.get(
+          adminDb.doc(`churches/${input.churchId}/members/${targetLeader.linkedUid}`)
+        );
+        if (!targetMemberSnap.exists) {
+          throw new OnboardingApiError(
+            403,
+            'APPOINTEE_NOT_MEMBER',
+            'Selected leader is not a verified member of this church workspace.'
+          );
+        }
+        targetMemberStatus = String(targetMemberSnap.data()?.status || '');
+      }
+
       const allServices = servicesSnap.docs.map((d) => ({ id: d.id, ...d.data() } as WeeklyService));
       const allPlans = plansSnap.docs.map((d) => ({ id: d.id, ...d.data() } as MonthlyServicePlan));
       const allAppointments = apptsSnap.docs.map((d) => ({ id: d.id, ...d.data() } as LeadershipAppointment));
       const allDelegations = delegationsSnap.docs.map((d) => ({ id: d.id, ...d.data() } as DelegationRecord));
 
       const service = input.serviceId ? allServices.find((s) => s.id === input.serviceId) : undefined;
-      const plan = input.planId
+      let plan = input.planId
         ? allPlans.find((p) => p.id === input.planId)
         : service
         ? allPlans.find((p) => p.id === service.monthlyPlanId)
         : undefined;
 
+      let creatingMissingPlan = false;
+      const expectedCanonicalPlanId =
+        input.month && input.year
+          ? `plan-${input.churchId}-${input.year}-${String(input.month).padStart(2, '0')}`
+          : '';
+      if (
+        !plan &&
+        input.appointmentType === TemporaryAppointmentType.MonthlyServiceLeader &&
+        actorCtx.permanentPosition === PermanentPosition.ChurchOverseer &&
+        input.month &&
+        input.year &&
+        input.planId === expectedCanonicalPlanId
+      ) {
+        creatingMissingPlan = true;
+        plan = {
+          id: expectedCanonicalPlanId,
+          churchId: input.churchId,
+          month: input.month,
+          year: input.year,
+          theme: input.theme?.trim() || 'Monthly Service Plan',
+          appointedById: actorCtx.leaderId || caller.uid,
+          delegatedWeeklyAuthority: Boolean(input.delegatedWeeklyAuthority),
+          allowGuestAppointmentByMonthlyLeader: Boolean(input.allowGuestAppointment),
+          publicationStatus: 'Draft',
+          notes: 'Draft monthly plan ready for leadership appointments and service scheduling.',
+          history: [],
+          createdByUid: caller.uid,
+        };
+      }
+
       const check = evaluateAppointmentPolicy({
         actor: actorCtx,
         appointmentType: input.appointmentType,
         targetLeader,
+        targetMemberStatus,
         plan,
         service,
+        requestedPlanId: input.planId || undefined,
+        requestedMonth: input.month,
+        requestedYear: input.year,
+        requestedValidFrom: input.validFrom,
+        requestedValidUntil: input.validUntil || undefined,
         allServices,
         appointments: allAppointments,
         delegations: allDelegations,
@@ -1055,13 +1264,15 @@ export async function createTemporaryAppointmentOnServer(
       createdAppointment = appointment;
 
       const nowTs = FieldValue.serverTimestamp();
+      const todayIso = nowIso.slice(0, 10);
+      const nowStamp = nowIso.slice(0, 16).replace('T', ' ');
       tx.set(adminDb.doc(`churches/${input.churchId}/appointments/${appointmentId}`), {
         ...appointment,
         createdAt: nowTs,
         updatedAt: nowTs,
       });
 
-      // Mark replaced appointments and keep plan/service access-control UID fields synchronized
+      // Mark replaced appointments and keep plan/service/history access-control fields synchronized
       if (input.appointmentType === TemporaryAppointmentType.MonthlyServiceLeader && plan) {
         for (const existing of allAppointments) {
           if (
@@ -1076,11 +1287,67 @@ export async function createTemporaryAppointmentOnServer(
             });
           }
         }
-        tx.update(adminDb.doc(`churches/${input.churchId}/monthlyPlans/${plan.id}`), {
-          monthlyLeaderId: targetLeader.id,
-          monthlyLeaderUid: targetLeader.linkedUid || '',
-          delegatedWeeklyAuthority: appointment.delegatedWeeklyAuthority,
-          allowGuestAppointmentByMonthlyLeader: appointment.allowGuestAppointment,
+        const planHistoryEntry = {
+          id: `mph-${crypto.randomUUID().slice(0, 8)}`,
+          action: plan.monthlyLeaderId
+            ? 'Updated Monthly Service Leader'
+            : 'Appointed Monthly Service Leader',
+          actorName: actorCtx.displayName,
+          targetName: targetLeader.fullName,
+          timestamp: nowStamp,
+          note: appointment.delegatedWeeklyAuthority
+            ? 'Weekly appointment authority delegated.'
+            : 'Weekly appointments retained by Overseer.',
+        };
+        const nextPlanHistory = [planHistoryEntry, ...(plan.history || [])].slice(0, 100);
+        const planRef = adminDb.doc(`churches/${input.churchId}/monthlyPlans/${plan.id}`);
+        if (creatingMissingPlan) {
+          tx.set(planRef, {
+            ...plan,
+            monthlyLeaderId: targetLeader.id,
+            monthlyLeaderUid: targetLeader.linkedUid || '',
+            delegatedWeeklyAuthority: appointment.delegatedWeeklyAuthority,
+            allowGuestAppointmentByMonthlyLeader: appointment.allowGuestAppointment,
+            history: nextPlanHistory,
+            createdByUid: caller.uid,
+            updatedByUid: caller.uid,
+            createdAt: nowTs,
+            updatedAt: nowTs,
+          });
+        } else {
+          tx.update(planRef, {
+            monthlyLeaderId: targetLeader.id,
+            monthlyLeaderUid: targetLeader.linkedUid || '',
+            delegatedWeeklyAuthority: appointment.delegatedWeeklyAuthority,
+            allowGuestAppointmentByMonthlyLeader: appointment.allowGuestAppointment,
+            history: nextPlanHistory,
+            updatedByUid: caller.uid,
+            updatedAt: nowTs,
+          });
+        }
+        for (const svc of allServices) {
+          if (svc.monthlyPlanId === plan.id) {
+            tx.update(adminDb.doc(`churches/${input.churchId}/services/${svc.id}`), {
+              monthlyLeaderId: targetLeader.id,
+              monthlyLeaderUid: targetLeader.linkedUid || '',
+              updatedByUid: caller.uid,
+              updatedAt: nowTs,
+            });
+          }
+        }
+        tx.update(targetLeaderRef, {
+          assignmentHistory: [
+            {
+              id: `ah-${crypto.randomUUID().slice(0, 8)}`,
+              type: TemporaryAppointmentType.MonthlyServiceLeader,
+              title: 'Monthly Service Leader Appointment',
+              periodLabel: `${plan.month}/${plan.year}`,
+              appointedByName: actorCtx.displayName,
+              status: 'Active' as const,
+              date: todayIso,
+            },
+            ...(targetLeader.assignmentHistory || []).slice(0, 99),
+          ],
           updatedByUid: caller.uid,
           updatedAt: nowTs,
         });
@@ -1103,6 +1370,22 @@ export async function createTemporaryAppointmentOnServer(
           weeklyLeaderUid: targetLeader.linkedUid || '',
           appointmentStatus: 'Confirmed',
           status: service.status === 'Draft' ? 'Scheduled' : service.status,
+          updatedByUid: caller.uid,
+          updatedAt: nowTs,
+        });
+        tx.update(targetLeaderRef, {
+          assignmentHistory: [
+            {
+              id: `ah-${crypto.randomUUID().slice(0, 8)}`,
+              type: TemporaryAppointmentType.WeeklyServiceLeader,
+              title: service.title || 'Weekly Service',
+              periodLabel: service.date || todayIso,
+              appointedByName: actorCtx.displayName,
+              status: 'Active' as const,
+              date: todayIso,
+            },
+            ...(targetLeader.assignmentHistory || []).slice(0, 99),
+          ],
           updatedByUid: caller.uid,
           updatedAt: nowTs,
         });
@@ -1159,19 +1442,71 @@ export async function createTemporaryAppointmentOnServer(
       throw new OnboardingApiError(404, 'LEADER_NOT_FOUND', 'Target leader was not found.');
     }
 
+    let targetMemberStatus: string | undefined;
+    if (targetLeader.linkedUid) {
+      const dmDoc = await restGetDocument(
+        `churches/${input.churchId}/members/${targetLeader.linkedUid}`,
+        rawToken
+      );
+      if (!dmDoc) {
+        throw new OnboardingApiError(
+          403,
+          'APPOINTEE_NOT_MEMBER',
+          'Selected leader is not a verified member of this church workspace.'
+        );
+      }
+      targetMemberStatus = String(dmDoc.status || '');
+    }
+
     const service = input.serviceId ? ctx.services.find((s) => s.id === input.serviceId) : undefined;
-    const plan = input.planId
+    let plan = input.planId
       ? ctx.plans.find((p) => p.id === input.planId)
       : service
       ? ctx.plans.find((p) => p.id === service.monthlyPlanId)
       : undefined;
 
+    let creatingMissingPlan = false;
+    const expectedCanonicalPlanId =
+      input.month && input.year
+        ? `plan-${input.churchId}-${input.year}-${String(input.month).padStart(2, '0')}`
+        : '';
+    if (
+      !plan &&
+      input.appointmentType === TemporaryAppointmentType.MonthlyServiceLeader &&
+      ctx.member.permanentPosition === PermanentPosition.ChurchOverseer &&
+      input.month &&
+      input.year &&
+      input.planId === expectedCanonicalPlanId
+    ) {
+      creatingMissingPlan = true;
+      plan = {
+        id: expectedCanonicalPlanId,
+        churchId: input.churchId,
+        month: input.month,
+        year: input.year,
+        theme: input.theme?.trim() || 'Monthly Service Plan',
+        appointedById: ctx.member.leaderId || caller.uid,
+        delegatedWeeklyAuthority: Boolean(input.delegatedWeeklyAuthority),
+        allowGuestAppointmentByMonthlyLeader: Boolean(input.allowGuestAppointment),
+        publicationStatus: 'Draft',
+        notes: 'Draft monthly plan ready for leadership appointments and service scheduling.',
+        history: [],
+        createdByUid: caller.uid,
+      };
+    }
+
     const check = evaluateAppointmentPolicy({
       actor: ctx.member,
       appointmentType: input.appointmentType,
       targetLeader,
+      targetMemberStatus,
       plan,
       service,
+      requestedPlanId: input.planId || undefined,
+      requestedMonth: input.month,
+      requestedYear: input.year,
+      requestedValidFrom: input.validFrom,
+      requestedValidUntil: input.validUntil || undefined,
       allServices: ctx.services,
       appointments: ctx.appointments,
       delegations: ctx.delegations,
@@ -1224,6 +1559,8 @@ export async function createTemporaryAppointmentOnServer(
       createdByUid: caller.uid,
     };
 
+    const todayIso = nowIso.slice(0, 10);
+    const nowStamp = nowIso.slice(0, 16).replace('T', ' ');
     const restWrites: Array<{
       relativePath: string;
       data: Record<string, unknown>;
@@ -1270,37 +1607,114 @@ export async function createTemporaryAppointmentOnServer(
             },
             timestampFields: ['updatedAt'],
             updateMaskFieldPaths: ['status', 'updatedByUid', 'updatedAt'],
-            precondition: { exists: true },
+            precondition: requireRestUpdateTime(
+              ctx.appointmentMetaById.get(existing.id),
+              `appointment ${existing.id}`
+            ),
           });
         }
       }
-      const planMeta = await restGetDocumentWithMeta(
-        `churches/${input.churchId}/monthlyPlans/${plan.id}`,
-        rawToken
-      );
-      if (planMeta) {
+      const planHistoryEntry = {
+        id: `mph-${crypto.randomUUID().slice(0, 8)}`,
+        action: plan.monthlyLeaderId
+          ? 'Updated Monthly Service Leader'
+          : 'Appointed Monthly Service Leader',
+        actorName: ctx.member.displayName,
+        targetName: targetLeader.fullName,
+        timestamp: nowStamp,
+        note: appointment.delegatedWeeklyAuthority
+          ? 'Weekly appointment authority delegated.'
+          : 'Weekly appointments retained by Overseer.',
+      };
+      if (creatingMissingPlan) {
         restWrites.push({
           relativePath: `churches/${input.churchId}/monthlyPlans/${plan.id}`,
           data: {
-            ...planMeta.data,
+            ...plan,
             monthlyLeaderId: targetLeader.id,
             monthlyLeaderUid: targetLeader.linkedUid || '',
             delegatedWeeklyAuthority: appointment.delegatedWeeklyAuthority,
             allowGuestAppointmentByMonthlyLeader: appointment.allowGuestAppointment,
+            history: [planHistoryEntry],
+            createdByUid: caller.uid,
             updatedByUid: caller.uid,
           },
-          timestampFields: ['updatedAt'],
-          updateMaskFieldPaths: [
-            'monthlyLeaderId',
-            'monthlyLeaderUid',
-            'delegatedWeeklyAuthority',
-            'allowGuestAppointmentByMonthlyLeader',
-            'updatedByUid',
-            'updatedAt',
-          ],
-          precondition: planMeta.updateTime ? { updateTime: planMeta.updateTime } : { exists: true },
+          timestampFields: ['createdAt', 'updatedAt'],
+          precondition: { exists: false },
         });
+      } else {
+        const planMeta = await restGetDocumentWithMeta(
+          `churches/${input.churchId}/monthlyPlans/${plan.id}`,
+          rawToken
+        );
+        if (planMeta) {
+          const existingPlan = planMeta.data as unknown as MonthlyServicePlan;
+          restWrites.push({
+            relativePath: `churches/${input.churchId}/monthlyPlans/${plan.id}`,
+            data: {
+              ...existingPlan,
+              monthlyLeaderId: targetLeader.id,
+              monthlyLeaderUid: targetLeader.linkedUid || '',
+              delegatedWeeklyAuthority: appointment.delegatedWeeklyAuthority,
+              allowGuestAppointmentByMonthlyLeader: appointment.allowGuestAppointment,
+              history: [planHistoryEntry, ...(existingPlan.history || [])].slice(0, 100),
+              updatedByUid: caller.uid,
+            },
+            timestampFields: ['updatedAt'],
+            updateMaskFieldPaths: [
+              'monthlyLeaderId',
+              'monthlyLeaderUid',
+              'delegatedWeeklyAuthority',
+              'allowGuestAppointmentByMonthlyLeader',
+              'history',
+              'updatedByUid',
+              'updatedAt',
+            ],
+            precondition: requireRestUpdateTime(planMeta.updateTime, `monthly plan ${plan.id}`),
+          });
+        }
       }
+      for (const svc of ctx.services) {
+        if (svc.monthlyPlanId === plan.id) {
+          restWrites.push({
+            relativePath: `churches/${input.churchId}/services/${svc.id}`,
+            data: {
+              ...svc,
+              monthlyLeaderId: targetLeader.id,
+              monthlyLeaderUid: targetLeader.linkedUid || '',
+              updatedByUid: caller.uid,
+            },
+            timestampFields: ['updatedAt'],
+            updateMaskFieldPaths: ['monthlyLeaderId', 'monthlyLeaderUid', 'updatedByUid', 'updatedAt'],
+            precondition: requireRestUpdateTime(ctx.serviceMetaById.get(svc.id), `service ${svc.id}`),
+          });
+        }
+      }
+      restWrites.push({
+        relativePath: `churches/${input.churchId}/leaders/${targetLeader.id}`,
+        data: {
+          ...targetLeader,
+          assignmentHistory: [
+            {
+              id: `ah-${crypto.randomUUID().slice(0, 8)}`,
+              type: TemporaryAppointmentType.MonthlyServiceLeader,
+              title: 'Monthly Service Leader Appointment',
+              periodLabel: `${plan.month}/${plan.year}`,
+              appointedByName: ctx.member.displayName,
+              status: 'Active' as const,
+              date: todayIso,
+            },
+            ...(targetLeader.assignmentHistory || []).slice(0, 99),
+          ],
+          updatedByUid: caller.uid,
+        },
+        timestampFields: ['updatedAt'],
+        updateMaskFieldPaths: ['assignmentHistory', 'updatedByUid', 'updatedAt'],
+        precondition: requireRestUpdateTime(
+          ctx.leaderMetaById.get(targetLeader.id),
+          `leader ${targetLeader.id}`
+        ),
+      });
     } else if (input.appointmentType === TemporaryAppointmentType.WeeklyServiceLeader && service) {
       for (const existing of ctx.appointments) {
         if (
@@ -1317,7 +1731,10 @@ export async function createTemporaryAppointmentOnServer(
             },
             timestampFields: ['updatedAt'],
             updateMaskFieldPaths: ['status', 'updatedByUid', 'updatedAt'],
-            precondition: { exists: true },
+            precondition: requireRestUpdateTime(
+              ctx.appointmentMetaById.get(existing.id),
+              `appointment ${existing.id}`
+            ),
           });
         }
       }
@@ -1346,9 +1763,34 @@ export async function createTemporaryAppointmentOnServer(
             'updatedByUid',
             'updatedAt',
           ],
-          precondition: svcMeta.updateTime ? { updateTime: svcMeta.updateTime } : { exists: true },
+          precondition: requireRestUpdateTime(svcMeta.updateTime, `service ${service.id}`),
         });
       }
+      restWrites.push({
+        relativePath: `churches/${input.churchId}/leaders/${targetLeader.id}`,
+        data: {
+          ...targetLeader,
+          assignmentHistory: [
+            {
+              id: `ah-${crypto.randomUUID().slice(0, 8)}`,
+              type: TemporaryAppointmentType.WeeklyServiceLeader,
+              title: service.title || 'Weekly Service',
+              periodLabel: service.date || todayIso,
+              appointedByName: ctx.member.displayName,
+              status: 'Active' as const,
+              date: todayIso,
+            },
+            ...(targetLeader.assignmentHistory || []).slice(0, 99),
+          ],
+          updatedByUid: caller.uid,
+        },
+        timestampFields: ['updatedAt'],
+        updateMaskFieldPaths: ['assignmentHistory', 'updatedByUid', 'updatedAt'],
+        precondition: requireRestUpdateTime(
+          ctx.leaderMetaById.get(targetLeader.id),
+          `leader ${targetLeader.id}`
+        ),
+      });
     } else if (input.appointmentType === TemporaryAppointmentType.GuestLeader && service) {
       const svcMeta = await restGetDocumentWithMeta(
         `churches/${input.churchId}/services/${service.id}`,
@@ -1373,7 +1815,7 @@ export async function createTemporaryAppointmentOnServer(
           },
           timestampFields: ['updatedAt'],
           updateMaskFieldPaths: ['guestLeaderIds', 'guestLeaderUids', 'updatedByUid', 'updatedAt'],
-          precondition: svcMeta.updateTime ? { updateTime: svcMeta.updateTime } : { exists: true },
+          precondition: requireRestUpdateTime(svcMeta.updateTime, `service ${service.id}`),
         });
       }
     }
@@ -2226,4 +2668,779 @@ export async function revokeDelegationOnServer(
   }
 
   return { delegationId, status: 'Revoked' };
+}
+
+export async function revokeMonthlyPlanDelegationOnServer(
+  caller: VerifiedCaller,
+  rawParams: {
+    churchId: string;
+    planId: string;
+    revokeWeeklyAuthority?: boolean;
+    revokeGuestAuthority?: boolean;
+    clearMonthlyLeader?: boolean;
+    reason?: string;
+  },
+  rawToken: string
+): Promise<{
+  planId: string;
+  monthlyLeaderId: string;
+  monthlyLeaderUid: string;
+  delegatedWeeklyAuthority: boolean;
+  allowGuestAppointmentByMonthlyLeader: boolean;
+  revokedAppointmentIds: string[];
+}> {
+  if (!caller.emailVerified) {
+    throw new OnboardingApiError(403, 'EMAIL_NOT_VERIFIED', 'Verified email is required.');
+  }
+  const parsed = monthlyPlanDelegationRevokeSchema.safeParse(rawParams);
+  if (!parsed.success) {
+    throw new OnboardingApiError(
+      400,
+      'VALIDATION_ERROR',
+      parsed.error.issues[0]?.message || 'Invalid monthly delegation revocation payload.'
+    );
+  }
+
+  const input = parsed.data;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+  const auditId = `audit-${crypto.randomUUID().slice(0, 12)}`;
+
+  let result: {
+    planId: string;
+    monthlyLeaderId: string;
+    monthlyLeaderUid: string;
+    delegatedWeeklyAuthority: boolean;
+    allowGuestAppointmentByMonthlyLeader: boolean;
+    revokedAppointmentIds: string[];
+  } | null = null;
+
+  try {
+    const adminDb = getAdminFirestore();
+    let deniedMessage: string | null = null;
+
+    await adminDb.runTransaction(async (tx) => {
+      const memberRef = adminDb.doc(`churches/${input.churchId}/members/${caller.uid}`);
+      const planRef = adminDb.doc(`churches/${input.churchId}/monthlyPlans/${input.planId}`);
+      const apptsColRef = adminDb.collection(`churches/${input.churchId}/appointments`);
+      const servicesColRef = adminDb.collection(`churches/${input.churchId}/services`);
+      const leadersColRef = adminDb.collection(`churches/${input.churchId}/leaders`);
+
+      const [memberSnap, planSnap, apptsSnap, servicesSnap, leadersSnap] = await Promise.all([
+        tx.get(memberRef),
+        tx.get(planRef),
+        tx.get(apptsColRef),
+        tx.get(servicesColRef),
+        tx.get(leadersColRef),
+      ]);
+
+      if (!memberSnap.exists || memberSnap.data()?.status !== 'Active') {
+        throw new OnboardingApiError(403, 'NOT_CHURCH_MEMBER', 'Active church membership is required.');
+      }
+      if (!planSnap.exists) {
+        throw new OnboardingApiError(404, 'PLAN_NOT_FOUND', 'Monthly service plan was not found.');
+      }
+
+      const actorMember = memberSnap.data() || {};
+      const actorPosition = actorMember.permanentPosition as PermanentPosition;
+      if (actorPosition !== PermanentPosition.ChurchOverseer) {
+        deniedMessage = `Denied revoking monthly plan delegation on ${input.planId} by non-Overseer ${actorPosition}.`;
+        return;
+      }
+
+      const existingPlan = { id: planSnap.id, ...planSnap.data() } as MonthlyServicePlan;
+      const allAppointments = apptsSnap.docs.map(
+        (d) => ({ id: d.id, ...d.data() } as LeadershipAppointment)
+      );
+      const allServices = servicesSnap.docs.map((d) => ({ id: d.id, ...d.data() } as WeeklyService));
+      const allLeaders = leadersSnap.docs.map((d) => ({ id: d.id, ...d.data() } as LeaderProfile));
+
+      const prevLead =
+        allLeaders.find((l) => l.id === existingPlan.monthlyLeaderId)?.fullName || 'Monthly Leader';
+      const actorDisplayName = String(actorMember.displayName || 'Church Overseer');
+
+      const nextMonthlyLeaderId = input.clearMonthlyLeader ? '' : existingPlan.monthlyLeaderId || '';
+      const nextMonthlyLeaderUid = input.clearMonthlyLeader ? '' : existingPlan.monthlyLeaderUid || '';
+      const nextDelegatedWeekly = input.clearMonthlyLeader
+        ? false
+        : input.revokeWeeklyAuthority
+        ? false
+        : Boolean(existingPlan.delegatedWeeklyAuthority);
+      const nextAllowGuest = input.clearMonthlyLeader
+        ? false
+        : input.revokeGuestAuthority
+        ? false
+        : Boolean(existingPlan.allowGuestAppointmentByMonthlyLeader);
+
+      const nextHistory = [
+        {
+          id: `mph-${crypto.randomUUID().slice(0, 8)}`,
+          action: input.clearMonthlyLeader
+            ? 'Revoked Monthly Leader Appointment'
+            : 'Revoked Delegated Authority',
+          actorName: actorDisplayName,
+          targetName: prevLead,
+          timestamp: nowStamp,
+          note: input.reason || 'Authority revoked by Church Overseer.',
+        },
+        ...(existingPlan.history || []),
+      ].slice(0, 100);
+
+      const nowTs = FieldValue.serverTimestamp();
+      tx.update(planRef, {
+        monthlyLeaderId: nextMonthlyLeaderId,
+        monthlyLeaderUid: nextMonthlyLeaderUid,
+        delegatedWeeklyAuthority: nextDelegatedWeekly,
+        allowGuestAppointmentByMonthlyLeader: nextAllowGuest,
+        history: nextHistory,
+        updatedByUid: caller.uid,
+        updatedAt: nowTs,
+      });
+
+      const revokedIds: string[] = [];
+      if (input.clearMonthlyLeader) {
+        for (const appt of allAppointments) {
+          if (
+            appt.planId === input.planId &&
+            appt.appointmentType === TemporaryAppointmentType.MonthlyServiceLeader &&
+            appt.status === 'Active'
+          ) {
+            revokedIds.push(appt.id);
+            tx.update(adminDb.doc(`churches/${input.churchId}/appointments/${appt.id}`), {
+              status: 'Revoked',
+              delegatedWeeklyAuthority: false,
+              allowGuestAppointment: false,
+              revokedAt: todayIso,
+              revokedByUid: caller.uid,
+              revocationReason: input.reason.slice(0, 280),
+              updatedByUid: caller.uid,
+              updatedAt: nowTs,
+            });
+          }
+        }
+        for (const svc of allServices) {
+          if (svc.monthlyPlanId === input.planId && (svc.monthlyLeaderId || svc.monthlyLeaderUid)) {
+            tx.update(adminDb.doc(`churches/${input.churchId}/services/${svc.id}`), {
+              monthlyLeaderId: '',
+              monthlyLeaderUid: '',
+              updatedByUid: caller.uid,
+              updatedAt: nowTs,
+            });
+          }
+        }
+      }
+
+      tx.set(adminDb.doc(`churches/${input.churchId}/auditLogs/${auditId}`), {
+        id: auditId,
+        churchId: input.churchId,
+        action: input.clearMonthlyLeader ? 'MONTHLY_LEADER_REVOKED' : 'DELEGATION_REVOKED',
+        actorUid: caller.uid,
+        targetCollection: 'monthlyPlans',
+        targetRecordId: input.planId,
+        targetUid: existingPlan.monthlyLeaderUid || '',
+        summary: `Revoked monthly delegation on plan ${existingPlan.month}/${existingPlan.year}: ${input.reason.slice(0, 150)}`,
+        createdAt: nowTs,
+      });
+
+      result = {
+        planId: input.planId,
+        monthlyLeaderId: nextMonthlyLeaderId,
+        monthlyLeaderUid: nextMonthlyLeaderUid,
+        delegatedWeeklyAuthority: nextDelegatedWeekly,
+        allowGuestAppointmentByMonthlyLeader: nextAllowGuest,
+        revokedAppointmentIds: revokedIds,
+      };
+    });
+
+    if (deniedMessage) {
+      await recordDeniedAttempt(
+        input.churchId,
+        caller.uid,
+        'monthlyPlans',
+        input.planId,
+        deniedMessage,
+        rawToken
+      );
+      throw new OnboardingApiError(
+        403,
+        'OVERSEER_REQUIRED',
+        'Only the Church Overseer can revoke delegated monthly authority.'
+      );
+    }
+
+    if (!result) {
+      throw new OnboardingApiError(500, 'INTERNAL_ERROR', 'Failed to revoke monthly delegation.');
+    }
+    return result;
+  } catch (err) {
+    if (err instanceof OnboardingApiError) throw err;
+    if (!isAdminIamUnavailable(err)) throw err;
+
+    const ctx = await loadChurchAuthorityContextViaRest(input.churchId, caller.uid, rawToken);
+    if (ctx.member.permanentPosition !== PermanentPosition.ChurchOverseer) {
+      await recordDeniedAttempt(
+        input.churchId,
+        caller.uid,
+        'monthlyPlans',
+        input.planId,
+        `Denied revoking monthly plan delegation on ${input.planId} by non-Overseer ${ctx.member.permanentPosition}.`,
+        rawToken
+      );
+      throw new OnboardingApiError(
+        403,
+        'OVERSEER_REQUIRED',
+        'Only the Church Overseer can revoke delegated monthly authority.'
+      );
+    }
+
+    const planSnap = await restGetDocumentWithMeta(
+      `churches/${input.churchId}/monthlyPlans/${input.planId}`,
+      rawToken
+    );
+    if (!planSnap) {
+      throw new OnboardingApiError(404, 'PLAN_NOT_FOUND', 'Monthly service plan was not found.');
+    }
+
+    const existingPlan = planSnap.data as unknown as MonthlyServicePlan;
+    const prevLead =
+      ctx.leaders.find((l) => l.id === existingPlan.monthlyLeaderId)?.fullName || 'Monthly Leader';
+    const nextMonthlyLeaderId = input.clearMonthlyLeader ? '' : existingPlan.monthlyLeaderId || '';
+    const nextMonthlyLeaderUid = input.clearMonthlyLeader ? '' : existingPlan.monthlyLeaderUid || '';
+    const nextDelegatedWeekly = input.clearMonthlyLeader
+      ? false
+      : input.revokeWeeklyAuthority
+      ? false
+      : Boolean(existingPlan.delegatedWeeklyAuthority);
+    const nextAllowGuest = input.clearMonthlyLeader
+      ? false
+      : input.revokeGuestAuthority
+      ? false
+      : Boolean(existingPlan.allowGuestAppointmentByMonthlyLeader);
+
+    const nextHistory = [
+      {
+        id: `mph-${crypto.randomUUID().slice(0, 8)}`,
+        action: input.clearMonthlyLeader
+          ? 'Revoked Monthly Leader Appointment'
+          : 'Revoked Delegated Authority',
+        actorName: ctx.member.displayName,
+        targetName: prevLead,
+        timestamp: nowStamp,
+        note: input.reason || 'Authority revoked by Church Overseer.',
+      },
+      ...(existingPlan.history || []),
+    ].slice(0, 100);
+
+    const writes: Array<{
+      relativePath: string;
+      data: Record<string, unknown>;
+      timestampFields: string[];
+      updateMaskFieldPaths?: string[];
+      precondition?: { exists?: boolean; updateTime?: string };
+    }> = [
+      {
+        relativePath: `churches/${input.churchId}/monthlyPlans/${input.planId}`,
+        data: {
+          ...existingPlan,
+          monthlyLeaderId: nextMonthlyLeaderId,
+          monthlyLeaderUid: nextMonthlyLeaderUid,
+          delegatedWeeklyAuthority: nextDelegatedWeekly,
+          allowGuestAppointmentByMonthlyLeader: nextAllowGuest,
+          history: nextHistory,
+          updatedByUid: caller.uid,
+        },
+        timestampFields: ['updatedAt'],
+        updateMaskFieldPaths: [
+          'monthlyLeaderId',
+          'monthlyLeaderUid',
+          'delegatedWeeklyAuthority',
+          'allowGuestAppointmentByMonthlyLeader',
+          'history',
+          'updatedByUid',
+          'updatedAt',
+        ],
+        precondition: requireRestUpdateTime(planSnap.updateTime, `monthly plan ${input.planId}`),
+      },
+      {
+        relativePath: `churches/${input.churchId}/auditLogs/${auditId}`,
+        data: {
+          id: auditId,
+          churchId: input.churchId,
+          action: input.clearMonthlyLeader ? 'MONTHLY_LEADER_REVOKED' : 'DELEGATION_REVOKED',
+          actorUid: caller.uid,
+          targetCollection: 'monthlyPlans',
+          targetRecordId: input.planId,
+          targetUid: existingPlan.monthlyLeaderUid || '',
+          summary: `Revoked monthly delegation on plan ${existingPlan.month}/${existingPlan.year}: ${input.reason.slice(0, 150)}`,
+        },
+        timestampFields: ['createdAt'],
+        precondition: { exists: false },
+      },
+    ];
+
+    const revokedIds: string[] = [];
+    if (input.clearMonthlyLeader) {
+      for (const appt of ctx.appointments) {
+        if (
+          appt.planId === input.planId &&
+          appt.appointmentType === TemporaryAppointmentType.MonthlyServiceLeader &&
+          appt.status === 'Active'
+        ) {
+          revokedIds.push(appt.id);
+          writes.push({
+            relativePath: `churches/${input.churchId}/appointments/${appt.id}`,
+            data: {
+              ...appt,
+              status: 'Revoked',
+              delegatedWeeklyAuthority: false,
+              allowGuestAppointment: false,
+              revokedAt: todayIso,
+              revokedByUid: caller.uid,
+              revocationReason: input.reason.slice(0, 280),
+              updatedByUid: caller.uid,
+            },
+            timestampFields: ['updatedAt'],
+            updateMaskFieldPaths: [
+              'status',
+              'delegatedWeeklyAuthority',
+              'allowGuestAppointment',
+              'revokedAt',
+              'revokedByUid',
+              'revocationReason',
+              'updatedByUid',
+              'updatedAt',
+            ],
+            precondition: requireRestUpdateTime(
+              ctx.appointmentMetaById.get(appt.id),
+              `appointment ${appt.id}`
+            ),
+          });
+        }
+      }
+      for (const svc of ctx.services) {
+        if (svc.monthlyPlanId === input.planId && (svc.monthlyLeaderId || svc.monthlyLeaderUid)) {
+          writes.push({
+            relativePath: `churches/${input.churchId}/services/${svc.id}`,
+            data: {
+              ...svc,
+              monthlyLeaderId: '',
+              monthlyLeaderUid: '',
+              updatedByUid: caller.uid,
+            },
+            timestampFields: ['updatedAt'],
+            updateMaskFieldPaths: ['monthlyLeaderId', 'monthlyLeaderUid', 'updatedByUid', 'updatedAt'],
+            precondition: requireRestUpdateTime(ctx.serviceMetaById.get(svc.id), `service ${svc.id}`),
+          });
+        }
+      }
+    }
+
+    await restCommitWrites(writes, rawToken);
+    return {
+      planId: input.planId,
+      monthlyLeaderId: nextMonthlyLeaderId,
+      monthlyLeaderUid: nextMonthlyLeaderUid,
+      delegatedWeeklyAuthority: nextDelegatedWeekly,
+      allowGuestAppointmentByMonthlyLeader: nextAllowGuest,
+      revokedAppointmentIds: revokedIds,
+    };
+  }
+}
+
+export async function revokeServiceAppointmentOnServer(
+  caller: VerifiedCaller,
+  rawParams: {
+    churchId: string;
+    serviceId: string;
+    targetType: 'weekly' | 'guest';
+    guestLeaderId?: string;
+    reason?: string;
+  },
+  rawToken: string
+): Promise<{
+  serviceId: string;
+  targetType: 'weekly' | 'guest';
+  revokedAppointmentIds: string[];
+}> {
+  if (!caller.emailVerified) {
+    throw new OnboardingApiError(403, 'EMAIL_NOT_VERIFIED', 'Verified email is required.');
+  }
+  const parsed = serviceAppointmentRevokeSchema.safeParse(rawParams);
+  if (!parsed.success) {
+    throw new OnboardingApiError(
+      400,
+      'VALIDATION_ERROR',
+      parsed.error.issues[0]?.message || 'Invalid service appointment revocation payload.'
+    );
+  }
+
+  const input = parsed.data;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const auditId = `audit-${crypto.randomUUID().slice(0, 12)}`;
+  let result: {
+    serviceId: string;
+    targetType: 'weekly' | 'guest';
+    revokedAppointmentIds: string[];
+  } | null = null;
+
+  try {
+    const adminDb = getAdminFirestore();
+    let deniedMessage: string | null = null;
+
+    await adminDb.runTransaction(async (tx) => {
+      const memberRef = adminDb.doc(`churches/${input.churchId}/members/${caller.uid}`);
+      const svcRef = adminDb.doc(`churches/${input.churchId}/services/${input.serviceId}`);
+      const selfLeaderQuery = adminDb
+        .collection(`churches/${input.churchId}/leaders`)
+        .where('linkedUid', '==', caller.uid)
+        .limit(1);
+      const guestLeaderRef =
+        input.targetType === 'guest' && input.guestLeaderId
+          ? adminDb.doc(`churches/${input.churchId}/leaders/${input.guestLeaderId}`)
+          : null;
+
+      const [memberSnap, svcSnap, selfLeaderSnap, plansSnap, apptsSnap, delegationsSnap, guestLeaderSnap] =
+        await Promise.all([
+          tx.get(memberRef),
+          tx.get(svcRef),
+          tx.get(selfLeaderQuery),
+          tx.get(adminDb.collection(`churches/${input.churchId}/monthlyPlans`)),
+          tx.get(adminDb.collection(`churches/${input.churchId}/appointments`)),
+          tx.get(adminDb.collection(`churches/${input.churchId}/delegations`)),
+          guestLeaderRef ? tx.get(guestLeaderRef) : Promise.resolve(null),
+        ]);
+
+      if (!memberSnap.exists || memberSnap.data()?.status !== 'Active') {
+        throw new OnboardingApiError(403, 'NOT_CHURCH_MEMBER', 'Active church membership is required.');
+      }
+      if (!svcSnap.exists) {
+        throw new OnboardingApiError(404, 'SERVICE_NOT_FOUND', 'Target service record was not found.');
+      }
+
+      const actorPosition = memberSnap.data()?.permanentPosition as PermanentPosition;
+      const targetSvc = { id: svcSnap.id, ...svcSnap.data() } as WeeklyService;
+      const allPlans = plansSnap.docs.map((d) => ({ id: d.id, ...d.data() } as MonthlyServicePlan));
+      const allAppointments = apptsSnap.docs.map(
+        (d) => ({ id: d.id, ...d.data() } as LeadershipAppointment)
+      );
+      const allDelegations = delegationsSnap.docs.map((d) => ({ id: d.id, ...d.data() } as DelegationRecord));
+      const plan = allPlans.find((p) => p.id === targetSvc.monthlyPlanId);
+
+      const isOverseer = actorPosition === PermanentPosition.ChurchOverseer;
+      const canScope =
+        input.targetType === 'weekly'
+          ? canAppointWeeklyLeaderInScope({
+              permanentPosition: actorPosition,
+              uid: caller.uid,
+              leaderId: selfLeaderSnap.docs[0]?.id,
+              plan,
+              appointments: allAppointments,
+              delegations: allDelegations,
+            })
+          : canAppointGuestLeaderInScope({
+              permanentPosition: actorPosition,
+              uid: caller.uid,
+              leaderId: selfLeaderSnap.docs[0]?.id,
+              plan,
+              appointments: allAppointments,
+              delegations: allDelegations,
+            });
+
+      if (!isOverseer && !canScope) {
+        deniedMessage = `Denied revoking ${input.targetType} appointment on service ${input.serviceId}.`;
+        return;
+      }
+
+      const nowTs = FieldValue.serverTimestamp();
+      const revokedIds: string[] = [];
+
+      if (input.targetType === 'weekly') {
+        tx.update(svcRef, {
+          weeklyLeaderId: '',
+          weeklyLeaderUid: '',
+          appointmentStatus: 'Unassigned',
+          updatedByUid: caller.uid,
+          updatedAt: nowTs,
+        });
+        for (const appt of allAppointments) {
+          if (
+            appt.serviceId === input.serviceId &&
+            appt.appointmentType === TemporaryAppointmentType.WeeklyServiceLeader &&
+            appt.status === 'Active'
+          ) {
+            revokedIds.push(appt.id);
+            tx.update(adminDb.doc(`churches/${input.churchId}/appointments/${appt.id}`), {
+              status: 'Revoked',
+              revokedAt: todayIso,
+              revokedByUid: caller.uid,
+              revocationReason: input.reason.slice(0, 280),
+              updatedByUid: caller.uid,
+              updatedAt: nowTs,
+            });
+          }
+        }
+      } else {
+        const uidsToRemove = new Set<string>();
+        const guestLinkedUid = guestLeaderSnap?.exists
+          ? String((guestLeaderSnap.data() as LeaderProfile).linkedUid || '')
+          : '';
+        if (guestLinkedUid) uidsToRemove.add(guestLinkedUid);
+
+        for (const appt of allAppointments) {
+          if (
+            appt.serviceId === input.serviceId &&
+            appt.appointmentType === TemporaryAppointmentType.GuestLeader &&
+            appt.targetLeaderId === input.guestLeaderId
+          ) {
+            if (appt.targetUid) uidsToRemove.add(appt.targetUid);
+            if (appt.status === 'Active') {
+              revokedIds.push(appt.id);
+              tx.update(adminDb.doc(`churches/${input.churchId}/appointments/${appt.id}`), {
+                status: 'Revoked',
+                revokedAt: todayIso,
+                revokedByUid: caller.uid,
+                revocationReason: input.reason.slice(0, 280),
+                updatedByUid: caller.uid,
+                updatedAt: nowTs,
+              });
+            }
+          }
+        }
+        tx.update(svcRef, {
+          guestLeaderIds: (targetSvc.guestLeaderIds || []).filter((id) => id !== input.guestLeaderId),
+          guestLeaderUids: (targetSvc.guestLeaderUids || []).filter((uid) => !uidsToRemove.has(uid)),
+          updatedByUid: caller.uid,
+          updatedAt: nowTs,
+        });
+      }
+
+      tx.set(adminDb.doc(`churches/${input.churchId}/auditLogs/${auditId}`), {
+        id: auditId,
+        churchId: input.churchId,
+        action: input.targetType === 'weekly' ? 'WEEKLY_LEADER_REVOKED' : 'GUEST_LEADER_REMOVED',
+        actorUid: caller.uid,
+        targetCollection: 'services',
+        targetRecordId: input.serviceId,
+        targetUid: input.targetType === 'weekly' ? targetSvc.weeklyLeaderUid || '' : input.guestLeaderId || '',
+        summary: `${input.targetType === 'weekly' ? 'Revoked weekly leader' : 'Removed guest leader'} on "${targetSvc.title}": ${input.reason.slice(0, 140)}`,
+        createdAt: nowTs,
+      });
+
+      result = {
+        serviceId: input.serviceId,
+        targetType: input.targetType,
+        revokedAppointmentIds: revokedIds,
+      };
+    });
+
+    if (deniedMessage) {
+      await recordDeniedAttempt(
+        input.churchId,
+        caller.uid,
+        'appointments',
+        input.serviceId,
+        deniedMessage,
+        rawToken
+      );
+      throw new OnboardingApiError(
+        403,
+        'APPOINTMENT_UPDATE_DENIED',
+        'You are not authorized to revoke this service appointment.'
+      );
+    }
+
+    if (!result) {
+      throw new OnboardingApiError(500, 'INTERNAL_ERROR', 'Failed to revoke service appointment.');
+    }
+    return result;
+  } catch (err) {
+    if (err instanceof OnboardingApiError) throw err;
+    if (!isAdminIamUnavailable(err)) throw err;
+
+    const ctx = await loadChurchAuthorityContextViaRest(input.churchId, caller.uid, rawToken);
+    const svcSnap = await restGetDocumentWithMeta(
+      `churches/${input.churchId}/services/${input.serviceId}`,
+      rawToken
+    );
+    if (!svcSnap) {
+      throw new OnboardingApiError(404, 'SERVICE_NOT_FOUND', 'Target service record was not found.');
+    }
+    const targetSvc = svcSnap.data as unknown as WeeklyService;
+    const plan = ctx.plans.find((p) => p.id === targetSvc.monthlyPlanId);
+    const isOverseer = ctx.member.permanentPosition === PermanentPosition.ChurchOverseer;
+    const canScope =
+      input.targetType === 'weekly'
+        ? canAppointWeeklyLeaderInScope({
+            permanentPosition: ctx.member.permanentPosition,
+            uid: ctx.member.uid,
+            leaderId: ctx.member.leaderId,
+            plan,
+            appointments: ctx.appointments,
+            delegations: ctx.delegations,
+          })
+        : canAppointGuestLeaderInScope({
+            permanentPosition: ctx.member.permanentPosition,
+            uid: ctx.member.uid,
+            leaderId: ctx.member.leaderId,
+            plan,
+            appointments: ctx.appointments,
+            delegations: ctx.delegations,
+          });
+
+    if (!isOverseer && !canScope) {
+      await recordDeniedAttempt(
+        input.churchId,
+        caller.uid,
+        'appointments',
+        input.serviceId,
+        `Denied revoking ${input.targetType} appointment on service ${input.serviceId}.`,
+        rawToken
+      );
+      throw new OnboardingApiError(
+        403,
+        'APPOINTMENT_UPDATE_DENIED',
+        'You are not authorized to revoke this service appointment.'
+      );
+    }
+
+    const writes: Array<{
+      relativePath: string;
+      data: Record<string, unknown>;
+      timestampFields: string[];
+      updateMaskFieldPaths?: string[];
+      precondition?: { exists?: boolean; updateTime?: string };
+    }> = [];
+    const revokedIds: string[] = [];
+
+    if (input.targetType === 'weekly') {
+      writes.push({
+        relativePath: `churches/${input.churchId}/services/${input.serviceId}`,
+        data: {
+          ...targetSvc,
+          weeklyLeaderId: '',
+          weeklyLeaderUid: '',
+          appointmentStatus: 'Unassigned',
+          updatedByUid: caller.uid,
+        },
+        timestampFields: ['updatedAt'],
+        updateMaskFieldPaths: [
+          'weeklyLeaderId',
+          'weeklyLeaderUid',
+          'appointmentStatus',
+          'updatedByUid',
+          'updatedAt',
+        ],
+        precondition: requireRestUpdateTime(svcSnap.updateTime, `service ${input.serviceId}`),
+      });
+      for (const appt of ctx.appointments) {
+        if (
+          appt.serviceId === input.serviceId &&
+          appt.appointmentType === TemporaryAppointmentType.WeeklyServiceLeader &&
+          appt.status === 'Active'
+        ) {
+          revokedIds.push(appt.id);
+          writes.push({
+            relativePath: `churches/${input.churchId}/appointments/${appt.id}`,
+            data: {
+              ...appt,
+              status: 'Revoked',
+              revokedAt: todayIso,
+              revokedByUid: caller.uid,
+              revocationReason: input.reason.slice(0, 280),
+              updatedByUid: caller.uid,
+            },
+            timestampFields: ['updatedAt'],
+            updateMaskFieldPaths: [
+              'status',
+              'revokedAt',
+              'revokedByUid',
+              'revocationReason',
+              'updatedByUid',
+              'updatedAt',
+            ],
+            precondition: requireRestUpdateTime(
+              ctx.appointmentMetaById.get(appt.id),
+              `appointment ${appt.id}`
+            ),
+          });
+        }
+      }
+    } else {
+      const uidsToRemove = new Set<string>();
+      const guestLeader = ctx.leaders.find((l) => l.id === input.guestLeaderId);
+      if (guestLeader?.linkedUid) uidsToRemove.add(guestLeader.linkedUid);
+
+      for (const appt of ctx.appointments) {
+        if (
+          appt.serviceId === input.serviceId &&
+          appt.appointmentType === TemporaryAppointmentType.GuestLeader &&
+          appt.targetLeaderId === input.guestLeaderId
+        ) {
+          if (appt.targetUid) uidsToRemove.add(appt.targetUid);
+          if (appt.status === 'Active') {
+            revokedIds.push(appt.id);
+            writes.push({
+              relativePath: `churches/${input.churchId}/appointments/${appt.id}`,
+              data: {
+                ...appt,
+                status: 'Revoked',
+                revokedAt: todayIso,
+                revokedByUid: caller.uid,
+                revocationReason: input.reason.slice(0, 280),
+                updatedByUid: caller.uid,
+              },
+              timestampFields: ['updatedAt'],
+              updateMaskFieldPaths: [
+                'status',
+                'revokedAt',
+                'revokedByUid',
+                'revocationReason',
+                'updatedByUid',
+                'updatedAt',
+              ],
+              precondition: requireRestUpdateTime(
+                ctx.appointmentMetaById.get(appt.id),
+                `appointment ${appt.id}`
+              ),
+            });
+          }
+        }
+      }
+      writes.push({
+        relativePath: `churches/${input.churchId}/services/${input.serviceId}`,
+        data: {
+          ...targetSvc,
+          guestLeaderIds: (targetSvc.guestLeaderIds || []).filter((id) => id !== input.guestLeaderId),
+          guestLeaderUids: (targetSvc.guestLeaderUids || []).filter((uid) => !uidsToRemove.has(uid)),
+          updatedByUid: caller.uid,
+        },
+        timestampFields: ['updatedAt'],
+        updateMaskFieldPaths: ['guestLeaderIds', 'guestLeaderUids', 'updatedByUid', 'updatedAt'],
+        precondition: requireRestUpdateTime(svcSnap.updateTime, `service ${input.serviceId}`),
+      });
+    }
+
+    writes.push({
+      relativePath: `churches/${input.churchId}/auditLogs/${auditId}`,
+      data: {
+        id: auditId,
+        churchId: input.churchId,
+        action: input.targetType === 'weekly' ? 'WEEKLY_LEADER_REVOKED' : 'GUEST_LEADER_REMOVED',
+        actorUid: caller.uid,
+        targetCollection: 'services',
+        targetRecordId: input.serviceId,
+        targetUid: input.targetType === 'weekly' ? targetSvc.weeklyLeaderUid || '' : input.guestLeaderId || '',
+        summary: `${input.targetType === 'weekly' ? 'Revoked weekly leader' : 'Removed guest leader'} on "${targetSvc.title}": ${input.reason.slice(0, 140)}`,
+      },
+      timestampFields: ['createdAt'],
+      precondition: { exists: false },
+    });
+
+    await restCommitWrites(writes, rawToken);
+    return {
+      serviceId: input.serviceId,
+      targetType: input.targetType,
+      revokedAppointmentIds: revokedIds,
+    };
+  }
 }

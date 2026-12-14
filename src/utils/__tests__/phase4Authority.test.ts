@@ -503,4 +503,90 @@ describe('Phase 4 — Strict Visiting Guest Leader Isolation & Authority Matrix'
     expect(matrix[0].roleLabel).toContain('Church Overseer');
     expect(matrix[8].roleLabel).toContain('Guest Leader');
   });
+
+  it('denies formal authority delegation for Group Leader and Team Leader despite canAssignTasks, and enforces Minister scope bounds', () => {
+    const groupCaps = computeEffectiveWorkspaceCapabilities({
+      role: DemoRole.GroupLeader,
+      permanentPosition: PermanentPosition.GroupLeader,
+      uid: 'uid-group-1',
+      leaderId: 'leader-group-1',
+      monthlyPlans: [basePlan],
+      services: [sundayMorning],
+      appointments: [],
+      delegations: [],
+    });
+    expect(groupCaps.canAssignTasks).toBe(true);
+
+    expect(
+      canDelegateAuthority({
+        permanentPosition: PermanentPosition.GroupLeader,
+        uid: 'uid-group-1',
+        leaderId: 'leader-group-1',
+        authority: 'ASSIGN_TASKS',
+        scopeType: 'Ministry Group',
+        scopeId: 'grp-1',
+        delegations: [],
+      }).allowed
+    ).toBe(false);
+
+    expect(
+      canDelegateAuthority({
+        permanentPosition: PermanentPosition.TeamLeader,
+        uid: 'uid-team-1',
+        leaderId: 'leader-team-1',
+        authority: 'ASSIGN_TASKS',
+        scopeType: 'Service',
+        scopeId: sundayMorning.id,
+        delegations: [],
+      }).allowed
+    ).toBe(false);
+
+    // Minister cannot delegate Church-wide or PUBLISH_ANNOUNCEMENTS, but can delegate ASSIGN_TASKS within Ministry Group
+    expect(
+      canDelegateAuthority({
+        permanentPosition: PermanentPosition.Minister,
+        uid: 'uid-minister-1',
+        leaderId: 'leader-minister-1',
+        authority: 'ASSIGN_TASKS',
+        scopeType: 'Church-wide',
+        delegations: [],
+      }).allowed
+    ).toBe(false);
+
+    expect(
+      canDelegateAuthority({
+        permanentPosition: PermanentPosition.Minister,
+        uid: 'uid-minister-1',
+        leaderId: 'leader-minister-1',
+        authority: 'PUBLISH_ANNOUNCEMENTS',
+        scopeType: 'Ministry Group',
+        scopeId: 'grp-1',
+        delegations: [],
+      }).allowed
+    ).toBe(false);
+
+    expect(
+      canDelegateAuthority({
+        permanentPosition: PermanentPosition.Minister,
+        uid: 'uid-minister-1',
+        leaderId: 'leader-minister-1',
+        authority: 'ASSIGN_TASKS',
+        scopeType: 'Ministry Group',
+        scopeId: 'grp-1',
+        delegations: [],
+      }).allowed
+    ).toBe(true);
+
+    // Assistant Pastor may delegate operational authorities Church-wide, excluding governance authorities
+    expect(
+      canDelegateAuthority({
+        permanentPosition: PermanentPosition.AssistantPastor,
+        uid: 'uid-ap-1',
+        leaderId: 'leader-ap-1',
+        authority: 'PUBLISH_ANNOUNCEMENTS',
+        scopeType: 'Church-wide',
+        delegations: [],
+      }).allowed
+    ).toBe(true);
+  });
 });

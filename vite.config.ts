@@ -48,9 +48,19 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff2}'],
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/__\//],
           importScripts: ['/sw-push.js'],
           runtimeCaching: [
+            {
+              urlPattern: ({ url }) =>
+                url.pathname.startsWith('/api/') ||
+                url.pathname.startsWith('/__/') ||
+                url.hostname === 'identitytoolkit.googleapis.com' ||
+                url.hostname === 'securetoken.googleapis.com' ||
+                url.hostname === 'firestore.googleapis.com' ||
+                url.hostname === 'fcmregistrations.googleapis.com',
+              handler: 'NetworkOnly',
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
