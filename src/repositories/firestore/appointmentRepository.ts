@@ -1,4 +1,4 @@
-import { getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { handleFirestoreError, OperationType } from '../../lib/firebase';
 import { LeadershipAppointment } from '../../types/domain';
 import {
@@ -9,7 +9,6 @@ import {
   UnsubscribeFn,
 } from '../interfaces';
 import {
-  appendAuditLogToBatch,
   assertChurchMatch,
   assertValidChurchId,
   assertValidRecordId,
@@ -67,27 +66,17 @@ export const firestoreAppointmentRepository: IAppointmentRepository = {
     try {
       const ref = churchDocRef(db, churchId, 'appointments', appointment.id);
       const snap = await getDoc(ref);
-      const batch = writeBatch(db);
       if (snap.exists()) {
-        batch.update(
+        await updateDoc(
           ref,
           sanitizeForUpdate(appointment as unknown as Record<string, unknown>, audit.actorUid)
         );
       } else {
-        batch.set(
+        await setDoc(
           ref,
           sanitizeForCreate(appointment as unknown as Record<string, unknown>, churchId, audit.actorUid)
         );
       }
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: audit.action,
-        actorUid: audit.actorUid,
-        targetCollection: 'appointments',
-        targetRecordId: appointment.id,
-        targetUid: audit.targetUid || appointment.targetUid || '',
-        summary: audit.summary,
-      });
-      await batch.commit();
       return { ...appointment, churchId };
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
@@ -107,9 +96,8 @@ export const firestoreAppointmentRepository: IAppointmentRepository = {
     const path = `churches/${churchId}/appointments/${appointmentId}`;
 
     try {
-      const batch = writeBatch(db);
       const ref = churchDocRef(db, churchId, 'appointments', appointmentId);
-      batch.update(ref, {
+      await updateDoc(ref, {
         status: 'Revoked',
         delegatedWeeklyAuthority: false,
         allowGuestAppointment: false,
@@ -119,15 +107,6 @@ export const firestoreAppointmentRepository: IAppointmentRepository = {
         updatedByUid: actorUid,
         updatedAt: serverTimestamp(),
       });
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: 'APPOINTMENT_REVOKED',
-        actorUid,
-        targetCollection: 'appointments',
-        targetRecordId: appointmentId,
-        targetUid: '',
-        summary: `Revoked temporary appointment ${appointmentId}: ${reason.slice(0, 160)}`,
-      });
-      await batch.commit();
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, path);
     }
@@ -146,9 +125,8 @@ export const firestoreAppointmentRepository: IAppointmentRepository = {
     const path = `churches/${churchId}/appointments/${appointmentId}`;
 
     try {
-      const batch = writeBatch(db);
       const ref = churchDocRef(db, churchId, 'appointments', appointmentId);
-      batch.update(ref, {
+      await updateDoc(ref, {
         status: 'Cancelled',
         delegatedWeeklyAuthority: false,
         allowGuestAppointment: false,
@@ -158,15 +136,6 @@ export const firestoreAppointmentRepository: IAppointmentRepository = {
         updatedByUid: actorUid,
         updatedAt: serverTimestamp(),
       });
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: 'APPOINTMENT_CANCELLED',
-        actorUid,
-        targetCollection: 'appointments',
-        targetRecordId: appointmentId,
-        targetUid: '',
-        summary: `Cancelled temporary appointment ${appointmentId}: ${reason.slice(0, 160)}`,
-      });
-      await batch.commit();
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, path);
     }

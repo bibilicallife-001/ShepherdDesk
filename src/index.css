@@ -2,21 +2,23 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Manrope", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Manrope", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-brand-primary: #245bdb;
-  --color-brand-primary-hover: #1d4bb8;
-  --color-brand-light: #eaf2ff;
-  --color-canvas: #f5f8fc;
+  --color-brand-primary: #075b78;
+  --color-brand-primary-hover: #043b50;
+  --color-brand-light: #eaf3f6;
+  --color-brand-gold: #d4af37;
+  --color-brand-gold-soft: #f3e6b5;
+  --color-canvas: #f5f6f7;
   --color-surface: #ffffff;
-  --color-ink-primary: #26364a;
-  --color-ink-secondary: #64748b;
-  --color-border-subtle: #dce6f5;
-  --color-status-success: #16a36a;
-  --color-status-warning: #e9a23b;
-  --color-status-error: #dc4545;
+  --color-ink-primary: #111318;
+  --color-ink-secondary: #68727d;
+  --color-border-subtle: #e2e5e8;
+  --color-status-success: #218653;
+  --color-status-warning: #d99521;
+  --color-status-error: #c74343;
 }
 
 @layer base {
@@ -43,7 +45,7 @@
   padding-top: env(safe-area-inset-top, 0px);
 }
 
-/* Subtle enterprise scrollbars */
+/* Subtle institutional scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -54,12 +56,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(38, 54, 74, 0.16);
+  background: rgba(17, 19, 24, 0.16);
   border-radius: 9999px;
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
+  background: rgba(155, 163, 174, 0.25);
 }
 
 @media (prefers-reduced-motion: reduce) {

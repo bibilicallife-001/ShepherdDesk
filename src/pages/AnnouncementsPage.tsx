@@ -46,7 +46,7 @@ export const AnnouncementsPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setQuickAction('publish-announcement')}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#1D4BB8] whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#075B78] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#043B50] whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
               Create Announcement
@@ -56,7 +56,7 @@ export const AnnouncementsPage: React.FC = () => {
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EAF2FF] dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D]">
+        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EAF3F6] dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C]">
           {(['ALL', 'Published', 'Scheduled'] as const).map((s) => (
             <button
               key={s}
@@ -64,8 +64,8 @@ export const AnnouncementsPage: React.FC = () => {
               onClick={() => setStatusFilter(s)}
               className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
                 statusFilter === s
-                  ? 'bg-white dark:bg-[#245BDB] text-[#245BDB] dark:text-white shadow-sm'
-                  : 'text-[#64748B] dark:text-[#94A3B8]'
+                  ? 'bg-white dark:bg-[#075B78] text-[#075B78] dark:text-white shadow-sm'
+                  : 'text-[#68727D] dark:text-[#9BA3AE]'
               }`}
             >
               {s === 'ALL' ? 'All' : s}
@@ -77,7 +77,7 @@ export const AnnouncementsPage: React.FC = () => {
           aria-label="Filter announcements by audience"
           value={audienceFilter}
           onChange={(e) => setAudienceFilter(e.target.value)}
-          className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3 py-2 text-xs font-medium text-[#26364A] dark:text-[#F1F5F9]"
+          className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23] px-3 py-2 text-xs font-medium text-[#111318] dark:text-[#FFFFFF]"
         >
           <option value="ALL">All Audiences</option>
           <option value="All Church Leadership">All Church Leadership</option>
@@ -111,19 +111,19 @@ export const AnnouncementsPage: React.FC = () => {
             return (
               <article
                 key={ann.id}
-                className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-3"
+                className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 space-y-3"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
                       {ann.isPinned && (
-                        <span className="inline-flex items-center gap-1 font-semibold text-[#245BDB] dark:text-[#60A5FA]">
-                          <Pin className="w-3.5 h-3.5" />
+                        <span className="inline-flex items-center gap-1 font-semibold text-[#075B78] dark:text-[#E5C158]">
+                          <Pin className="w-3.5 h-3.5 text-[#D4AF37]" />
                           Pinned
                         </span>
                       )}
                       {ann.isPinned && <span aria-hidden="true">·</span>}
-                      <span className="font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                      <span className="font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                         {ann.audience}
                       </span>
                       <span aria-hidden="true">·</span>
@@ -139,7 +139,7 @@ export const AnnouncementsPage: React.FC = () => {
                         </>
                       )}
                     </div>
-                    <h2 className="font-heading text-lg font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                    <h2 className="font-heading text-lg font-bold text-[#111318] dark:text-[#FFFFFF]">
                       {ann.title}
                     </h2>
                   </div>
@@ -156,8 +156,8 @@ export const AnnouncementsPage: React.FC = () => {
                       onClick={() => toggleAnnouncementPin(ann.id)}
                       className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                         ann.isPinned
-                          ? 'border-[#245BDB] text-[#245BDB] dark:text-[#60A5FA] bg-[#EAF2FF] dark:bg-[#245BDB]/20'
-                          : 'border-[#DCE6F5] dark:border-[#27354D] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20'
+                          ? 'border-[#075B78] text-[#075B78] dark:text-[#4BA7C5] bg-[#EAF3F6] dark:bg-[#075B78]/20'
+                          : 'border-[#E2E5E8] dark:border-[#2A303C] hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20'
                       }`}
                     >
                       <Pin className="w-3.5 h-3.5" />
@@ -166,19 +166,19 @@ export const AnnouncementsPage: React.FC = () => {
                   )}
                 </div>
 
-                <p className="text-sm leading-relaxed text-[#26364A] dark:text-[#CBD5E1]">
+                <p className="text-sm leading-relaxed text-[#111318] dark:text-[#E2E5E8]">
                   {ann.body}
                 </p>
 
-                <div className="pt-3 border-t border-[#DCE6F5] dark:border-[#27354D] flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="pt-3 border-t border-[#E2E5E8] dark:border-[#2A303C] flex flex-wrap items-center justify-between gap-3 text-xs">
                   <div className="flex items-center gap-2">
                     {author && <Avatar name={author.fullName} src={author.avatarUrl} size="xs" />}
-                    <span className="font-medium text-[#64748B] dark:text-[#94A3B8]">
+                    <span className="font-medium text-[#68727D] dark:text-[#9BA3AE]">
                       Issued by {author?.fullName || 'Church Leadership'}
                     </span>
                   </div>
                   {targetGroups.length > 0 && (
-                    <span className="text-[#64748B] dark:text-[#94A3B8]">
+                    <span className="text-[#68727D] dark:text-[#9BA3AE]">
                       Teams: {targetGroups.join(', ')}
                     </span>
                   )}

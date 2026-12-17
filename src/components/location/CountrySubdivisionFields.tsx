@@ -85,7 +85,7 @@ export const CountrySubdivisionFields: React.FC<CountrySubdivisionFieldsProps> =
     : 'Administrative Region';
 
   const inputCls =
-    'w-full min-h-[42px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm text-[#26364A] dark:text-[#F1F5F9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245BDB]';
+    'w-full min-h-[42px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm text-[#111318] dark:text-[#FFFFFF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B78]';
 
   return (
     <div className="space-y-3.5">
@@ -120,15 +120,15 @@ export const CountrySubdivisionFields: React.FC<CountrySubdivisionFieldsProps> =
 
         {!value.countryCode ? (
           <div>
-            <label className="block text-xs font-semibold text-[#26364A] dark:text-[#E2E8F0] mb-1.5">
+            <label className="block text-xs font-semibold text-[#111318] dark:text-[#E2E5E8] mb-1.5">
               {subdivisionLabel}
-              {required && <span className="text-[#DC4545] ml-0.5">*</span>}
+              {required && <span className="text-[#C74343] ml-0.5">*</span>}
             </label>
             <input
               disabled
               value=""
               placeholder="Select a country first..."
-              className={`${inputCls} bg-[#F5F8FC] dark:bg-[#0F172A]/60 text-[#94A3B8] cursor-not-allowed`}
+              className={`${inputCls} bg-[#F5F6F7] dark:bg-[#111318]/60 text-[#68727D] cursor-not-allowed`}
             />
           </div>
         ) : subdivisions.length > 0 ? (
@@ -154,9 +154,9 @@ export const CountrySubdivisionFields: React.FC<CountrySubdivisionFieldsProps> =
           />
         ) : (
           <div>
-            <label className="block text-xs font-semibold text-[#26364A] dark:text-[#E2E8F0] mb-1.5">
+            <label className="block text-xs font-semibold text-[#111318] dark:text-[#E2E5E8] mb-1.5">
               {subdivisionLabel} (Manual Entry)
-              {required && <span className="text-[#DC4545] ml-0.5">*</span>}
+              {required && <span className="text-[#C74343] ml-0.5">*</span>}
             </label>
             <input
               type="text"
@@ -171,10 +171,10 @@ export const CountrySubdivisionFields: React.FC<CountrySubdivisionFieldsProps> =
                 })
               }
               placeholder={`Enter ${subdivisionLabel.toLowerCase()} for ${selectedCountry?.name || 'country'}`}
-              className={`${inputCls} ${errors?.subdivisionName ? 'border-[#DC4545]' : ''}`}
+              className={`${inputCls} ${errors?.subdivisionName ? 'border-[#C74343]' : ''}`}
             />
             {errors?.subdivisionName && (
-              <p className="mt-1 text-xs text-[#DC4545]">{errors.subdivisionName}</p>
+              <p className="mt-1 text-xs text-[#C74343]">{errors.subdivisionName}</p>
             )}
           </div>
         )}
@@ -182,9 +182,9 @@ export const CountrySubdivisionFields: React.FC<CountrySubdivisionFieldsProps> =
 
       <div className={includeAddressLine ? 'grid grid-cols-1 sm:grid-cols-2 gap-3.5' : ''}>
         <div>
-          <label className="block text-xs font-semibold text-[#26364A] dark:text-[#E2E8F0] mb-1.5">
+          <label className="block text-xs font-semibold text-[#111318] dark:text-[#E2E5E8] mb-1.5">
             {cityLabel}
-            {required && <span className="text-[#DC4545] ml-0.5">*</span>}
+            {required && <span className="text-[#C74343] ml-0.5">*</span>}
           </label>
           <input
             type="text"
@@ -192,16 +192,16 @@ export const CountrySubdivisionFields: React.FC<CountrySubdivisionFieldsProps> =
             value={value.city}
             onChange={(e) => onChange({ ...value, city: e.target.value })}
             placeholder="Enter city or town"
-            className={`${inputCls} ${disabled ? 'opacity-65 cursor-not-allowed' : ''} ${errors?.city ? 'border-[#DC4545]' : ''}`}
+            className={`${inputCls} ${disabled ? 'opacity-65 cursor-not-allowed' : ''} ${errors?.city ? 'border-[#C74343]' : ''}`}
           />
-          {errors?.city && <p className="mt-1 text-xs text-[#DC4545]">{errors.city}</p>}
+          {errors?.city && <p className="mt-1 text-xs text-[#C74343]">{errors.city}</p>}
         </div>
 
         {includeAddressLine && (
           <div>
-            <label className="block text-xs font-semibold text-[#26364A] dark:text-[#E2E8F0] mb-1.5">
+            <label className="block text-xs font-semibold text-[#111318] dark:text-[#E2E5E8] mb-1.5">
               {addressLabel}
-              {required && <span className="text-[#DC4545] ml-0.5">*</span>}
+              {required && <span className="text-[#C74343] ml-0.5">*</span>}
             </label>
             <input
               type="text"
@@ -209,10 +209,10 @@ export const CountrySubdivisionFields: React.FC<CountrySubdivisionFieldsProps> =
               value={value.addressLine || ''}
               onChange={(e) => onChange({ ...value, addressLine: e.target.value })}
               placeholder={addressPlaceholder}
-              className={`${inputCls} ${disabled ? 'opacity-65 cursor-not-allowed' : ''} ${errors?.addressLine ? 'border-[#DC4545]' : ''}`}
+              className={`${inputCls} ${disabled ? 'opacity-65 cursor-not-allowed' : ''} ${errors?.addressLine ? 'border-[#C74343]' : ''}`}
             />
             {errors?.addressLine && (
-              <p className="mt-1 text-xs text-[#DC4545]">{errors.addressLine}</p>
+              <p className="mt-1 text-xs text-[#C74343]">{errors.addressLine}</p>
             )}
           </div>
         )}

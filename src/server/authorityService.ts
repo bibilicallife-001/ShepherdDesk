@@ -34,22 +34,12 @@ import {
   getFirebaseProjectId,
   getFirestoreDatabaseId,
 } from './firebaseAdmin';
-import { OnboardingApiError, VerifiedCaller } from './onboardingService';
-
-function isAdminIamUnavailable(error: unknown): boolean {
-  const msg = error instanceof Error ? error.message : String(error);
-  const code =
-    typeof error === 'object' && error !== null && 'code' in error
-      ? String((error as { code?: unknown }).code)
-      : '';
-  return (
-    code === '7' ||
-    code === 'permission-denied' ||
-    msg.includes('PERMISSION_DENIED') ||
-    msg.includes('Could not load the default credentials') ||
-    msg.includes('Unable to detect a Project Id')
-  );
-}
+import {
+  assertExpectedServerProject,
+  isAdminIamUnavailable,
+  OnboardingApiError,
+  VerifiedCaller,
+} from './onboardingService';
 
 // ── Minimal Firestore v1 REST helpers (caller-token bound) ─────────────────────
 type FirestoreValue =
@@ -118,6 +108,7 @@ function fromFirestoreDoc(docJson: { fields?: Record<string, Record<string, unkn
 }
 
 function firestoreDbRootPath(): string {
+  assertExpectedServerProject();
   return `projects/${getFirebaseProjectId()}/databases/${getFirestoreDatabaseId()}`;
 }
 
@@ -130,18 +121,43 @@ export async function restGetDocumentWithMeta(
   idToken: string
 ): Promise<RestDocumentSnapshot | null> {
   const url = `https://firestore.googleapis.com/v1/${firestoreDocPath(relativePath)}`;
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${idToken}` },
-  });
+  let res: globalThis.Response;
+  try {
+    res = await fetch(url, {
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+  } catch {
+    throw new OnboardingApiError(
+      503,
+      'SERVICE_UNAVAILABLE',
+      'Temporary connection issue while reading church authority records. Please try again.'
+    );
+  }
   if (res.status === 404) return null;
+  if (res.status === 401) {
+    throw new OnboardingApiError(
+      401,
+      'TOKEN_EXPIRED',
+      'Your authentication token expired while verifying authority records. Please sign in again.'
+    );
+  }
+  if (res.status === 429 || res.status >= 500) {
+    throw new OnboardingApiError(
+      503,
+      'SERVICE_UNAVAILABLE',
+      'Authority verification service is temporarily unavailable. Please try again shortly.'
+    );
+  }
   if (!res.ok) {
-    const text = await res.text();
+    if (res.status !== 403) {
+      console.error('[authorityService] Firestore REST GET error', { status: res.status });
+    }
     throw new OnboardingApiError(
       res.status === 403 ? 403 : 502,
       res.status === 403 ? 'PERMISSION_DENIED' : 'FIRESTORE_READ_FAILED',
       res.status === 403
-        ? 'Access denied under Firestore Security Rules.'
-        : `Firestore read error (${res.status}): ${text.slice(0, 180)}`
+        ? 'Access denied under workspace security rules.'
+        : 'Unable to read authority records due to an upstream database error.'
     );
   }
   const json = (await res.json()) as {
@@ -171,18 +187,43 @@ export async function restListCollectionWithMeta(
       ? `?pageSize=100&pageToken=${encodeURIComponent(pageToken)}`
       : '?pageSize=100';
     const url = `https://firestore.googleapis.com/v1/${firestoreDocPath(relativeCollectionPath)}${qs}`;
-    const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${idToken}` },
-    });
+    let res: globalThis.Response;
+    try {
+      res = await fetch(url, {
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+    } catch {
+      throw new OnboardingApiError(
+        503,
+        'SERVICE_UNAVAILABLE',
+        'Temporary connection issue while loading authority records. Please try again.'
+      );
+    }
     if (res.status === 404) return [];
+    if (res.status === 401) {
+      throw new OnboardingApiError(
+        401,
+        'TOKEN_EXPIRED',
+        'Your authentication token expired while loading authority records. Please sign in again.'
+      );
+    }
+    if (res.status === 429 || res.status >= 500) {
+      throw new OnboardingApiError(
+        503,
+        'SERVICE_UNAVAILABLE',
+        'Authority verification service is temporarily unavailable. Please try again shortly.'
+      );
+    }
     if (!res.ok) {
-      const text = await res.text();
+      if (res.status !== 403) {
+        console.error('[authorityService] Firestore REST LIST error', { status: res.status });
+      }
       throw new OnboardingApiError(
         res.status === 403 ? 403 : 502,
         res.status === 403 ? 'PERMISSION_DENIED' : 'FIRESTORE_LIST_FAILED',
         res.status === 403
-          ? 'Access denied reading church authority records under Firestore Security Rules.'
-          : `Firestore list error (${res.status}): ${text.slice(0, 180)}`
+          ? 'Access denied reading church authority records under workspace security rules.'
+          : 'Unable to load church authority records due to an upstream database error.'
       );
     }
     const json = (await res.json()) as {
@@ -226,8 +267,17 @@ async function restCommitWrites(
   }>,
   idToken: string
 ): Promise<void> {
+  // Server-only telemetry/notifications/audit collections are locked to Admin SDK in firestore.rules;
+  // caller-token REST fallback skips those secondary entries so primary domain mutations remain rule-compliant.
+  const clientAllowedWrites = writes.filter(
+    (w) =>
+      !w.relativePath.includes('/auditLogs/') &&
+      !w.relativePath.includes('/activityFeed/') &&
+      !w.relativePath.includes('/notifications/')
+  );
+  if (clientAllowedWrites.length === 0) return;
   const url = `https://firestore.googleapis.com/v1/${firestoreDbRootPath()}/documents:commit`;
-  const formattedWrites = writes.map((w) => {
+  const formattedWrites = clientAllowedWrites.map((w) => {
     const fields: Record<string, FirestoreValue> = {};
     for (const [k, v] of Object.entries(w.data)) {
       if (v !== undefined) {
@@ -260,17 +310,42 @@ async function restCommitWrites(
     };
   });
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${idToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ writes: formattedWrites }),
-  });
+  let res: globalThis.Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ writes: formattedWrites }),
+    });
+  } catch {
+    throw new OnboardingApiError(
+      503,
+      'SERVICE_UNAVAILABLE',
+      'Temporary connection issue while saving authority updates. Please try again.'
+    );
+  }
+
+  if (res.status === 401) {
+    throw new OnboardingApiError(
+      401,
+      'TOKEN_EXPIRED',
+      'Your authentication token expired while saving authority updates. Please sign in again.'
+    );
+  }
+
+  if (res.status === 429 || res.status >= 500) {
+    throw new OnboardingApiError(
+      503,
+      'SERVICE_UNAVAILABLE',
+      'Authority verification service is temporarily unavailable. Please try again shortly.'
+    );
+  }
 
   if (!res.ok) {
-    const bodyText = await res.text();
+    const bodyText = await res.text().catch(() => '');
     if (res.status === 409 || bodyText.includes('FAILED_PRECONDITION') || bodyText.includes('ALREADY_EXISTS')) {
       throw new OnboardingApiError(
         409,
@@ -278,12 +353,15 @@ async function restCommitWrites(
         'A concurrent authority update occurred. Please refresh and try again.'
       );
     }
+    if (res.status !== 403) {
+      console.error('[authorityService] Firestore REST commit error', { status: res.status });
+    }
     throw new OnboardingApiError(
       res.status === 403 ? 403 : 502,
       res.status === 403 ? 'PERMISSION_DENIED' : 'FIRESTORE_COMMIT_FAILED',
       res.status === 403
         ? 'You do not have sufficient authority to perform this action under security rules.'
-        : `Firestore write error (${res.status}): ${bodyText.slice(0, 200)}`
+        : 'Unable to save authority updates due to an upstream database error.'
     );
   }
 }
@@ -303,7 +381,7 @@ async function recordDeniedAttempt(
   targetCollection: string,
   targetRecordId: string,
   summary: string,
-  rawToken: string
+  _rawToken: string
 ): Promise<void> {
   const logId = `audit-${crypto.randomUUID().slice(0, 12)}`;
   const payload = {
@@ -323,23 +401,8 @@ async function recordDeniedAttempt(
       ...payload,
       createdAt: FieldValue.serverTimestamp(),
     });
-  } catch (err) {
-    if (!isAdminIamUnavailable(err)) return;
-    try {
-      await restCommitWrites(
-        [
-          {
-            relativePath: `churches/${churchId}/auditLogs/${logId}`,
-            data: payload,
-            timestampFields: ['createdAt'],
-            precondition: { exists: false },
-          },
-        ],
-        rawToken
-      );
-    } catch {
-      // ignore secondary audit write failures on denial
-    }
+  } catch {
+    // Audit logs are strictly server-Admin-SDK write-only; skip silently if Admin IAM is unavailable.
   }
 }
 
@@ -429,6 +492,48 @@ async function loadChurchAuthorityContextViaRest(
 }
 
 // ── Pure Policy Evaluators (Exported for Deterministic Unit Tests) ──────────
+
+export function validateReportingLine(params: {
+  targetLeaderId: string;
+  candidateReportsToId?: string;
+  leaders: LeaderProfile[];
+}): { valid: boolean; code?: string; reason?: string } {
+  const { targetLeaderId, candidateReportsToId, leaders } = params;
+  const trimmed = candidateReportsToId?.trim() || '';
+  if (!trimmed) {
+    return { valid: true };
+  }
+  if (trimmed === targetLeaderId) {
+    return {
+      valid: false,
+      code: 'SELF_REPORTING_FORBIDDEN',
+      reason: 'A leader profile cannot report to itself.',
+    };
+  }
+  const byId = new Map(leaders.map((l) => [l.id, l]));
+  if (!byId.has(trimmed)) {
+    return {
+      valid: false,
+      code: 'SUPERVISOR_NOT_FOUND',
+      reason: 'Selected reporting supervisor was not found in this church workspace.',
+    };
+  }
+  const visited = new Set<string>([targetLeaderId]);
+  let cursor: string | undefined = trimmed;
+  while (cursor) {
+    if (visited.has(cursor)) {
+      return {
+        valid: false,
+        code: 'REPORTING_CYCLE_FORBIDDEN',
+        reason: 'This reporting assignment creates a circular reporting chain.',
+      };
+    }
+    visited.add(cursor);
+    const parent = byId.get(cursor);
+    cursor = parent?.reportsToId?.trim() || undefined;
+  }
+  return { valid: true };
+}
 
 export function evaluatePermanentPositionPolicy(params: {
   actorPosition: PermanentPosition;
@@ -765,6 +870,7 @@ export async function updatePermanentPositionOnServer(
   rawBody: unknown,
   rawToken: string
 ): Promise<{ leaderId: string; permanentPosition: PermanentPosition }> {
+  assertExpectedServerProject();
   if (!caller.emailVerified) {
     throw new OnboardingApiError(403, 'EMAIL_NOT_VERIFIED', 'Verified email is required.');
   }
@@ -787,11 +893,11 @@ export async function updatePermanentPositionOnServer(
       const churchRef = adminDb.doc(`churches/${input.churchId}`);
       const leadersColRef = adminDb.collection(`churches/${input.churchId}/leaders`);
 
-      const [memberSnap, targetLeaderSnap, churchSnap, selfLeadersSnap] = await Promise.all([
+      const [memberSnap, targetLeaderSnap, churchSnap, leadersSnap] = await Promise.all([
         tx.get(memberRef),
         tx.get(targetLeaderRef),
         tx.get(churchRef),
-        tx.get(leadersColRef.where('linkedUid', '==', caller.uid).limit(1)),
+        tx.get(leadersColRef),
       ]);
 
       if (!memberSnap.exists || memberSnap.data()?.status !== 'Active') {
@@ -802,6 +908,7 @@ export async function updatePermanentPositionOnServer(
       }
 
       const actorMember = memberSnap.data() || {};
+      const allLeaders = leadersSnap.docs.map((d) => ({ id: d.id, ...d.data() } as LeaderProfile));
       const targetLeader = { id: targetLeaderSnap.id, ...targetLeaderSnap.data() } as LeaderProfile;
       const churchData = churchSnap.data() || {};
       const actorPosition = actorMember.permanentPosition as PermanentPosition;
@@ -834,7 +941,37 @@ export async function updatePermanentPositionOnServer(
         return;
       }
 
-      const selfLeaderId = selfLeadersSnap.docs[0]?.id;
+      const isChangingCustomTitle =
+        input.customPositionTitle !== undefined &&
+        input.customPositionTitle !== (targetLeader.customPositionTitle || '');
+      const isChangingReportsTo =
+        input.reportsToId !== undefined &&
+        input.reportsToId !== (targetLeader.reportsToId || '');
+
+      if ((isChangingCustomTitle || isChangingReportsTo) && actorPosition !== PermanentPosition.ChurchOverseer) {
+        deniedQueue.push({
+          targetName: targetLeader.fullName,
+          reason: 'Only the Church Overseer can update custom position titles or reporting lines.',
+        });
+        return;
+      }
+
+      if (input.reportsToId !== undefined) {
+        const reportingCheck = validateReportingLine({
+          targetLeaderId: input.leaderId,
+          candidateReportsToId: input.reportsToId,
+          leaders: allLeaders,
+        });
+        if (!reportingCheck.valid) {
+          throw new OnboardingApiError(
+            reportingCheck.code === 'SUPERVISOR_NOT_FOUND' ? 404 : 400,
+            reportingCheck.code || 'VALIDATION_ERROR',
+            reportingCheck.reason || 'Invalid reporting supervisor.'
+          );
+        }
+      }
+
+      const selfLeaderId = allLeaders.find((l) => l.linkedUid === caller.uid)?.id;
       const actorDisplayName = String(actorMember.displayName || 'Church Overseer');
 
       let linkedMemberSnapExists = false;
@@ -890,6 +1027,14 @@ export async function updatePermanentPositionOnServer(
         });
       }
 
+      let linkedMemberActive = false;
+      if (targetLeader.linkedUid && linkedMemberSnapExists) {
+        const lmCheckSnap = await tx.get(
+          adminDb.doc(`churches/${input.churchId}/members/${targetLeader.linkedUid}`)
+        );
+        linkedMemberActive = lmCheckSnap.exists && lmCheckSnap.data()?.status === 'Active';
+      }
+
       tx.set(adminDb.doc(`churches/${input.churchId}/auditLogs/${auditId}`), {
         id: auditId,
         churchId: input.churchId,
@@ -901,6 +1046,40 @@ export async function updatePermanentPositionOnServer(
         summary: `Updated permanent position for ${targetLeader.fullName} from ${targetLeader.permanentPosition} to ${input.permanentPosition}${selfLeaderId ? '' : ''}.`,
         createdAt: nowTs,
       });
+
+      const afId = `af-${crypto.randomUUID().slice(0, 10)}`;
+      tx.set(adminDb.doc(`churches/${input.churchId}/activityFeed/${afId}`), {
+        id: afId,
+        churchId: input.churchId,
+        type: 'appointment',
+        title: `Permanent Hierarchy Updated: ${targetLeader.fullName}`.slice(0, 140),
+        detail: `Assigned to Tier ${input.permanentPosition} by ${actorDisplayName}.`.slice(0, 400),
+        actorName: actorDisplayName.slice(0, 120),
+        timestamp: 'Just now',
+        route: 'leadership',
+        createdByUid: caller.uid,
+        createdAt: nowTs,
+      });
+
+      if (targetLeader.linkedUid && linkedMemberActive) {
+        const ntfId = `ntf-${crypto.randomUUID().slice(0, 10)}`;
+        tx.set(adminDb.doc(`churches/${input.churchId}/notifications/${ntfId}`), {
+          id: ntfId,
+          churchId: input.churchId,
+          recipientUid: targetLeader.linkedUid,
+          category: 'Appointments',
+          title: 'Leadership Position Updated',
+          message: `Your permanent position is now ${input.permanentPosition}.`.slice(0, 500),
+          timestamp: 'Just now',
+          isRead: false,
+          status: 'Unread',
+          targetRoute: 'leadership',
+          targetRecordId: input.leaderId,
+          createdByUid: caller.uid,
+          createdAt: nowTs,
+          updatedAt: nowTs,
+        });
+      }
     });
 
     if (deniedQueue.length > 0) {
@@ -963,6 +1142,44 @@ export async function updatePermanentPositionOnServer(
         rawToken
       );
       throw new OnboardingApiError(403, 'POSITION_CHANGE_DENIED', check.reason || 'Unauthorized position change.');
+    }
+
+    const isChangingCustomTitle =
+      input.customPositionTitle !== undefined &&
+      input.customPositionTitle !== (targetLeader.customPositionTitle || '');
+    const isChangingReportsTo =
+      input.reportsToId !== undefined &&
+      input.reportsToId !== (targetLeader.reportsToId || '');
+
+    if (
+      (isChangingCustomTitle || isChangingReportsTo) &&
+      ctx.member.permanentPosition !== PermanentPosition.ChurchOverseer
+    ) {
+      const denialReason = 'Only the Church Overseer can update custom position titles or reporting lines.';
+      await recordDeniedAttempt(
+        input.churchId,
+        caller.uid,
+        'leaders',
+        input.leaderId,
+        `Denied structural edit for ${targetLeader.fullName}: ${denialReason}`,
+        rawToken
+      );
+      throw new OnboardingApiError(403, 'OVERSEER_REQUIRED', denialReason);
+    }
+
+    if (input.reportsToId !== undefined) {
+      const reportingCheck = validateReportingLine({
+        targetLeaderId: input.leaderId,
+        candidateReportsToId: input.reportsToId,
+        leaders: ctx.leaders,
+      });
+      if (!reportingCheck.valid) {
+        throw new OnboardingApiError(
+          reportingCheck.code === 'SUPERVISOR_NOT_FOUND' ? 404 : 400,
+          reportingCheck.code || 'VALIDATION_ERROR',
+          reportingCheck.reason || 'Invalid reporting supervisor.'
+        );
+      }
     }
 
     const isGuest = input.permanentPosition === PermanentPosition.Guest;
@@ -1079,6 +1296,7 @@ export async function createTemporaryAppointmentOnServer(
   rawBody: unknown,
   rawToken: string
 ): Promise<LeadershipAppointment> {
+  assertExpectedServerProject();
   if (!caller.emailVerified) {
     throw new OnboardingApiError(403, 'EMAIL_NOT_VERIFIED', 'Verified email is required.');
   }
@@ -1413,6 +1631,40 @@ export async function createTemporaryAppointmentOnServer(
         summary: `Appointed ${targetLeader.fullName} as ${input.appointmentType} (${appointment.scopeLabel}).`,
         createdAt: nowTs,
       });
+
+      const afId = `af-${crypto.randomUUID().slice(0, 10)}`;
+      tx.set(adminDb.doc(`churches/${input.churchId}/activityFeed/${afId}`), {
+        id: afId,
+        churchId: input.churchId,
+        type: 'appointment',
+        title: `${input.appointmentType}: ${targetLeader.fullName}`.slice(0, 140),
+        detail: `${appointment.scopeLabel} · Valid ${appointment.validFrom}${appointment.validUntil ? ` to ${appointment.validUntil}` : ''}.`.slice(0, 400),
+        actorName: actorCtx.displayName.slice(0, 120),
+        timestamp: 'Just now',
+        route: 'appointments',
+        createdByUid: caller.uid,
+        createdAt: nowTs,
+      });
+
+      if (targetLeader.linkedUid && targetMemberStatus === 'Active') {
+        const ntfId = `ntf-${crypto.randomUUID().slice(0, 10)}`;
+        tx.set(adminDb.doc(`churches/${input.churchId}/notifications/${ntfId}`), {
+          id: ntfId,
+          churchId: input.churchId,
+          recipientUid: targetLeader.linkedUid,
+          category: 'Appointments',
+          title: `New Appointment: ${input.appointmentType}`.slice(0, 140),
+          message: `You have been appointed for ${appointment.scopeLabel}.`.slice(0, 500),
+          timestamp: 'Just now',
+          isRead: false,
+          status: 'Unread',
+          targetRoute: input.appointmentType === TemporaryAppointmentType.MonthlyServiceLeader ? 'monthly-workspace' : 'services',
+          targetRecordId: appointmentId,
+          createdByUid: caller.uid,
+          createdAt: nowTs,
+          updatedAt: nowTs,
+        });
+      }
     });
 
     if (deniedQueue.length > 0) {
@@ -1836,6 +2088,7 @@ export async function updateAppointmentStatusOnServer(
   },
   rawToken: string
 ): Promise<{ appointmentId: string; status: AppointmentScopeStatus }> {
+  assertExpectedServerProject();
   if (!caller.emailVerified) {
     throw new OnboardingApiError(403, 'EMAIL_NOT_VERIFIED', 'Verified email is required.');
   }
@@ -2012,6 +2265,21 @@ export async function updateAppointmentStatusOnServer(
         targetRecordId: appointmentId,
         targetUid: existingAppt.targetUid || '',
         summary: `Marked ${existingAppt.appointmentType} for ${existingAppt.targetLeaderName} as ${status}${reason ? `: ${reason.slice(0, 140)}` : '.'}`,
+        createdAt: nowTs,
+      });
+
+      const actorDisplayName = String(actorMember.displayName || actorMember.firstName || 'Ministry Leader');
+      const afId = `af-${crypto.randomUUID().slice(0, 10)}`;
+      tx.set(adminDb.doc(`churches/${churchId}/activityFeed/${afId}`), {
+        id: afId,
+        churchId,
+        type: 'appointment',
+        title: `${existingAppt.appointmentType} ${status}: ${existingAppt.targetLeaderName}`.slice(0, 140),
+        detail: `${existingAppt.scopeLabel || 'Appointment'} marked ${status} by ${actorDisplayName}.`.slice(0, 400),
+        actorName: actorDisplayName.slice(0, 120),
+        timestamp: 'Just now',
+        route: 'appointments',
+        createdByUid: caller.uid,
         createdAt: nowTs,
       });
     });
@@ -2204,6 +2472,7 @@ export async function createDelegationOnServer(
   rawBody: unknown,
   rawToken: string
 ): Promise<DelegationRecord> {
+  assertExpectedServerProject();
   if (!caller.emailVerified) {
     throw new OnboardingApiError(403, 'EMAIL_NOT_VERIFIED', 'Verified email is required.');
   }
@@ -2359,6 +2628,40 @@ export async function createDelegationOnServer(
         summary: `Delegated ${input.authorities.join(', ')} to ${delegateeLeader.fullName} (${input.scopeLabel}, ${input.startDate} to ${input.expiryDate}).`,
         createdAt: nowTs,
       });
+
+      const afId = `af-${crypto.randomUUID().slice(0, 10)}`;
+      tx.set(adminDb.doc(`churches/${input.churchId}/activityFeed/${afId}`), {
+        id: afId,
+        churchId: input.churchId,
+        type: 'appointment',
+        title: `Authority Delegated: ${delegateeLeader.fullName}`.slice(0, 140),
+        detail: `${input.authorities.join(', ')} (${input.scopeLabel}) valid until ${input.expiryDate}.`.slice(0, 400),
+        actorName: actorCtx.displayName.slice(0, 120),
+        timestamp: 'Just now',
+        route: 'appointments',
+        createdByUid: caller.uid,
+        createdAt: nowTs,
+      });
+
+      if (delegateeLeader.linkedUid && delegateeMemberStatus === 'Active') {
+        const ntfId = `ntf-${crypto.randomUUID().slice(0, 10)}`;
+        tx.set(adminDb.doc(`churches/${input.churchId}/notifications/${ntfId}`), {
+          id: ntfId,
+          churchId: input.churchId,
+          recipientUid: delegateeLeader.linkedUid,
+          category: 'Appointments',
+          title: `Authority Delegated: ${input.scopeLabel}`.slice(0, 140),
+          message: `${actorCtx.displayName} delegated ${input.authorities.join(', ')} through ${input.expiryDate}.`.slice(0, 500),
+          timestamp: 'Just now',
+          isRead: false,
+          status: 'Unread',
+          targetRoute: 'appointments',
+          targetRecordId: delegationId,
+          createdByUid: caller.uid,
+          createdAt: nowTs,
+          updatedAt: nowTs,
+        });
+      }
     });
 
     if (deniedQueue.length > 0) {
@@ -2504,6 +2807,7 @@ export async function revokeDelegationOnServer(
   rawParams: { churchId: string; delegationId: string; reason?: string },
   rawToken: string
 ): Promise<{ delegationId: string; status: 'Revoked' }> {
+  assertExpectedServerProject();
   if (!caller.emailVerified) {
     throw new OnboardingApiError(403, 'EMAIL_NOT_VERIFIED', 'Verified email is required.');
   }
@@ -2573,6 +2877,23 @@ export async function revokeDelegationOnServer(
         targetRecordId: delegationId,
         targetUid: existingDelegation.delegateeUid || '',
         summary: `Revoked delegation for ${existingDelegation.delegateeName}: ${reason.slice(0, 150)}`,
+        createdAt: nowTs,
+      });
+
+      const actorDisplayName = String(
+        memberSnap.data()?.displayName || memberSnap.data()?.firstName || 'Ministry Leader'
+      );
+      const afId = `af-${crypto.randomUUID().slice(0, 10)}`;
+      tx.set(adminDb.doc(`churches/${churchId}/activityFeed/${afId}`), {
+        id: afId,
+        churchId,
+        type: 'appointment',
+        title: `Delegation Revoked: ${existingDelegation.delegateeName}`.slice(0, 140),
+        detail: `${existingDelegation.scopeLabel} revoked by ${actorDisplayName}.`.slice(0, 400),
+        actorName: actorDisplayName.slice(0, 120),
+        timestamp: 'Just now',
+        route: 'delegations',
+        createdByUid: caller.uid,
         createdAt: nowTs,
       });
     });
@@ -2689,6 +3010,7 @@ export async function revokeMonthlyPlanDelegationOnServer(
   allowGuestAppointmentByMonthlyLeader: boolean;
   revokedAppointmentIds: string[];
 }> {
+  assertExpectedServerProject();
   if (!caller.emailVerified) {
     throw new OnboardingApiError(403, 'EMAIL_NOT_VERIFIED', 'Verified email is required.');
   }
@@ -2839,6 +3161,22 @@ export async function revokeMonthlyPlanDelegationOnServer(
         targetRecordId: input.planId,
         targetUid: existingPlan.monthlyLeaderUid || '',
         summary: `Revoked monthly delegation on plan ${existingPlan.month}/${existingPlan.year}: ${input.reason.slice(0, 150)}`,
+        createdAt: nowTs,
+      });
+
+      const afId = `af-${crypto.randomUUID().slice(0, 10)}`;
+      tx.set(adminDb.doc(`churches/${input.churchId}/activityFeed/${afId}`), {
+        id: afId,
+        churchId: input.churchId,
+        type: 'appointment',
+        title: input.clearMonthlyLeader
+          ? `Monthly Service Leader Removed (${existingPlan.month}/${existingPlan.year})`
+          : `Monthly Delegation Revoked (${existingPlan.month}/${existingPlan.year})`,
+        detail: `Updated by ${actorDisplayName}: ${input.reason}`.slice(0, 400),
+        actorName: actorDisplayName.slice(0, 120),
+        timestamp: 'Just now',
+        route: 'services',
+        createdByUid: caller.uid,
         createdAt: nowTs,
       });
 
@@ -3062,6 +3400,7 @@ export async function revokeServiceAppointmentOnServer(
   targetType: 'weekly' | 'guest';
   revokedAppointmentIds: string[];
 }> {
+  assertExpectedServerProject();
   if (!caller.emailVerified) {
     throw new OnboardingApiError(403, 'EMAIL_NOT_VERIFIED', 'Verified email is required.');
   }
@@ -3223,6 +3562,23 @@ export async function revokeServiceAppointmentOnServer(
         targetRecordId: input.serviceId,
         targetUid: input.targetType === 'weekly' ? targetSvc.weeklyLeaderUid || '' : input.guestLeaderId || '',
         summary: `${input.targetType === 'weekly' ? 'Revoked weekly leader' : 'Removed guest leader'} on "${targetSvc.title}": ${input.reason.slice(0, 140)}`,
+        createdAt: nowTs,
+      });
+
+      const actorDisplayName = String(
+        memberSnap.data()?.displayName || memberSnap.data()?.firstName || 'Ministry Leader'
+      );
+      const afId = `af-${crypto.randomUUID().slice(0, 10)}`;
+      tx.set(adminDb.doc(`churches/${input.churchId}/activityFeed/${afId}`), {
+        id: afId,
+        churchId: input.churchId,
+        type: 'appointment',
+        title: `${input.targetType === 'weekly' ? 'Weekly Leader Revoked' : 'Guest Leader Removed'}: ${targetSvc.title}`.slice(0, 140),
+        detail: `Updated by ${actorDisplayName}: ${input.reason}`.slice(0, 400),
+        actorName: actorDisplayName.slice(0, 120),
+        timestamp: 'Just now',
+        route: 'services',
+        createdByUid: caller.uid,
         createdAt: nowTs,
       });
 

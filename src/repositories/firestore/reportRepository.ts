@@ -1,4 +1,4 @@
-import { getDoc, writeBatch } from 'firebase/firestore';
+import { getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { handleFirestoreError, OperationType } from '../../lib/firebase';
 import { OperationalReportRecord } from '../../types/domain';
 import {
@@ -8,7 +8,6 @@ import {
   UnsubscribeFn,
 } from '../interfaces';
 import {
-  appendAuditLogToBatch,
   assertChurchMatch,
   assertValidRecordId,
   churchDocRef,
@@ -65,21 +64,11 @@ export const firestoreReportRepository: IOperationalReportRepository = {
     try {
       const ref = churchDocRef(db, churchId, 'reports', report.id);
       const snap = await getDoc(ref);
-      const batch = writeBatch(db);
       if (snap.exists()) {
-        batch.update(ref, sanitizeForUpdate(report as unknown as Record<string, unknown>, actorUid));
+        await updateDoc(ref, sanitizeForUpdate(report as unknown as Record<string, unknown>, actorUid));
       } else {
-        batch.set(ref, sanitizeForCreate(report as unknown as Record<string, unknown>, churchId, actorUid));
+        await setDoc(ref, sanitizeForCreate(report as unknown as Record<string, unknown>, churchId, actorUid));
       }
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: 'OPERATIONAL_REPORT_SAVED',
-        actorUid,
-        targetCollection: 'reports',
-        targetRecordId: report.id,
-        targetUid: '',
-        summary: `Saved operational report "${report.title}" (${report.periodLabel}).`,
-      });
-      await batch.commit();
       return { ...report, churchId };
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);

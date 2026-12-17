@@ -40,23 +40,23 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[#26364A]/40 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[#111318]/45 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-title"
       onClick={onClose}
     >
       <div
-        className={`w-full ${MAX_WIDTH[size]} max-h-[92vh] flex flex-col bg-white dark:bg-[#182235] text-[#26364A] dark:text-[#F1F5F9] rounded-t-2xl sm:rounded-2xl border border-[#DCE6F5] dark:border-[#27354D] shadow-lg overflow-hidden`}
+        className={`w-full ${MAX_WIDTH[size]} max-h-[92vh] flex flex-col bg-white dark:bg-[#181C23] text-[#111318] dark:text-[#FFFFFF] rounded-t-2xl sm:rounded-2xl border border-[#E2E5E8] dark:border-[#2A303C] shadow-lg overflow-hidden`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-[#DCE6F5] dark:border-[#27354D]">
+        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-[#E2E5E8] dark:border-[#2A303C]">
           <div className="min-w-0">
             <h2 id="modal-title" className="font-heading text-lg font-bold leading-snug">
               {title}
             </h2>
             {subtitle && (
-              <p className="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <p className="mt-0.5 text-xs text-[#68727D] dark:text-[#9BA3AE]">
                 {subtitle}
               </p>
             )}
@@ -65,7 +65,7 @@ export const Modal: React.FC<ModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#64748B] hover:text-[#26364A] hover:bg-[#EAF2FF] dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-white/10 transition-colors"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#68727D] hover:text-[#111318] hover:bg-[#EAF3F6] dark:text-[#9BA3AE] dark:hover:text-white dark:hover:bg-white/10 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -74,7 +74,7 @@ export const Modal: React.FC<ModalProps> = ({
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
 
         {footer && (
-          <div className="px-5 py-3.5 border-t border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A]/60 flex items-center justify-end gap-3">
+          <div className="px-5 py-3.5 border-t border-[#E2E5E8] dark:border-[#2A303C] bg-[#F5F6F7] dark:bg-[#111318]/60 flex items-center justify-end gap-3">
             {footer}
           </div>
         )}

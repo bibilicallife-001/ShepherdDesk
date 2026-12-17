@@ -1,9 +1,8 @@
-import { getDoc, writeBatch } from 'firebase/firestore';
+import { deleteDoc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { handleFirestoreError, OperationType } from '../../lib/firebase';
 import { CalendarEvent } from '../../types/domain';
 import { AuditContext, ICalendarRepository, ListOptions, PagedResult, UnsubscribeFn } from '../interfaces';
 import {
-  appendAuditLogToBatch,
   assertChurchMatch,
   assertValidChurchId,
   assertValidRecordId,
@@ -52,21 +51,11 @@ export const firestoreCalendarRepository: ICalendarRepository = {
     try {
       const ref = churchDocRef(db, churchId, 'calendarEvents', event.id);
       const snap = await getDoc(ref);
-      const batch = writeBatch(db);
       if (snap.exists()) {
-        batch.update(ref, sanitizeForUpdate(event as unknown as Record<string, unknown>, audit.actorUid));
+        await updateDoc(ref, sanitizeForUpdate(event as unknown as Record<string, unknown>, audit.actorUid));
       } else {
-        batch.set(ref, sanitizeForCreate(event as unknown as Record<string, unknown>, churchId, audit.actorUid));
+        await setDoc(ref, sanitizeForCreate(event as unknown as Record<string, unknown>, churchId, audit.actorUid));
       }
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: audit.action,
-        actorUid: audit.actorUid,
-        targetCollection: 'calendarEvents',
-        targetRecordId: event.id,
-        targetUid: audit.targetUid || event.organizerUid || '',
-        summary: audit.summary,
-      });
-      await batch.commit();
       return { ...event, churchId };
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
@@ -81,17 +70,7 @@ export const firestoreCalendarRepository: ICalendarRepository = {
     const path = `churches/${churchId}/calendarEvents/${eventId}`;
 
     try {
-      const batch = writeBatch(db);
-      batch.delete(churchDocRef(db, churchId, 'calendarEvents', eventId));
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: 'CALENDAR_EVENT_DELETED',
-        actorUid,
-        targetCollection: 'calendarEvents',
-        targetRecordId: eventId,
-        targetUid: '',
-        summary: `Deleted calendar event ${eventId}.`,
-      });
-      await batch.commit();
+      await deleteDoc(churchDocRef(db, churchId, 'calendarEvents', eventId));
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, path);
     }

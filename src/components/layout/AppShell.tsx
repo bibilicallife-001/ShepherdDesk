@@ -227,20 +227,20 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   };
 
   const renderSidebarContent = () => (
-    <div className="flex flex-col h-full bg-white dark:bg-[#182235] text-[#26364A] dark:text-[#F1F5F9] select-none">
+    <div className="flex flex-col h-full bg-white dark:bg-[#181C23] text-[#111318] dark:text-[#FFFFFF] select-none">
       {/* Brand Lockup */}
-      <div className="px-5 pt-5 pb-4 border-b border-[#DCE6F5] dark:border-[#27354D]">
+      <div className="px-5 pt-5 pb-4 border-b border-[#E2E5E8] dark:border-[#2A303C]">
         <ShepherdDeskLogo variant="full" showTagline />
       </div>
 
       {/* Multi-Church Workspace Selector */}
-      <div className="px-4 py-3 border-b border-[#DCE6F5] dark:border-[#27354D]">
+      <div className="px-4 py-3 border-b border-[#E2E5E8] dark:border-[#2A303C]">
         <div className="flex items-center justify-between mb-1.5">
           <label
             htmlFor="church-workspace-select"
-            className="flex items-center gap-1.5 text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]"
+            className="flex items-center gap-1.5 text-[11px] font-semibold text-[#68727D] dark:text-[#9BA3AE]"
           >
-            <Building2 className="w-3.5 h-3.5 text-[#245BDB] dark:text-[#60A5FA]" />
+            <Building2 className="w-3.5 h-3.5 text-[#075B78] dark:text-[#4BA7C5]" />
             Authorized Workspace
           </label>
         </div>
@@ -249,7 +249,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             id="church-workspace-select"
             value={activeChurch.id}
             onChange={(e) => switchChurch(e.target.value)}
-            className="w-full appearance-none rounded-lg bg-[#F5F8FC] dark:bg-[#0F172A] hover:bg-[#EAF2FF]/70 border border-[#DCE6F5] dark:border-[#27354D] px-3 py-2 pr-8 text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245BDB] cursor-pointer"
+            className="w-full appearance-none rounded-lg bg-[#F5F6F7] dark:bg-[#111318] hover:bg-[#EAF3F6] border border-[#E2E5E8] dark:border-[#2A303C] px-3 py-2 pr-8 text-xs font-semibold text-[#111318] dark:text-[#FFFFFF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B78] cursor-pointer"
           >
             {workspaces.map((w) => (
               <option key={w.id} value={w.id}>
@@ -257,10 +257,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               </option>
             ))}
           </select>
-          <ChevronDown className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+          <ChevronDown className="w-4 h-4 text-[#68727D] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
         </div>
         {activeChurch.city && (
-          <p className="mt-1.5 text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">
+          <p className="mt-1.5 text-[11px] text-[#68727D] dark:text-[#9BA3AE] truncate">
             {activeChurch.city}
             {activeChurch.country ? `, ${activeChurch.country}` : ''}
           </p>
@@ -274,7 +274,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           if (items.length === 0) return null;
           return (
             <div key={section}>
-              <p className="px-3 mb-1.5 text-[11px] font-semibold tracking-tight text-[#64748B] dark:text-[#94A3B8]">
+              <p className="px-3 mb-1.5 text-[11px] font-semibold tracking-tight text-[#68727D] dark:text-[#9BA3AE]">
                 {section}
               </p>
               <ul className="space-y-0.5">
@@ -288,20 +288,24 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                         onClick={() => handleNavClick(item.route)}
                         className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 min-h-[40px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap ${
                           isActive
-                            ? 'bg-[#EAF2FF] dark:bg-[#245BDB]/20 text-[#245BDB] dark:text-[#93C5FD] font-semibold border border-[#245BDB]/20 dark:border-[#245BDB]/40'
-                            : 'text-[#26364A] dark:text-[#CBD5E1] hover:bg-[#F5F8FC] dark:hover:bg-white/5 hover:text-[#245BDB] border border-transparent'
+                            ? 'bg-[#075B78] text-white font-semibold shadow-xs border border-[#075B78]'
+                            : 'text-[#111318] dark:text-[#E2E5E8] hover:bg-[#EAF3F6] dark:hover:bg-white/5 hover:text-[#075B78] dark:hover:text-white border border-transparent'
                         }`}
                       >
                         <span className="flex items-center gap-2.5 min-w-0">
                           <Icon
                             className={`w-4 h-4 shrink-0 ${
-                              isActive ? 'text-[#245BDB] dark:text-[#60A5FA]' : 'text-[#64748B] dark:text-[#94A3B8]'
+                              isActive ? 'text-[#D4AF37]' : 'text-[#68727D] dark:text-[#9BA3AE]'
                             }`}
                           />
                           <span className="truncate">{item.label}</span>
                         </span>
                         {item.route === 'notifications' && unreadCount > 0 && (
-                          <span className="text-[11px] font-bold tabular-nums text-[#245BDB] dark:text-[#60A5FA]">
+                          <span
+                            className={`text-[11px] font-bold tabular-nums ${
+                              isActive ? 'text-[#F3E6B5]' : 'text-[#075B78] dark:text-[#4BA7C5]'
+                            }`}
+                          >
                             {unreadCount}
                           </span>
                         )}
@@ -316,7 +320,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       </nav>
 
       {/* Authenticated Account & Authoritative Role */}
-      <div className="p-4 border-t border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A]/60 space-y-3">
+      <div className="p-4 border-t border-[#E2E5E8] dark:border-[#2A303C] bg-[#F5F6F7] dark:bg-[#111318]/75 space-y-3">
         <div className="flex items-center gap-2.5">
           <Avatar
             name={profile?.displayName || currentDemoLeader?.fullName || firebaseUser?.email || 'Leader'}
@@ -324,10 +328,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             size="sm"
           />
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9] truncate">
+            <p className="text-xs font-semibold text-[#111318] dark:text-[#FFFFFF] truncate">
               {profile?.displayName || currentDemoLeader?.fullName || firebaseUser?.email}
             </p>
-            <p className="text-[11px] font-semibold text-[#245BDB] dark:text-[#60A5FA] truncate">
+            <p className="text-[11px] font-semibold text-[#075B78] dark:text-[#E5C158] truncate">
               {demoRole}
             </p>
           </div>
@@ -338,9 +342,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         <button
           type="button"
           onClick={() => void signOut()}
-          className="w-full min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3 py-1.5 text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9] hover:bg-[#EAF2FF] dark:hover:bg-white/10 transition-colors"
+          className="w-full min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23] px-3 py-1.5 text-xs font-semibold text-[#111318] dark:text-[#FFFFFF] hover:bg-[#EAF3F6] dark:hover:bg-white/10 transition-colors"
         >
-          <LogOut className="w-3.5 h-3.5 text-[#64748B]" />
+          <LogOut className="w-3.5 h-3.5 text-[#68727D]" />
           <span>Sign Out</span>
         </button>
       </div>
@@ -348,9 +352,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F5F8FC] text-[#26364A] dark:bg-[#0F172A] dark:text-[#F1F5F9]">
+    <div className="min-h-screen flex bg-[#F5F6F7] text-[#111318] dark:bg-[#111318] dark:text-[#FFFFFF]">
       {/* Desktop Fixed Sidebar */}
-      <aside className="hidden lg:block w-[264px] shrink-0 sticky top-0 h-screen border-r border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235]">
+      <aside className="hidden lg:block w-[264px] shrink-0 sticky top-0 h-screen border-r border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23]">
         {renderSidebarContent()}
       </aside>
 
@@ -363,15 +367,15 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           aria-label="Mobile Navigation"
         >
           <div
-            className="fixed inset-0 bg-[#26364A]/40 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-[#111318]/45 backdrop-blur-[2px]"
             onClick={() => setMobileDrawerOpen(false)}
           />
-          <div className="relative w-[280px] max-w-[84vw] h-full z-10 shadow-xl border-r border-[#DCE6F5] dark:border-[#27354D]">
+          <div className="relative w-[280px] max-w-[84vw] h-full z-10 shadow-xl border-r border-[#E2E5E8] dark:border-[#2A303C]">
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(false)}
               aria-label="Close navigation menu"
-              className="absolute top-4 right-3 z-20 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#64748B] hover:bg-[#EAF2FF] hover:text-[#245BDB]"
+              className="absolute top-4 right-3 z-20 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#68727D] hover:bg-[#EAF3F6] hover:text-[#075B78]"
             >
               <X className="w-5 h-5" />
             </button>
@@ -383,21 +387,21 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 h-14 sm:h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 bg-white/95 dark:bg-[#182235]/95 backdrop-blur-md border-b border-[#DCE6F5] dark:border-[#27354D]">
+        <header className="sticky top-0 z-30 h-14 sm:h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 bg-white/95 dark:bg-[#181C23]/95 backdrop-blur-md border-b border-[#E2E5E8] dark:border-[#2A303C]">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden min-h-[40px] min-w-[40px] -ml-1.5 flex items-center justify-center rounded-lg text-[#26364A] dark:text-[#F1F5F9] hover:bg-[#EAF2FF] dark:hover:bg-white/10"
+              className="lg:hidden min-h-[44px] min-w-[44px] -ml-1.5 flex items-center justify-center rounded-lg text-[#111318] dark:text-[#FFFFFF] hover:bg-[#EAF3F6] dark:hover:bg-white/10"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="min-w-0">
-              <div className="flex items-center gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <div className="flex items-center gap-2 text-xs text-[#68727D] dark:text-[#9BA3AE]">
                 <span className="truncate font-medium">{activeChurch.shortName}</span>
                 <span aria-hidden="true">/</span>
-                <span className="truncate font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                <span className="truncate font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                   {ROUTE_TITLES[activeRoute]}
                 </span>
               </div>
@@ -408,7 +412,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="inline-flex items-center gap-2 min-h-[40px] px-3 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] text-xs font-medium text-[#64748B] dark:text-[#94A3B8] hover:border-[#245BDB] hover:text-[#245BDB] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 min-h-[40px] px-3 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] text-xs font-medium text-[#68727D] dark:text-[#9BA3AE] hover:border-[#075B78] hover:text-[#075B78] dark:hover:text-white transition-colors whitespace-nowrap"
             >
               <Search className="w-4 h-4" />
               <span className="hidden sm:inline">Search workspace</span>
@@ -422,12 +426,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] text-[#26364A] dark:text-[#F1F5F9] hover:bg-[#EAF2FF] dark:hover:bg-white/10 transition-colors"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] text-[#111318] dark:text-[#FFFFFF] hover:bg-[#EAF3F6] dark:hover:bg-white/10 transition-colors"
             >
               {theme === 'light' ? (
                 <Moon className="w-[18px] h-[18px]" />
               ) : (
-                <Sun className="w-[18px] h-[18px] text-[#60A5FA]" />
+                <Sun className="w-[18px] h-[18px] text-[#D4AF37]" />
               )}
             </button>
 
@@ -440,7 +444,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           {workspaceDataError && (
             <div
               role="alert"
-              className="mb-4 rounded-xl border border-[#DC4545]/30 bg-[#DC4545]/10 px-4 py-3 text-xs text-[#DC4545] flex items-center justify-between gap-3"
+              className="mb-4 rounded-xl border border-[#C74343]/30 bg-[#C74343]/10 px-4 py-3 text-xs text-[#C74343] flex items-center justify-between gap-3"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <AlertCircle className="w-4 h-4 shrink-0" />
@@ -450,15 +454,15 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 type="button"
                 onClick={clearWorkspaceDataError}
                 aria-label="Dismiss notice"
-                className="p-1 rounded hover:bg-[#DC4545]/15 shrink-0"
+                className="p-1 rounded hover:bg-[#C74343]/15 shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
           {isLoadingWorkspaceData && (
-            <div className="mb-4 rounded-xl border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-4 py-2.5 text-xs text-[#64748B] dark:text-[#94A3B8] flex items-center gap-2">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#245BDB]" />
+            <div className="mb-4 rounded-xl border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23] px-4 py-2.5 text-xs text-[#68727D] dark:text-[#9BA3AE] flex items-center gap-2">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#075B78] dark:text-[#4BA7C5]" />
               <span>Loading workspace records...</span>
             </div>
           )}
@@ -469,7 +473,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {/* Mobile Compact Bottom Tab Bar */}
       <nav
         aria-label="Mobile Quick Navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#182235]/95 backdrop-blur-md border-t border-[#DCE6F5] dark:border-[#27354D] pb-safe"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#181C23]/95 backdrop-blur-md border-t border-[#E2E5E8] dark:border-[#2A303C] pb-safe"
       >
         <div className="grid grid-cols-5 h-14 items-center">
           {(isGuestUser
@@ -495,8 +499,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 onClick={() => handleNavClick(tab.route)}
                 className={`flex flex-col items-center justify-center h-full min-h-[44px] text-[10px] font-medium transition-colors ${
                   active
-                    ? 'text-[#245BDB] dark:text-[#60A5FA] font-semibold'
-                    : 'text-[#64748B] dark:text-[#94A3B8]'
+                    ? 'text-[#075B78] dark:text-[#4BA7C5] font-semibold'
+                    : 'text-[#68727D] dark:text-[#9BA3AE]'
                 }`}
               >
                 <Icon className="w-[18px] h-[18px] mb-0.5" />
@@ -507,7 +511,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           <button
             type="button"
             onClick={() => setMobileDrawerOpen(true)}
-            className="flex flex-col items-center justify-center h-full min-h-[44px] text-[10px] font-medium text-[#64748B] dark:text-[#94A3B8]"
+            className="flex flex-col items-center justify-center h-full min-h-[44px] text-[10px] font-medium text-[#68727D] dark:text-[#9BA3AE]"
           >
             <Menu className="w-[18px] h-[18px] mb-0.5" />
             <span>Menu</span>
@@ -529,7 +533,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       >
         <div className="space-y-4">
           <div className="relative">
-            <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#68727D] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               autoFocus
@@ -540,20 +544,20 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                   ? 'Type an assigned service, task, or event...'
                   : 'Type a leader name, service, group, or task...'
               }
-              className="w-full rounded-xl border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] pl-10 pr-4 py-2.5 text-sm text-[#26364A] dark:text-[#F1F5F9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245BDB]"
+              className="w-full rounded-xl border border-[#E2E5E8] dark:border-[#2A303C] bg-[#F5F6F7] dark:bg-[#111318] pl-10 pr-4 py-2.5 text-sm text-[#111318] dark:text-[#FFFFFF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B78]"
             />
           </div>
 
           {searchQuery.trim() === '' ? (
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] py-4 text-center">
+            <p className="text-xs text-[#68727D] dark:text-[#9BA3AE] py-4 text-center">
               Start typing to search across all records created in this church workspace.
             </p>
           ) : searchResults.length === 0 ? (
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] py-4 text-center">
+            <p className="text-xs text-[#68727D] dark:text-[#9BA3AE] py-4 text-center">
               No records matched &quot;{searchQuery}&quot;.
             </p>
           ) : (
-            <ul className="divide-y divide-[#DCE6F5] dark:divide-[#27354D] max-h-[340px] overflow-y-auto">
+            <ul className="divide-y divide-[#E2E5E8] dark:divide-[#2A303C] max-h-[340px] overflow-y-auto">
               {searchResults.map((r) => (
                 <li key={r.id}>
                   <button
@@ -563,17 +567,17 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                       setSearchQuery('');
                       navigate(r.route, r.recordId);
                     }}
-                    className="w-full text-left py-2.5 px-2 rounded-lg hover:bg-[#EAF2FF] dark:hover:bg-white/5 flex items-center justify-between gap-3 transition-colors"
+                    className="w-full text-left py-2.5 px-2 rounded-lg hover:bg-[#EAF3F6] dark:hover:bg-white/5 flex items-center justify-between gap-3 transition-colors"
                   >
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                      <p className="text-sm font-semibold text-[#111318] dark:text-[#FFFFFF] truncate">
                         {r.title}
                       </p>
-                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate">
+                      <p className="text-xs text-[#68727D] dark:text-[#9BA3AE] truncate">
                         {r.subtitle}
                       </p>
                     </div>
-                    <span className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] shrink-0">
+                    <span className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] shrink-0">
                       {r.category}
                     </span>
                   </button>

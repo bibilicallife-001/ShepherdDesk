@@ -1,5 +1,6 @@
 import {
   Announcement,
+  AnnouncementAudience,
   AppRoute,
   CalendarEvent,
   ChurchGroup,
@@ -924,6 +925,188 @@ export function canEditCalendarEventInScope(params: {
   });
 }
 
+export function canPublishAnnouncementAudience(params: {
+  permanentPosition: PermanentPosition;
+  uid?: string;
+  leaderId?: string;
+  audience: AnnouncementAudience;
+  targetGroupIds?: string[];
+  groups?: ChurchGroup[];
+  delegations?: DelegationRecord[];
+  todayIso?: string;
+}): { allowed: boolean; reason?: string } {
+  const {
+    permanentPosition,
+    uid,
+    leaderId,
+    audience,
+    targetGroupIds = [],
+    groups = [],
+    delegations = [],
+    todayIso = new Date().toISOString().slice(0, 10),
+  } = params;
+
+  if (permanentPosition === PermanentPosition.Guest) {
+    return {
+      allowed: false,
+      reason: 'Guest Leaders cannot publish church announcements.',
+    };
+  }
+
+  if (
+    permanentPosition === PermanentPosition.ChurchOverseer ||
+    permanentPosition === PermanentPosition.AssistantPastor ||
+    permanentPosition === PermanentPosition.Minister
+  ) {
+    return { allowed: true };
+  }
+
+  const isExecutiveAudience =
+    audience === 'All Church Leadership' ||
+    audience === 'Assistant Pastors' ||
+    audience === 'Ministers';
+
+  const hasChurchWidePublishDelegation = hasActiveDelegationFor({
+    delegations,
+    uid,
+    leaderId,
+    authority: 'PUBLISH_ANNOUNCEMENTS',
+    scopeType: 'Church-wide',
+    todayIso,
+  });
+
+  if (isExecutiveAudience) {
+    if (hasChurchWidePublishDelegation) {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      reason: `A ${permanentPosition} cannot publish announcements to "${audience}" without an active Church-wide PUBLISH_ANNOUNCEMENTS delegation.`,
+    };
+  }
+
+  if (permanentPosition === PermanentPosition.GroupLeader) {
+    if (audience === 'Selected Groups' && !hasChurchWidePublishDelegation && groups.length > 0) {
+      if (targetGroupIds.length === 0) {
+        return {
+          allowed: false,
+          reason: 'Group Leaders must select at least one authorized ministry group for group announcements.',
+        };
+      }
+      const unauthorizedGroup = targetGroupIds.find((groupId) => {
+        const grp = groups.find((g) => g.id === groupId);
+        if (!grp) return true;
+        return !canManageGroupInScope({
+          permanentPosition,
+          uid,
+          leaderId,
+          group: grp,
+          delegations,
+          todayIso,
+        });
+      });
+      if (unauthorizedGroup) {
+        return {
+          allowed: false,
+          reason: 'Group Leaders may only publish group announcements to ministry groups they lead or are delegated to manage.',
+        };
+      }
+    }
+    return { allowed: true };
+  }
+
+  // Team Leaders and Team Members require explicit PUBLISH_ANNOUNCEMENTS delegation
+  if (audience === 'Selected Groups' && targetGroupIds.length > 0) {
+    const allDelegated = targetGroupIds.every((groupId) =>
+      hasActiveDelegationFor({
+        delegations,
+        uid,
+        leaderId,
+        authority: 'PUBLISH_ANNOUNCEMENTS',
+        scopeType: 'Ministry Group',
+        scopeId: groupId,
+        todayIso,
+      })
+    );
+    if (allDelegated) {
+      return { allowed: true };
+    }
+  } else if (hasChurchWidePublishDelegation) {
+    return { allowed: true };
+  }
+
+  return {
+    allowed: false,
+    reason: 'Publishing announcements requires ministry leadership authority or an active PUBLISH_ANNOUNCEMENTS delegation.',
+  };
+}
+
+export function getPermittedAnnouncementAudiences(params: {
+  permanentPosition: PermanentPosition;
+  uid?: string;
+  leaderId?: string;
+  delegations?: DelegationRecord[];
+  todayIso?: string;
+}): AnnouncementAudience[] {
+  const {
+    permanentPosition,
+    uid,
+    leaderId,
+    delegations = [],
+    todayIso = new Date().toISOString().slice(0, 10),
+  } = params;
+
+  if (permanentPosition === PermanentPosition.Guest) {
+    return [];
+  }
+
+  if (
+    permanentPosition === PermanentPosition.ChurchOverseer ||
+    permanentPosition === PermanentPosition.AssistantPastor ||
+    permanentPosition === PermanentPosition.Minister
+  ) {
+    return [
+      'All Church Leadership',
+      'Assistant Pastors',
+      'Ministers',
+      'Selected Groups',
+      'Selected Leaders',
+      'Specific Service Teams',
+    ];
+  }
+
+  const hasChurchWidePublish = hasActiveDelegationFor({
+    delegations,
+    uid,
+    leaderId,
+    authority: 'PUBLISH_ANNOUNCEMENTS',
+    scopeType: 'Church-wide',
+    todayIso,
+  });
+
+  if (hasChurchWidePublish) {
+    return [
+      'All Church Leadership',
+      'Assistant Pastors',
+      'Ministers',
+      'Selected Groups',
+      'Selected Leaders',
+      'Specific Service Teams',
+    ];
+  }
+
+  if (permanentPosition === PermanentPosition.GroupLeader) {
+    return ['Selected Groups', 'Selected Leaders', 'Specific Service Teams'];
+  }
+
+  const hasGroupPublishDelegation = getActiveDelegationsForUser(delegations, uid, leaderId, todayIso).some(
+    (d) =>
+      (d.authority === 'PUBLISH_ANNOUNCEMENTS' || d.authorities.includes('PUBLISH_ANNOUNCEMENTS')) &&
+      d.scopeType === 'Ministry Group'
+  );
+  return hasGroupPublishDelegation ? ['Selected Groups'] : [];
+}
+
 export function canEditAnnouncementInScope(params: {
   permanentPosition: PermanentPosition;
   uid?: string;
@@ -941,13 +1124,7 @@ export function canEditAnnouncementInScope(params: {
   ) {
     return true;
   }
-  if (
-    (Boolean(uid) && (announcement.createdByUid === uid || announcement.authorUid === uid)) ||
-    (Boolean(leaderId) && announcement.authorId === leaderId)
-  ) {
-    return true;
-  }
-  return hasActiveDelegationFor({
+  const hasChurchWideDelegation = hasActiveDelegationFor({
     delegations,
     uid,
     leaderId,
@@ -955,6 +1132,23 @@ export function canEditAnnouncementInScope(params: {
     scopeType: 'Church-wide',
     todayIso,
   });
+  if (hasChurchWideDelegation) {
+    return true;
+  }
+  const isExecutiveAudience =
+    announcement.audience === 'All Church Leadership' ||
+    announcement.audience === 'Assistant Pastors' ||
+    announcement.audience === 'Ministers';
+  if (isExecutiveAudience) {
+    return false;
+  }
+  if (
+    (Boolean(uid) && (announcement.createdByUid === uid || announcement.authorUid === uid)) ||
+    (Boolean(leaderId) && announcement.authorId === leaderId)
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export function isGuestOnlyForService(params: {

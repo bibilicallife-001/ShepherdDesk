@@ -21,23 +21,23 @@ export const ToastContainer: React.FC = () => {
             : CheckCircle2;
         const iconColor =
           toast.variant === 'warning'
-            ? 'text-[#E9A23B]'
+            ? 'text-[#D99521]'
             : toast.variant === 'info'
-            ? 'text-[#245BDB] dark:text-[#60A5FA]'
-            : 'text-[#16A36A]';
+            ? 'text-[#075B78] dark:text-[#4BA7C5]'
+            : 'text-[#218653]';
 
         return (
           <div
             key={toast.id}
-            className="pointer-events-auto flex items-start gap-3 rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] px-4 py-3 shadow-md"
+            className="pointer-events-auto flex items-start gap-3 rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] px-4 py-3 shadow-md"
           >
             <Icon className={`w-5 h-5 mt-0.5 shrink-0 ${iconColor}`} />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+              <p className="text-sm font-semibold text-[#111318] dark:text-[#FFFFFF]">
                 {toast.title}
               </p>
               {toast.description && (
-                <p className="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8] line-clamp-2">
+                <p className="mt-0.5 text-xs text-[#68727D] dark:text-[#9BA3AE] line-clamp-2">
                   {toast.description}
                 </p>
               )}
@@ -46,7 +46,7 @@ export const ToastContainer: React.FC = () => {
               type="button"
               onClick={() => dismissToast(toast.id)}
               aria-label="Dismiss notification"
-              className="p-1 rounded text-[#64748B] hover:text-[#26364A] dark:text-[#94A3B8] dark:hover:text-white"
+              className="p-1 rounded text-[#68727D] hover:text-[#111318] dark:text-[#9BA3AE] dark:hover:text-white"
             >
               <X className="w-4 h-4" />
             </button>

@@ -176,7 +176,7 @@ export const CalendarPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setQuickAction('create-event')}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#1D4BB8] whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#075B78] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#043B50] whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
               Schedule Activity
@@ -186,9 +186,9 @@ export const CalendarPage: React.FC = () => {
       />
 
       {/* Toolbar: View Modes, Period Navigator, Category Filter */}
-      <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EAF2FF] dark:bg-[#0F172A] border border-[#DCE6F5] dark:border-[#27354D]">
+          <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EAF3F6] dark:bg-[#111318] border border-[#E2E5E8] dark:border-[#2A303C]">
             {(
               [
                 { id: 'month', label: 'Monthly' },
@@ -203,8 +203,8 @@ export const CalendarPage: React.FC = () => {
                 onClick={() => setViewMode(vm.id)}
                 className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                   viewMode === vm.id
-                    ? 'bg-white dark:bg-[#245BDB] text-[#245BDB] dark:text-white shadow-sm'
-                    : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#26364A] dark:hover:text-white'
+                    ? 'bg-white dark:bg-[#075B78] text-[#075B78] dark:text-white shadow-sm'
+                    : 'text-[#68727D] dark:text-[#9BA3AE] hover:text-[#111318] dark:hover:text-white'
                 }`}
               >
                 {vm.label}
@@ -217,11 +217,11 @@ export const CalendarPage: React.FC = () => {
               type="button"
               onClick={() => shiftPeriod(-1)}
               aria-label="Previous period"
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-[#DCE6F5] dark:border-[#27354D] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="px-2 font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9] tabular-nums">
+            <span className="px-2 font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF] tabular-nums">
               {viewMode === 'day'
                 ? formatDayMonth(cursorDate)
                 : getMonthName(parsedCursor.month, parsedCursor.year)}
@@ -230,7 +230,7 @@ export const CalendarPage: React.FC = () => {
               type="button"
               onClick={() => shiftPeriod(1)}
               aria-label="Next period"
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-[#DCE6F5] dark:border-[#27354D] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -241,7 +241,7 @@ export const CalendarPage: React.FC = () => {
           aria-label="Filter calendar by entry type"
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value)}
-          className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-xs font-medium text-[#26364A] dark:text-[#F1F5F9]"
+          className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-xs font-medium text-[#111318] dark:text-[#FFFFFF]"
         >
           <option value="ALL">All Calendar Categories</option>
           {ENTRY_TYPES.map((t) => (
@@ -254,12 +254,12 @@ export const CalendarPage: React.FC = () => {
 
       {/* Empty prompt banner when calendar has zero activities */}
       {calendarEvents.length === 0 && (viewMode === 'month' || viewMode === 'week') && (
-        <div className="rounded-xl bg-[#EAF2FF] dark:bg-[#245BDB]/15 border border-[#DCE6F5] dark:border-[#245BDB]/30 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="rounded-xl bg-[#EAF3F6] dark:bg-[#075B78]/15 border border-[#E2E5E8] dark:border-[#075B78]/30 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+            <p className="text-sm font-semibold text-[#111318] dark:text-[#FFFFFF]">
               No activities scheduled yet.
             </p>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
               Schedule services, meetings, rehearsals, or group events to populate the calendar.
             </p>
           </div>
@@ -267,7 +267,7 @@ export const CalendarPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setQuickAction('create-event')}
-              className="shrink-0 px-3.5 py-2 rounded-lg bg-[#245BDB] text-white text-xs font-semibold hover:bg-[#1D4BB8] whitespace-nowrap"
+              className="shrink-0 px-3.5 py-2 rounded-lg bg-[#075B78] text-white text-xs font-semibold hover:bg-[#043B50] whitespace-nowrap"
             >
               Schedule First Activity
             </button>
@@ -277,18 +277,18 @@ export const CalendarPage: React.FC = () => {
 
       {/* View 1: Monthly Grid */}
       {viewMode === 'month' && (
-        <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] overflow-hidden">
-          <div className="grid grid-cols-7 border-b border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A]">
+        <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] overflow-hidden">
+          <div className="grid grid-cols-7 border-b border-[#E2E5E8] dark:border-[#2A303C] bg-[#F5F6F7] dark:bg-[#111318]">
             {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
               <div
                 key={d}
-                className="py-2.5 text-center text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]"
+                className="py-2.5 text-center text-[11px] font-semibold text-[#68727D] dark:text-[#9BA3AE]"
               >
                 {d}
               </div>
             ))}
           </div>
-          <div className="grid grid-cols-7 divide-x divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+          <div className="grid grid-cols-7 divide-x divide-y divide-[#E2E5E8] dark:divide-[#2A303C]">
             {monthDays.map((cell) => {
               const dayEvents = filteredEvents.filter((e) => e.date === cell.dateStr);
               const isSelected = cell.dateStr === cursorDate;
@@ -298,17 +298,17 @@ export const CalendarPage: React.FC = () => {
                   onClick={() => setCursorDate(cell.dateStr)}
                   className={`min-h-[92px] sm:min-h-[112px] p-1.5 sm:p-2 cursor-pointer transition-colors ${
                     !cell.inMonth
-                      ? 'bg-[#F5F8FC] dark:bg-[#0F172A]/60 text-[#64748B]/60 dark:text-[#94A3B8]/40'
+                      ? 'bg-[#F5F6F7] dark:bg-[#111318]/60 text-[#68727D]/60 dark:text-[#9BA3AE]/40'
                       : isSelected
-                      ? 'bg-[#EAF2FF] dark:bg-[#245BDB]/20'
-                      : 'hover:bg-[#F5F8FC] dark:hover:bg-[#245BDB]/10'
+                      ? 'bg-[#EAF3F6] dark:bg-[#075B78]/20'
+                      : 'hover:bg-[#F5F6F7] dark:hover:bg-[#075B78]/10'
                   }`}
                 >
                   <div className="flex items-center justify-between">
                     <span
                       className={`text-xs font-semibold tabular-nums ${
                         cell.dateStr === todayStr
-                          ? 'px-1.5 py-0.5 rounded bg-[#245BDB] text-white'
+                          ? 'px-1.5 py-0.5 rounded bg-[#075B78] text-white'
                           : ''
                       }`}
                     >
@@ -324,13 +324,13 @@ export const CalendarPage: React.FC = () => {
                           e.stopPropagation();
                           openEventDetail(evt);
                         }}
-                        className="w-full text-left rounded px-1.5 py-0.5 text-[11px] font-medium bg-[#EAF2FF] dark:bg-[#245BDB]/30 text-[#245BDB] dark:text-[#93C5FD] hover:bg-[#245BDB] hover:text-white truncate block transition-colors"
+                        className="w-full text-left rounded px-1.5 py-0.5 text-[11px] font-medium bg-[#EAF3F6] dark:bg-[#075B78]/30 text-[#075B78] dark:text-[#4BA7C5] hover:bg-[#075B78] hover:text-white truncate block transition-colors"
                       >
                         <span className="tabular-nums">{evt.startTime}</span> {evt.title}
                       </button>
                     ))}
                     {dayEvents.length > 3 && (
-                      <span className="block text-[10px] font-semibold text-[#245BDB] dark:text-[#60A5FA] px-1">
+                      <span className="block text-[10px] font-semibold text-[#075B78] dark:text-[#4BA7C5] px-1">
                         +{dayEvents.length - 3} more
                       </span>
                     )}
@@ -350,13 +350,13 @@ export const CalendarPage: React.FC = () => {
             return (
               <div
                 key={dStr}
-                className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-3 flex flex-col gap-2 min-h-[200px]"
+                className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-3 flex flex-col gap-2 min-h-[200px]"
               >
-                <div className="pb-2 border-b border-[#DCE6F5] dark:border-[#27354D] text-xs font-bold text-[#245BDB] dark:text-[#60A5FA] tabular-nums">
+                <div className="pb-2 border-b border-[#E2E5E8] dark:border-[#2A303C] text-xs font-bold text-[#075B78] dark:text-[#4BA7C5] tabular-nums">
                   {formatDayMonth(dStr)}
                 </div>
                 {dayEvts.length === 0 ? (
-                  <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                  <p className="text-[11px] text-[#68727D] dark:text-[#9BA3AE]">
                     No activities
                   </p>
                 ) : (
@@ -365,15 +365,15 @@ export const CalendarPage: React.FC = () => {
                       key={evt.id}
                       type="button"
                       onClick={() => openEventDetail(evt)}
-                      className="text-left rounded-lg bg-[#F5F8FC] dark:bg-[#0F172A] p-2 text-xs hover:border-[#245BDB] border border-[#DCE6F5] dark:border-[#27354D]"
+                      className="text-left rounded-lg bg-[#F5F6F7] dark:bg-[#111318] p-2 text-xs hover:border-[#075B78] border border-[#E2E5E8] dark:border-[#2A303C]"
                     >
-                      <p className="font-semibold text-[#245BDB] dark:text-[#60A5FA] tabular-nums">
+                      <p className="font-semibold text-[#075B78] dark:text-[#4BA7C5] tabular-nums">
                         {evt.startTime}
                       </p>
-                      <p className="font-semibold text-[#26364A] dark:text-[#F1F5F9] line-clamp-2">
+                      <p className="font-semibold text-[#111318] dark:text-[#FFFFFF] line-clamp-2">
                         {evt.title}
                       </p>
-                      <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">
+                      <p className="text-[11px] text-[#68727D] dark:text-[#9BA3AE] truncate">
                         {evt.type}
                       </p>
                     </button>
@@ -387,16 +387,16 @@ export const CalendarPage: React.FC = () => {
 
       {/* View 3: Daily View */}
       {viewMode === 'day' && (
-        <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-4">
+        <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+            <h2 className="font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
               Schedule for {formatDayMonth(cursorDate)}
             </h2>
             <input
               type="date"
               value={cursorDate}
               onChange={(e) => setCursorDate(e.target.value)}
-              className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-1.5 text-xs"
+              className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-1.5 text-xs"
             />
           </div>
           {filteredEvents.filter((e) => e.date === cursorDate).length === 0 ? (
@@ -408,7 +408,7 @@ export const CalendarPage: React.FC = () => {
               onAction={capabilities.canCreateEvents ? () => setQuickAction('create-event') : undefined}
             />
           ) : (
-            <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+            <div className="divide-y divide-[#E2E5E8] dark:divide-[#2A303C]">
               {filteredEvents
                 .filter((e) => e.date === cursorDate)
                 .map((evt) => (
@@ -416,20 +416,20 @@ export const CalendarPage: React.FC = () => {
                     key={evt.id}
                     type="button"
                     onClick={() => openEventDetail(evt)}
-                    className="w-full text-left py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#EAF2FF]/50 dark:hover:bg-[#245BDB]/15 px-3 rounded-lg"
+                    className="w-full text-left py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#EAF3F6]/50 dark:hover:bg-[#075B78]/15 px-3 rounded-lg"
                   >
                     <div>
-                      <p className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] tabular-nums">
+                      <p className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] tabular-nums">
                         {evt.startTime} – {evt.endTime} · {evt.type}
                       </p>
-                      <p className="mt-1 font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                      <p className="mt-1 font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
                         {evt.title}
                       </p>
-                      <p className="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                      <p className="mt-0.5 text-xs text-[#68727D] dark:text-[#9BA3AE]">
                         {evt.description}
                       </p>
                     </div>
-                    <span className="text-xs font-medium text-[#64748B] dark:text-[#94A3B8] shrink-0">
+                    <span className="text-xs font-medium text-[#68727D] dark:text-[#9BA3AE] shrink-0">
                       {evt.venue}
                     </span>
                   </button>
@@ -441,7 +441,7 @@ export const CalendarPage: React.FC = () => {
 
       {/* View 4: Agenda List */}
       {viewMode === 'agenda' && (
-        <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] divide-y divide-[#DCE6F5] dark:divide-[#27354D] overflow-hidden">
+        <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] divide-y divide-[#E2E5E8] dark:divide-[#2A303C] overflow-hidden">
           {filteredEvents.length === 0 ? (
             <div className="p-6">
               <EmptyState
@@ -464,10 +464,10 @@ export const CalendarPage: React.FC = () => {
                   key={evt.id}
                   type="button"
                   onClick={() => openEventDetail(evt)}
-                  className="w-full text-left px-5 py-4 hover:bg-[#EAF2FF]/60 dark:hover:bg-[#245BDB]/15 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="w-full text-left px-5 py-4 hover:bg-[#EAF3F6]/60 dark:hover:bg-[#075B78]/15 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#245BDB] dark:text-[#60A5FA] font-semibold tabular-nums">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#075B78] dark:text-[#4BA7C5] font-semibold tabular-nums">
                       <span>{formatDayMonth(evt.date)}</span>
                       <span aria-hidden="true">·</span>
                       <span>
@@ -476,15 +476,15 @@ export const CalendarPage: React.FC = () => {
                       <span aria-hidden="true">·</span>
                       <span>{evt.type}</span>
                     </div>
-                    <h3 className="mt-1 font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                    <h3 className="mt-1 font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
                       {evt.title}
                     </h3>
-                    <p className="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8] line-clamp-1">
+                    <p className="mt-0.5 text-xs text-[#68727D] dark:text-[#9BA3AE] line-clamp-1">
                       {evt.description}
                     </p>
                   </div>
-                  <div className="text-xs text-[#64748B] dark:text-[#94A3B8] sm:text-right shrink-0">
-                    <p className="font-medium text-[#26364A] dark:text-[#CBD5E1]">{evt.venue}</p>
+                  <div className="text-xs text-[#68727D] dark:text-[#9BA3AE] sm:text-right shrink-0">
+                    <p className="font-medium text-[#111318] dark:text-[#E2E5E8]">{evt.venue}</p>
                     <p>Coordinator: {org?.fullName || 'Church Office'}</p>
                   </div>
                 </button>
@@ -519,7 +519,7 @@ export const CalendarPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setEditing(false)}
-                  className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+                  className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-sm font-medium"
                 >
                   Cancel
                 </button>
@@ -539,7 +539,7 @@ export const CalendarPage: React.FC = () => {
                     });
                     setEditing(false);
                   }}
-                  className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] text-white text-sm font-semibold hover:bg-[#1D4BB8]"
+                  className="px-4 py-2 min-h-[40px] rounded-lg bg-[#075B78] text-white text-sm font-semibold hover:bg-[#043B50]"
                 >
                   Save Changes
                 </button>
@@ -548,7 +548,7 @@ export const CalendarPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setEditing(true)}
-                className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-semibold hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+                className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-sm font-semibold hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20"
               >
                 Edit Event
               </button>
@@ -565,7 +565,7 @@ export const CalendarPage: React.FC = () => {
                   <input
                     value={editTitle}
                     onChange={(e) => setEditTitle(e.target.value)}
-                    className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                    className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
@@ -573,7 +573,7 @@ export const CalendarPage: React.FC = () => {
                   <input
                     value={editVenue}
                     onChange={(e) => setEditVenue(e.target.value)}
-                    className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                    className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
@@ -582,30 +582,30 @@ export const CalendarPage: React.FC = () => {
                     rows={3}
                     value={editDesc}
                     onChange={(e) => setEditDesc(e.target.value)}
-                    className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                    className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
                   />
                 </div>
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-2 gap-3 text-xs bg-[#F5F8FC] dark:bg-[#0F172A] border border-[#DCE6F5] dark:border-[#27354D] p-3.5 rounded-lg">
+                <div className="grid grid-cols-2 gap-3 text-xs bg-[#F5F6F7] dark:bg-[#111318] border border-[#E2E5E8] dark:border-[#2A303C] p-3.5 rounded-lg">
                   <div className="flex items-center gap-2">
-                    <Clock className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                    <Clock className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
                     <span className="tabular-nums font-medium">
                       {selectedEvent.startTime} – {selectedEvent.endTime}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                    <MapPin className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
                     <span className="font-medium">{selectedEvent.venue}</span>
                   </div>
                 </div>
-                <p className="text-sm text-[#26364A] dark:text-[#CBD5E1] leading-relaxed">
+                <p className="text-sm text-[#111318] dark:text-[#E2E5E8] leading-relaxed">
                   {selectedEvent.description}
                 </p>
-                <div className="pt-3 border-t border-[#DCE6F5] dark:border-[#27354D] text-xs text-[#64748B] dark:text-[#94A3B8] space-y-1">
+                <div className="pt-3 border-t border-[#E2E5E8] dark:border-[#2A303C] text-xs text-[#68727D] dark:text-[#9BA3AE] space-y-1">
                   <p>
-                    Coordinator: <strong className="text-[#26364A] dark:text-[#F1F5F9]">{getLeaderById(selectedEvent.organizerId)?.fullName || 'Church Office'}</strong>
+                    Coordinator: <strong className="text-[#111318] dark:text-[#FFFFFF]">{getLeaderById(selectedEvent.organizerId)?.fullName || 'Church Office'}</strong>
                   </p>
                   {selectedEvent.relatedGroupId && (
                     <p>
@@ -616,7 +616,7 @@ export const CalendarPage: React.FC = () => {
                           setSelectedEvent(null);
                           navigate('groups', selectedEvent.relatedGroupId);
                         }}
-                        className="font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+                        className="font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline"
                       >
                         {getGroupById(selectedEvent.relatedGroupId)?.name}
                       </button>
@@ -631,7 +631,7 @@ export const CalendarPage: React.FC = () => {
                           setSelectedEvent(null);
                           navigate('services', selectedEvent.relatedServiceId);
                         }}
-                        className="font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+                        className="font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline"
                       >
                         Open Service Workspace →
                       </button>

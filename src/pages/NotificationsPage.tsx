@@ -63,7 +63,7 @@ export const NotificationsPage: React.FC = () => {
             <button
               type="button"
               onClick={markAllNotificationsRead}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#1D4BB8] whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#075B78] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#043B50] whitespace-nowrap"
             >
               <CheckCheck className="w-4 h-4" />
               Mark All as Read ({unreadCount})
@@ -73,18 +73,18 @@ export const NotificationsPage: React.FC = () => {
       />
 
       {pushSupported && !pushActive && pushPermission !== 'denied' && (
-        <div className="rounded-xl bg-[#EAF2FF] dark:bg-[#245BDB]/15 border border-[#DCE6F5] dark:border-[#245BDB]/30 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="rounded-xl bg-[#EAF3F6] dark:bg-[#075B78]/15 border border-[#E2E5E8] dark:border-[#075B78]/30 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <BellRing className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA] shrink-0 mt-0.5" />
+            <BellRing className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5] shrink-0 mt-0.5" />
             <div>
-              <p className="text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+              <p className="text-xs font-semibold text-[#111318] dark:text-[#FFFFFF]">
                 Enable device alerts for ShepherdDesk
               </p>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                 Get timely device notifications for new appointments, duties, deadlines, and urgent church notices.
               </p>
               {(!isFcmConfigured && configurationError) || pushError ? (
-                <p className="mt-1 text-xs font-medium text-[#DC4545] dark:text-[#FCA5A5]">
+                <p className="mt-1 text-xs font-medium text-[#C74343] dark:text-[#FCA5A5]">
                   {pushError || configurationError}
                 </p>
               ) : null}
@@ -106,14 +106,14 @@ export const NotificationsPage: React.FC = () => {
                   pushToast('Push notification setup', res.error, 'warning');
                 }
               }}
-              className="rounded-lg bg-[#245BDB] disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1D4BB8] whitespace-nowrap"
+              className="rounded-lg bg-[#075B78] disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#043B50] whitespace-nowrap"
             >
               {pushUpdating ? 'Enabling...' : 'Enable Device Alerts'}
             </button>
             <button
               type="button"
               onClick={() => navigate('settings')}
-              className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3 py-2 text-xs font-semibold hover:bg-[#F5F8FC]"
+              className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23] px-3 py-2 text-xs font-semibold hover:bg-[#F5F6F7]"
             >
               Preferences
             </button>
@@ -122,14 +122,14 @@ export const NotificationsPage: React.FC = () => {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EAF2FF] dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D]">
+        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EAF3F6] dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C]">
           <button
             type="button"
             onClick={() => setReadFilter('ALL')}
             className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
               readFilter === 'ALL'
-                ? 'bg-white dark:bg-[#245BDB] text-[#245BDB] dark:text-white shadow-sm'
-                : 'text-[#64748B] dark:text-[#94A3B8]'
+                ? 'bg-white dark:bg-[#075B78] text-[#075B78] dark:text-white shadow-sm'
+                : 'text-[#68727D] dark:text-[#9BA3AE]'
             }`}
           >
             All ({notifications.length})
@@ -139,8 +139,8 @@ export const NotificationsPage: React.FC = () => {
             onClick={() => setReadFilter('UNREAD')}
             className={`px-3.5 py-1.5 rounded-md text-xs font-semibold tabular-nums transition-colors ${
               readFilter === 'UNREAD'
-                ? 'bg-white dark:bg-[#245BDB] text-[#245BDB] dark:text-white shadow-sm'
-                : 'text-[#64748B] dark:text-[#94A3B8]'
+                ? 'bg-white dark:bg-[#075B78] text-[#075B78] dark:text-white shadow-sm'
+                : 'text-[#68727D] dark:text-[#9BA3AE]'
             }`}
           >
             Unread ({unreadCount})
@@ -151,7 +151,7 @@ export const NotificationsPage: React.FC = () => {
           aria-label="Filter notifications by category"
           value={catFilter}
           onChange={(e) => setCatFilter(e.target.value)}
-          className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3 py-2 text-xs font-medium text-[#26364A] dark:text-[#F1F5F9]"
+          className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23] px-3 py-2 text-xs font-medium text-[#111318] dark:text-[#FFFFFF]"
         >
           <option value="ALL">All Categories</option>
           {CATEGORIES.map((c) => (
@@ -169,40 +169,40 @@ export const NotificationsPage: React.FC = () => {
           description="Notifications about leadership appointments, tasks, meetings, and announcements will appear here."
         />
       ) : (
-        <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] divide-y divide-[#DCE6F5] dark:divide-[#27354D] overflow-hidden">
+        <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] divide-y divide-[#E2E5E8] dark:divide-[#2A303C] overflow-hidden">
           {filtered.map((n) => (
             <div
               key={n.id}
               className={`px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                !n.isRead ? 'bg-[#EAF2FF]/65 dark:bg-[#245BDB]/15' : ''
+                !n.isRead ? 'bg-[#EAF3F6]/65 dark:bg-[#075B78]/15' : ''
               }`}
             >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                  <span className="font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                     {n.category}
                   </span>
-                  <span aria-hidden="true" className="text-[#DCE6F5] dark:text-[#27354D]">
+                  <span aria-hidden="true" className="text-[#E2E5E8] dark:text-[#2A303C]">
                     ·
                   </span>
-                  <span className="text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                  <span className="text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
                     {n.timestamp}
                   </span>
                   {!n.isRead && (
                     <>
-                      <span aria-hidden="true" className="text-[#DCE6F5] dark:text-[#27354D]">
+                      <span aria-hidden="true" className="text-[#E2E5E8] dark:text-[#2A303C]">
                         ·
                       </span>
-                      <span className="font-semibold text-[#E9A23B]">
+                      <span className="font-semibold text-[#D99521]">
                         Unread
                       </span>
                     </>
                   )}
                 </div>
-                <h3 className="mt-1 font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                <h3 className="mt-1 font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF]">
                   {n.title}
                 </h3>
-                <p className="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                <p className="mt-0.5 text-xs text-[#68727D] dark:text-[#9BA3AE]">
                   {n.message}
                 </p>
               </div>
@@ -212,7 +212,7 @@ export const NotificationsPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => markNotificationRead(n.id)}
-                    className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-3 py-1.5 text-xs font-medium hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+                    className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-3 py-1.5 text-xs font-medium hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20"
                   >
                     Mark Read
                   </button>
@@ -223,7 +223,7 @@ export const NotificationsPage: React.FC = () => {
                     markNotificationRead(n.id);
                     navigate(n.targetRoute, n.targetRecordId);
                   }}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#EAF2FF] dark:bg-[#245BDB]/25 px-3 py-1.5 text-xs font-semibold text-[#245BDB] dark:text-[#93C5FD] hover:bg-[#245BDB] hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#EAF3F6] dark:bg-[#075B78]/25 px-3 py-1.5 text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:bg-[#075B78] hover:text-white transition-colors"
                 >
                   Open Record
                   <ArrowUpRight className="w-3.5 h-3.5" />

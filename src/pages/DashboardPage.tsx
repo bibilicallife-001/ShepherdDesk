@@ -122,7 +122,7 @@ export const DashboardPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('services')}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#1D4BB8] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#075B78] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#043B50] transition-colors whitespace-nowrap"
             >
               <ClipboardList className="w-4 h-4" />
               View Assigned Services
@@ -131,77 +131,77 @@ export const DashboardPage: React.FC = () => {
         />
 
         <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5">
-            <span className="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
+          <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5">
+            <span className="text-xs font-semibold text-[#68727D] dark:text-[#9BA3AE]">
               Assigned Services
             </span>
-            <p className="mt-2 font-heading text-3xl font-bold tabular-nums text-[#26364A] dark:text-[#F1F5F9]">
+            <p className="mt-2 font-heading text-3xl font-bold tabular-nums text-[#111318] dark:text-[#FFFFFF]">
               {services.length}
             </p>
-            <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
+            <p className="mt-1 text-xs text-[#68727D] dark:text-[#9BA3AE]">
               Scoped strictly to your active guest engagements
             </p>
           </div>
-          <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5">
-            <span className="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
+          <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5">
+            <span className="text-xs font-semibold text-[#68727D] dark:text-[#9BA3AE]">
               Assigned Duties
             </span>
-            <p className="mt-2 font-heading text-3xl font-bold tabular-nums text-[#26364A] dark:text-[#F1F5F9]">
+            <p className="mt-2 font-heading text-3xl font-bold tabular-nums text-[#111318] dark:text-[#FFFFFF]">
               {tasks.length}
             </p>
-            <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
+            <p className="mt-1 text-xs text-[#68727D] dark:text-[#9BA3AE]">
               {awaitingAckTasks.length} awaiting acknowledgement
             </p>
           </div>
-          <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5">
-            <span className="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
+          <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5">
+            <span className="text-xs font-semibold text-[#68727D] dark:text-[#9BA3AE]">
               Calendar Entries
             </span>
-            <p className="mt-2 font-heading text-3xl font-bold tabular-nums text-[#26364A] dark:text-[#F1F5F9]">
+            <p className="mt-2 font-heading text-3xl font-bold tabular-nums text-[#111318] dark:text-[#FFFFFF]">
               {calendarEvents.length}
             </p>
-            <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
+            <p className="mt-1 text-xs text-[#68727D] dark:text-[#9BA3AE]">
               Service & briefing dates visible to your account
             </p>
           </div>
         </section>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <section className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#DCE6F5] dark:border-[#27354D] flex items-center justify-between">
-              <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+          <section className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#E2E5E8] dark:border-[#2A303C] flex items-center justify-between">
+              <h2 className="font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
                 Your Assigned Services
               </h2>
               <button
                 type="button"
                 onClick={() => navigate('services')}
-                className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+                className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline"
               >
                 Open workspace
               </button>
             </div>
             {services.length === 0 ? (
-              <div className="p-6 text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <div className="p-6 text-xs text-[#68727D] dark:text-[#9BA3AE]">
                 No active guest service appointments are currently scheduled for your account.
               </div>
             ) : (
-              <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+              <div className="divide-y divide-[#E2E5E8] dark:divide-[#2A303C]">
                 {services.map((svc) => (
                   <button
                     key={svc.id}
                     type="button"
                     onClick={() => navigate('services', svc.id)}
-                    className="w-full text-left px-5 py-3.5 hover:bg-[#EAF2FF]/60 dark:hover:bg-[#245BDB]/15 flex items-center justify-between gap-3"
+                    className="w-full text-left px-5 py-3.5 hover:bg-[#EAF3F6]/60 dark:hover:bg-[#075B78]/15 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] tabular-nums">
+                      <p className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] tabular-nums">
                         {formatDayMonth(svc.date)} · {svc.startTime}–{svc.endTime}
                       </p>
-                      <p className="mt-0.5 text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                      <p className="mt-0.5 text-sm font-semibold text-[#111318] dark:text-[#FFFFFF] truncate">
                         {svc.title}
                       </p>
                     </div>
-                    <span className="text-xs text-[#64748B] dark:text-[#94A3B8] shrink-0">
+                    <span className="text-xs text-[#68727D] dark:text-[#9BA3AE] shrink-0">
                       {svc.venue}
                     </span>
                   </button>
@@ -210,35 +210,35 @@ export const DashboardPage: React.FC = () => {
             )}
           </section>
 
-          <section className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#DCE6F5] dark:border-[#27354D] flex items-center justify-between">
-              <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+          <section className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#E2E5E8] dark:border-[#2A303C] flex items-center justify-between">
+              <h2 className="font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
                 Your Service Duties
               </h2>
               <button
                 type="button"
                 onClick={() => navigate('tasks')}
-                className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+                className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline"
               >
                 View duties
               </button>
             </div>
             {tasks.length === 0 ? (
-              <div className="p-6 text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <div className="p-6 text-xs text-[#68727D] dark:text-[#9BA3AE]">
                 No duties are currently assigned to your guest engagement.
               </div>
             ) : (
-              <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+              <div className="divide-y divide-[#E2E5E8] dark:divide-[#2A303C]">
                 {tasks.slice(0, 5).map((task) => (
                   <div
                     key={task.id}
                     className="px-5 py-3.5 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                      <p className="text-sm font-semibold text-[#111318] dark:text-[#FFFFFF] truncate">
                         {task.title}
                       </p>
-                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                      <p className="text-xs text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
                         {task.status} · Due {task.deadline}
                       </p>
                     </div>
@@ -252,7 +252,7 @@ export const DashboardPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => acknowledgeTask(task.id)}
-                          className="shrink-0 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1.5 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:bg-[#EAF2FF]"
+                          className="shrink-0 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-2.5 py-1.5 text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:bg-[#EAF3F6]"
                         >
                           Acknowledge
                         </button>
@@ -283,16 +283,16 @@ export const DashboardPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigate('settings')}
-                className="inline-flex items-center gap-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9] hover:border-[#245BDB] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-[#111318] dark:text-[#FFFFFF] hover:border-[#075B78] hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20 transition-colors whitespace-nowrap"
               >
-                <Settings className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                <Settings className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
                 Configure Church Profile
               </button>
             )}
             <button
               type="button"
               onClick={() => navigate('monthly-planning')}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#1D4BB8] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#075B78] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#043B50] transition-colors whitespace-nowrap"
             >
               <CalendarClock className="w-4 h-4" />
               Open Monthly Planner
@@ -305,11 +305,11 @@ export const DashboardPage: React.FC = () => {
       {availableQuickActions.length > 0 && (
         <section aria-label="Quick Actions">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+            <h2 className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF]">
               Quick Actions
             </h2>
             {currentDemoLeader && (
-              <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <span className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                 Acting as {currentDemoLeader.fullName}
               </span>
             )}
@@ -322,9 +322,9 @@ export const DashboardPage: React.FC = () => {
                   key={qa.key}
                   type="button"
                   onClick={() => setQuickAction(qa.key)}
-                  className="inline-flex items-center gap-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9] hover:border-[#245BDB] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-2 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-[#111318] dark:text-[#FFFFFF] hover:border-[#075B78] hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20 transition-colors whitespace-nowrap"
                 >
-                  <Icon className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                  <Icon className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
                   {qa.label}
                 </button>
               );
@@ -336,18 +336,18 @@ export const DashboardPage: React.FC = () => {
       {/* A. Leadership & Service Summary Grid */}
       <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {/* Leadership Card */}
-        <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 flex flex-col justify-between">
+        <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
+              <span className="text-xs font-semibold text-[#68727D] dark:text-[#9BA3AE]">
                 Leadership Directory
               </span>
-              <Users className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+              <Users className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
             </div>
-            <p className="mt-2 font-heading text-3xl font-bold tabular-nums text-[#26364A] dark:text-[#F1F5F9]">
+            <p className="mt-2 font-heading text-3xl font-bold tabular-nums text-[#111318] dark:text-[#FFFFFF]">
               {leaders.length}
             </p>
-            <p className="mt-1.5 text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+            <p className="mt-1.5 text-xs text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
               {leaders.length === 0
                 ? 'No leaders have been added yet.'
                 : `${assistantPastorsCount} Asst. Pastors · ${ministersCount} Ministers · ${groupLeadersCount} Group Leads`}
@@ -356,7 +356,7 @@ export const DashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('leadership')}
-            className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+            className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline"
           >
             {leaders.length === 0 ? 'Add first leader' : 'View hierarchy & profiles'}
             <ArrowRight className="w-3.5 h-3.5" />
@@ -364,13 +364,13 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         {/* Church Groups & Monthly Leader */}
-        <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 flex flex-col justify-between">
+        <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
+              <span className="text-xs font-semibold text-[#68727D] dark:text-[#9BA3AE]">
                 Current Monthly Leader
               </span>
-              <CalendarClock className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+              <CalendarClock className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
             </div>
             {currentMonthlyLeader ? (
               <div className="mt-2.5 flex items-center gap-3">
@@ -380,27 +380,27 @@ export const DashboardPage: React.FC = () => {
                   size="md"
                 />
                 <div className="min-w-0">
-                  <p className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                  <p className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF] truncate">
                     {currentMonthlyLeader.fullName}
                   </p>
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate">
+                  <p className="text-xs text-[#68727D] dark:text-[#9BA3AE] truncate">
                     {currentPlan ? getMonthName(currentPlan.month, currentPlan.year) : 'Active Cycle'} · {currentPlan?.publicationStatus}
                   </p>
                 </div>
               </div>
             ) : (
-              <p className="mt-2.5 text-sm font-semibold text-[#E9A23B]">
+              <p className="mt-2.5 text-sm font-semibold text-[#D99521]">
                 No monthly leader appointed
               </p>
             )}
-            <p className="mt-2 text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+            <p className="mt-2 text-xs text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
               {groups.length} active church groups coordinated
             </p>
           </div>
           <button
             type="button"
             onClick={() => navigate(currentMonthlyLeader ? 'monthly-workspace' : 'monthly-planning')}
-            className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+            className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline"
           >
             {currentMonthlyLeader ? 'Open Monthly Leader Desk' : 'Appoint monthly leader'}
             <ArrowRight className="w-3.5 h-3.5" />
@@ -408,18 +408,18 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         {/* Service Overview */}
-        <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 flex flex-col justify-between">
+        <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
+              <span className="text-xs font-semibold text-[#68727D] dark:text-[#9BA3AE]">
                 Services & Readiness
               </span>
-              <ClipboardList className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+              <ClipboardList className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
             </div>
-            <p className="mt-2 font-heading text-3xl font-bold tabular-nums text-[#26364A] dark:text-[#F1F5F9]">
+            <p className="mt-2 font-heading text-3xl font-bold tabular-nums text-[#111318] dark:text-[#FFFFFF]">
               {upcomingServices.length}
             </p>
-            <p className="mt-1.5 text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+            <p className="mt-1.5 text-xs text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
               {services.length === 0
                 ? 'No weekly services scheduled yet.'
                 : `Upcoming · ${unassignedServices.length} unassigned · ${specialServices.length} special`}
@@ -428,7 +428,7 @@ export const DashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('services')}
-            className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+            className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline"
           >
             Manage weekly services
             <ArrowRight className="w-3.5 h-3.5" />
@@ -436,18 +436,18 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         {/* Task Overview */}
-        <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 flex flex-col justify-between">
+        <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
+              <span className="text-xs font-semibold text-[#68727D] dark:text-[#9BA3AE]">
                 Tasks & Acknowledgements
               </span>
-              <CheckCircle2 className="w-4 h-4 text-[#16A36A]" />
+              <CheckCircle2 className="w-4 h-4 text-[#218653]" />
             </div>
-            <p className="mt-2 font-heading text-3xl font-bold tabular-nums text-[#26364A] dark:text-[#F1F5F9]">
+            <p className="mt-2 font-heading text-3xl font-bold tabular-nums text-[#111318] dark:text-[#FFFFFF]">
               {pendingTasks.length + awaitingAckTasks.length}
             </p>
-            <p className="mt-1.5 text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+            <p className="mt-1.5 text-xs text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
               {tasks.length === 0
                 ? 'No tasks have been assigned yet.'
                 : `${awaitingAckTasks.length} awaiting ack · ${overdueTasks.length} overdue · ${completedTasks.length} done`}
@@ -456,7 +456,7 @@ export const DashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('tasks')}
-            className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+            className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline"
           >
             Open Task Board
             <ArrowRight className="w-3.5 h-3.5" />
@@ -467,13 +467,13 @@ export const DashboardPage: React.FC = () => {
       {/* Main Operational Split: Services + Tasks & Attention */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* B. Upcoming Services & Current Plan */}
-        <section className="lg:col-span-7 rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] overflow-hidden flex flex-col">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-[#DCE6F5] dark:border-[#27354D]">
+        <section className="lg:col-span-7 rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] overflow-hidden flex flex-col">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E5E8] dark:border-[#2A303C]">
             <div>
-              <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+              <h2 className="font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
                 Upcoming Services & Weekly Leaders
               </h2>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                 {currentPlan
                   ? `${getMonthName(currentPlan.month, currentPlan.year)} · ${currentPlan.theme}`
                   : 'Scheduled church services'}
@@ -482,7 +482,7 @@ export const DashboardPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('services')}
-              className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
+              className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline whitespace-nowrap"
             >
               All services
             </button>
@@ -490,25 +490,25 @@ export const DashboardPage: React.FC = () => {
 
           {upcomingServices.length === 0 ? (
             <div className="p-8 text-center flex-1 flex flex-col items-center justify-center">
-              <div className="w-10 h-10 rounded-xl bg-[#EAF2FF] dark:bg-[#245BDB]/20 flex items-center justify-center text-[#245BDB] dark:text-[#60A5FA] mb-3">
+              <div className="w-10 h-10 rounded-xl bg-[#EAF3F6] dark:bg-[#075B78]/20 flex items-center justify-center text-[#075B78] dark:text-[#4BA7C5] mb-3">
                 <CalendarClock className="w-5 h-5" />
               </div>
-              <p className="text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+              <p className="text-sm font-semibold text-[#111318] dark:text-[#FFFFFF]">
                 No weekly services scheduled yet.
               </p>
-              <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8] max-w-sm">
-                Create a service schedule inside the Monthly Planner or Weekly Services module.
+              <p className="mt-1 text-xs text-[#68727D] dark:text-[#9BA3AE] max-w-sm">
+                Create a service schedule inside the Monthly Planner or Weekly Services page.
               </p>
               <button
                 type="button"
                 onClick={() => navigate('services')}
-                className="mt-4 px-3.5 py-2 rounded-lg bg-[#245BDB] text-white text-xs font-semibold hover:bg-[#1D4BB8]"
+                className="mt-4 px-3.5 py-2 rounded-lg bg-[#075B78] text-white text-xs font-semibold hover:bg-[#043B50]"
               >
                 Schedule First Service
               </button>
             </div>
           ) : (
-            <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+            <div className="divide-y divide-[#E2E5E8] dark:divide-[#2A303C]">
               {upcomingServices.slice(0, 5).map((svc) => {
                 const weeklyLead = getLeaderById(svc.weeklyLeaderId);
                 const doneItems = svc.checklist.filter((c) => c.completed).length;
@@ -516,11 +516,11 @@ export const DashboardPage: React.FC = () => {
                   <div
                     key={svc.id}
                     onClick={() => navigate('services', svc.id)}
-                    className="px-5 py-3.5 hover:bg-[#EAF2FF]/60 dark:hover:bg-[#245BDB]/15 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    className="px-5 py-3.5 hover:bg-[#EAF3F6]/60 dark:hover:bg-[#075B78]/15 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
-                        <span className="font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
+                        <span className="font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                           {formatDayMonth(svc.date)}
                         </span>
                         <span aria-hidden="true">·</span>
@@ -530,25 +530,25 @@ export const DashboardPage: React.FC = () => {
                         <span aria-hidden="true">·</span>
                         <span>{svc.category}</span>
                       </div>
-                      <p className="mt-1 font-heading text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                      <p className="mt-1 font-heading text-sm font-semibold text-[#111318] dark:text-[#FFFFFF] truncate">
                         {svc.title}
                       </p>
-                      <p className="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8] truncate">
+                      <p className="mt-0.5 text-xs text-[#68727D] dark:text-[#9BA3AE] truncate">
                         {svc.venue}
                       </p>
                     </div>
 
                     <div className="flex sm:flex-col sm:items-end justify-between gap-1 shrink-0 text-xs">
                       {weeklyLead ? (
-                        <span className="font-medium text-[#26364A] dark:text-[#F1F5F9]">
+                        <span className="font-medium text-[#111318] dark:text-[#FFFFFF]">
                           Lead: {weeklyLead.fullName}
                         </span>
                       ) : (
-                        <span className="font-semibold text-[#E9A23B]">
+                        <span className="font-semibold text-[#D99521]">
                           Unassigned Weekly Leader
                         </span>
                       )}
-                      <span className="text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                      <span className="text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
                         {svc.appointmentStatus} · Checklist {doneItems}/{svc.checklist.length}
                       </span>
                     </div>
@@ -560,20 +560,20 @@ export const DashboardPage: React.FC = () => {
         </section>
 
         {/* C. Tasks Requiring Action */}
-        <section className="lg:col-span-5 rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] overflow-hidden flex flex-col">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-[#DCE6F5] dark:border-[#27354D]">
+        <section className="lg:col-span-5 rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] overflow-hidden flex flex-col">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E5E8] dark:border-[#2A303C]">
             <div>
-              <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+              <h2 className="font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
                 Tasks Requiring Follow-Up
               </h2>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+              <p className="text-xs text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
                 {awaitingAckTasks.length} awaiting acknowledgement · {overdueTasks.length} overdue
               </p>
             </div>
             <button
               type="button"
               onClick={() => navigate('tasks')}
-              className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
+              className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline whitespace-nowrap"
             >
               Manage tasks
             </button>
@@ -581,27 +581,27 @@ export const DashboardPage: React.FC = () => {
 
           {overdueTasks.length + awaitingAckTasks.length + pendingTasks.length === 0 ? (
             <div className="p-8 text-center flex-1 flex flex-col items-center justify-center">
-              <div className="w-10 h-10 rounded-xl bg-[#EAF2FF] dark:bg-[#245BDB]/20 flex items-center justify-center text-[#245BDB] dark:text-[#60A5FA] mb-3">
+              <div className="w-10 h-10 rounded-xl bg-[#EAF3F6] dark:bg-[#075B78]/20 flex items-center justify-center text-[#075B78] dark:text-[#4BA7C5] mb-3">
                 <CheckCircle2 className="w-5 h-5" />
               </div>
-              <p className="text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+              <p className="text-sm font-semibold text-[#111318] dark:text-[#FFFFFF]">
                 No tasks have been assigned yet.
               </p>
-              <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8] max-w-xs">
+              <p className="mt-1 text-xs text-[#68727D] dark:text-[#9BA3AE] max-w-xs">
                 Assign operational duties to leaders and track acknowledgement receipts here.
               </p>
               {capabilities.canAssignTasks && (
                 <button
                   type="button"
                   onClick={() => setQuickAction('assign-task')}
-                  className="mt-4 px-3.5 py-2 rounded-lg bg-[#245BDB] text-white text-xs font-semibold hover:bg-[#1D4BB8]"
+                  className="mt-4 px-3.5 py-2 rounded-lg bg-[#075B78] text-white text-xs font-semibold hover:bg-[#043B50]"
                 >
                   Create First Task
                 </button>
               )}
             </div>
           ) : (
-            <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D] flex-1">
+            <div className="divide-y divide-[#E2E5E8] dark:divide-[#2A303C] flex-1">
               {[...overdueTasks, ...awaitingAckTasks, ...pendingTasks]
                 .slice(0, 5)
                 .map((task) => {
@@ -613,36 +613,36 @@ export const DashboardPage: React.FC = () => {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 text-xs">
                           {isOverdue && (
-                            <span className="inline-flex items-center gap-1 font-semibold text-[#DC4545]">
+                            <span className="inline-flex items-center gap-1 font-semibold text-[#C74343]">
                               <AlertTriangle className="w-3.5 h-3.5" />
                               Overdue
                             </span>
                           )}
                           {isAckPending && (
-                            <span className="font-semibold text-[#E9A23B]">
+                            <span className="font-semibold text-[#D99521]">
                               Acknowledgement Pending
                             </span>
                           )}
                           {!isOverdue && !isAckPending && (
-                            <span className="font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                            <span className="font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                               {task.status}
                             </span>
                           )}
-                          <span aria-hidden="true" className="text-[#DCE6F5] dark:text-[#27354D]">
+                          <span aria-hidden="true" className="text-[#E2E5E8] dark:text-[#2A303C]">
                             ·
                           </span>
-                          <span className="text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                          <span className="text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
                             Due {task.deadline}
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={() => navigate('tasks', task.id)}
-                          className="mt-1 text-left text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9] hover:text-[#245BDB] dark:hover:text-[#60A5FA] line-clamp-1"
+                          className="mt-1 text-left text-sm font-semibold text-[#111318] dark:text-[#FFFFFF] hover:text-[#075B78] dark:hover:text-[#4BA7C5] line-clamp-1"
                         >
                           {task.title}
                         </button>
-                        <p className="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                        <p className="mt-0.5 text-xs text-[#68727D] dark:text-[#9BA3AE]">
                           Assigned to {assignee?.fullName || 'Unassigned'} · {task.priority} priority
                         </p>
                       </div>
@@ -657,7 +657,7 @@ export const DashboardPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => acknowledgeTask(task.id)}
-                            className="shrink-0 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1.5 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20 transition-colors whitespace-nowrap"
+                            className="shrink-0 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-2.5 py-1.5 text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20 transition-colors whitespace-nowrap"
                           >
                             Acknowledge
                           </button>
@@ -673,20 +673,20 @@ export const DashboardPage: React.FC = () => {
       {/* Bottom Split: D. Calendar Overview + E. Recent Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* D. Calendar Overview */}
-        <section className="lg:col-span-6 rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] overflow-hidden flex flex-col">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-[#DCE6F5] dark:border-[#27354D]">
+        <section className="lg:col-span-6 rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] overflow-hidden flex flex-col">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E5E8] dark:border-[#2A303C]">
             <div>
-              <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+              <h2 className="font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
                 Upcoming Calendar & Deadlines
               </h2>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+              <p className="text-xs text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
                 {calendarEvents.length} scheduled items · {scheduledMeetingsCount} upcoming meetings
               </p>
             </div>
             <button
               type="button"
               onClick={() => navigate('calendar')}
-              className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
+              className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline whitespace-nowrap"
             >
               Open Calendar
             </button>
@@ -694,43 +694,43 @@ export const DashboardPage: React.FC = () => {
 
           {upcomingCalendar.length === 0 ? (
             <div className="p-8 text-center flex-1 flex flex-col items-center justify-center">
-              <div className="w-10 h-10 rounded-xl bg-[#EAF2FF] dark:bg-[#245BDB]/20 flex items-center justify-center text-[#245BDB] dark:text-[#60A5FA] mb-3">
+              <div className="w-10 h-10 rounded-xl bg-[#EAF3F6] dark:bg-[#075B78]/20 flex items-center justify-center text-[#075B78] dark:text-[#4BA7C5] mb-3">
                 <Calendar className="w-5 h-5" />
               </div>
-              <p className="text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+              <p className="text-sm font-semibold text-[#111318] dark:text-[#FFFFFF]">
                 No activities scheduled yet.
               </p>
-              <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <p className="mt-1 text-xs text-[#68727D] dark:text-[#9BA3AE]">
                 Add services, meetings, rehearsals, or group activities to your calendar.
               </p>
               {capabilities.canCreateEvents && (
                 <button
                   type="button"
                   onClick={() => setQuickAction('create-event')}
-                  className="mt-4 px-3.5 py-2 rounded-lg bg-[#245BDB] text-white text-xs font-semibold hover:bg-[#1D4BB8]"
+                  className="mt-4 px-3.5 py-2 rounded-lg bg-[#075B78] text-white text-xs font-semibold hover:bg-[#043B50]"
                 >
                   Schedule First Activity
                 </button>
               )}
             </div>
           ) : (
-            <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+            <div className="divide-y divide-[#E2E5E8] dark:divide-[#2A303C]">
               {upcomingCalendar.map((evt) => (
                 <button
                   key={evt.id}
                   type="button"
                   onClick={() => navigate('calendar', evt.id)}
-                  className="w-full text-left px-5 py-3.5 hover:bg-[#EAF2FF]/60 dark:hover:bg-[#245BDB]/15 transition-colors flex items-center justify-between gap-4"
+                  className="w-full text-left px-5 py-3.5 hover:bg-[#EAF3F6]/60 dark:hover:bg-[#075B78]/15 transition-colors flex items-center justify-between gap-4"
                 >
                   <div className="min-w-0">
-                    <p className="text-xs text-[#245BDB] dark:text-[#60A5FA] font-semibold tabular-nums">
+                    <p className="text-xs text-[#075B78] dark:text-[#4BA7C5] font-semibold tabular-nums">
                       {formatDayMonth(evt.date)} · {evt.startTime} · {evt.type}
                     </p>
-                    <p className="mt-0.5 text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                    <p className="mt-0.5 text-sm font-semibold text-[#111318] dark:text-[#FFFFFF] truncate">
                       {evt.title}
                     </p>
                   </div>
-                  <span className="text-xs text-[#64748B] dark:text-[#94A3B8] shrink-0 truncate max-w-[140px]">
+                  <span className="text-xs text-[#68727D] dark:text-[#9BA3AE] shrink-0 truncate max-w-[140px]">
                     {evt.venue}
                   </span>
                 </button>
@@ -740,20 +740,20 @@ export const DashboardPage: React.FC = () => {
         </section>
 
         {/* E. Recent Activity */}
-        <section className="lg:col-span-6 rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] overflow-hidden flex flex-col">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-[#DCE6F5] dark:border-[#27354D]">
+        <section className="lg:col-span-6 rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] overflow-hidden flex flex-col">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E5E8] dark:border-[#2A303C]">
             <div>
-              <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+              <h2 className="font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
                 Recent Ministry Activity
               </h2>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                 Appointments, delegations, schedule updates, and notices
               </p>
             </div>
             <button
               type="button"
               onClick={() => navigate('notifications')}
-              className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
+              className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline whitespace-nowrap"
             >
               All alerts
             </button>
@@ -761,32 +761,32 @@ export const DashboardPage: React.FC = () => {
 
           {activityFeed.length === 0 ? (
             <div className="p-8 text-center flex-1 flex flex-col items-center justify-center">
-              <p className="text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+              <p className="text-sm font-semibold text-[#111318] dark:text-[#FFFFFF]">
                 No recent ministry activity yet.
               </p>
-              <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8] max-w-xs">
+              <p className="mt-1 text-xs text-[#68727D] dark:text-[#9BA3AE] max-w-xs">
                 Actions taken across leadership, services, tasks, and announcements will appear here automatically.
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+            <div className="divide-y divide-[#E2E5E8] dark:divide-[#2A303C]">
               {activityFeed.slice(0, 5).map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => navigate(item.route)}
-                  className="w-full text-left px-5 py-3.5 hover:bg-[#EAF2FF]/60 dark:hover:bg-[#245BDB]/15 transition-colors"
+                  className="w-full text-left px-5 py-3.5 hover:bg-[#EAF3F6]/60 dark:hover:bg-[#075B78]/15 transition-colors"
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
-                    <span className="font-medium text-[#26364A] dark:text-[#CBD5E1]">
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#68727D] dark:text-[#9BA3AE]">
+                    <span className="font-medium text-[#111318] dark:text-[#E2E5E8]">
                       {item.actorName}
                     </span>
                     <span className="tabular-nums">{item.timestamp}</span>
                   </div>
-                  <p className="mt-0.5 text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+                  <p className="mt-0.5 text-sm font-semibold text-[#111318] dark:text-[#FFFFFF]">
                     {item.title}
                   </p>
-                  <p className="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8] line-clamp-1">
+                  <p className="mt-0.5 text-xs text-[#68727D] dark:text-[#9BA3AE] line-clamp-1">
                     {item.detail}
                   </p>
                 </button>

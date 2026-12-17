@@ -1,9 +1,8 @@
-import { writeBatch } from 'firebase/firestore';
+import { setDoc, updateDoc } from 'firebase/firestore';
 import { handleFirestoreError, OperationType } from '../../lib/firebase';
 import { LeaderProfile } from '../../types/domain';
 import { ILeaderRepository, ListOptions, PagedResult, UnsubscribeFn } from '../interfaces';
 import {
-  appendAuditLogToBatch,
   assertChurchMatch,
   assertValidChurchId,
   assertValidRecordId,
@@ -46,18 +45,8 @@ export const firestoreLeaderRepository: ILeaderRepository = {
     const path = `churches/${churchId}/leaders/${leader.id}`;
 
     try {
-      const batch = writeBatch(db);
       const ref = churchDocRef(db, churchId, 'leaders', leader.id);
-      batch.set(ref, sanitizeForCreate(leader as unknown as Record<string, unknown>, churchId, actorUid));
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: 'LEADER_ADDED',
-        actorUid,
-        targetCollection: 'leaders',
-        targetRecordId: leader.id,
-        targetUid: leader.linkedUid || '',
-        summary: `Added ${leader.fullName} (${leader.permanentPosition}) to leadership directory.`,
-      });
-      await batch.commit();
+      await setDoc(ref, sanitizeForCreate(leader as unknown as Record<string, unknown>, churchId, actorUid));
       return {
         ...leader,
         churchId,
@@ -84,18 +73,8 @@ export const firestoreLeaderRepository: ILeaderRepository = {
     const path = `churches/${churchId}/leaders/${leaderId}`;
 
     try {
-      const batch = writeBatch(db);
       const ref = churchDocRef(db, churchId, 'leaders', leaderId);
-      batch.update(ref, sanitizeForUpdate(updates as unknown as Record<string, unknown>, actorUid));
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: 'LEADER_UPDATED',
-        actorUid,
-        targetCollection: 'leaders',
-        targetRecordId: leaderId,
-        targetUid: updates.linkedUid || '',
-        summary: `Updated leader record ${leaderId}.`,
-      });
-      await batch.commit();
+      await updateDoc(ref, sanitizeForUpdate(updates as unknown as Record<string, unknown>, actorUid));
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, path);
     }

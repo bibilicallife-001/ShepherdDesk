@@ -33,7 +33,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           <button
             type="button"
             onClick={onCancel}
-            className="px-4 py-2 min-h-[40px] rounded-lg text-sm font-medium border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-transparent text-[#26364A] dark:text-[#F1F5F9] hover:bg-[#F5F8FC] dark:hover:bg-white/5 transition-colors whitespace-nowrap"
+            className="px-4 py-2 min-h-[40px] rounded-lg text-sm font-medium border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-transparent text-[#111318] dark:text-[#FFFFFF] hover:bg-[#F5F6F7] dark:hover:bg-white/5 transition-colors whitespace-nowrap"
           >
             {cancelLabel}
           </button>
@@ -45,8 +45,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             }}
             className={`px-4 py-2 min-h-[40px] rounded-lg text-sm font-semibold text-white transition-colors whitespace-nowrap ${
               variant === 'danger'
-                ? 'bg-[#DC4545] hover:bg-[#B91C1C]'
-                : 'bg-[#245BDB] hover:bg-[#1D4BB8]'
+                ? 'bg-[#C74343] hover:bg-[#A63535]'
+                : 'bg-[#075B78] hover:bg-[#043B50]'
             }`}
           >
             {confirmLabel}
@@ -54,7 +54,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         </>
       }
     >
-      <p className="text-sm leading-relaxed text-[#64748B] dark:text-[#94A3B8]">
+      <p className="text-sm leading-relaxed text-[#68727D] dark:text-[#9BA3AE]">
         {description}
       </p>
     </Modal>

@@ -1,7 +1,7 @@
 # Security Summary
 
-**Reviewed Files**: 23
-**Issues Resolved**: 12
+**Reviewed Files**: 31
+**Issues Resolved**: 14
 
 ### Issues Resolved
 | Area | File | Line | What Was Happening | Impact | Status | How It Was Fixed |
@@ -18,7 +18,9 @@
 | Guest Audit Log Action Restriction | `firestore.rules` | 2207 | `auditLogs` `allow create` permitted Guests to create audit records with arbitrary `action` names. | Low | Fixed | Restricted Guest audit log creation strictly to `incoming().action == 'AUTHORITY_ACTION_DENIED'`. |
 | Service Creation UID Field Guard | `firestore.rules` | 1900 | `services` `allow create` checked `weeklyLeaderId` and `guestLeaderIds` against delegation flags without also checking `weeklyLeaderUid` and `guestLeaderUids`. | Medium | Fixed | Required both `*Id` and `*Uid` fields to be empty unless the corresponding Weekly or Guest appointment delegation is active. |
 | Client Optimistic Position Rollback | `src/state/ShepherdDeskContext.tsx` | 1402 | `updateLeaderPermanentPosition` applied optimistic state updates without reverting if `/api/authority/positions` rejected the request. | Low | Fixed | Returned a boolean from `syncAuthorityEndpoint` and rolled back local leader state when the backend rejects a position update. |
-| Production Rules Deployment & Console Verification | `firestore.rules` | 1 | Updated `firestore.rules` must be deployed to `shepherddesk-ae14a` and live Firebase Console / Emulator verification cannot run locally because Java runtime is absent. | High | Needs Follow-Up | Deploy hardened `firestore.rules` to Firebase project `shepherddesk-ae14a` and verify Firebase Authentication providers and authorized domains in the Firebase Console before production use. |
+| Workspace Profile & Settings Optimistic Rollback | `src/state/ShepherdDeskContext.tsx` | 1416 | `updateChurchProfile` and `updateChurchSettings` pushed a success toast immediately and did not revert optimistic `workspaces` state if Firestore rejected the write. | Medium | Fixed | Captured a pre-mutation `workspaces` snapshot, gated success toasts on `persistAsync` resolution, and rolled back local `workspaces` state on write failure. |
+| Duplicate Hierarchy Display & Non-Persistent Role Form | `src/pages/SettingsPage.tsx` | 455 | Settings rendered Tiers 2–6 twice as "Custom Operational Sub-Roles" and allowed submitting `hierarchyTiers` updates that were ignored by `churchRepository.updateSettings` and forbidden by `firestore.rules`. | Low | Fixed | Removed the duplicate custom sub-role list and non-persistent "Add Role" form so Settings accurately reflects the standardized six-tier server-enforced hierarchy. |
+| Production Rules Deployment & Console Verification | `firestore.rules` | 1 | Updated `firestore.rules` must be deployed to `shepherddesk-ae14a` and live Firebase Console / Emulator verification cannot run locally because Java runtime is absent. | High | Needs Follow-Up | Deploy hardened `firestore.rules` and `firestore.indexes.json` to Firebase project `shepherddesk-ae14a` and verify Firebase Authentication providers and authorized domains in the Firebase Console before production use. |
 
 ### Safeguards Verified
 | Area | File | How It's Protected |
@@ -98,3 +100,26 @@ Added `appointmentStatusUpdateSchema` restricting `status` to `'Cancelled' | 'Re
 
 #### Conclusion
 **Fix Verified** - Foreign-church scope references and closed-appointment reactivation payloads are rejected before any Firestore write occurs.
+
+### Workspace Profile & Settings Failure Rollback
+
+#### Summary
+| Field | Value |
+|---|---|
+| Issue Type | Optimistic UI State Without Rollback on Persistence Failure |
+| Impact | Medium |
+| Affected File | `src/state/ShepherdDeskContext.tsx:1416` |
+| Test Scenario | Trigger `updateChurchProfile` and `updateChurchSettings` when `firestoreChurchRepository.updateWorkspace` / `updateSettings` rejects with permission-denied |
+
+#### How It Was Fixed
+Snapshotted `workspaces` before updating state, waited for `persistAsync` completion before pushing the confirmation toast, and restored the prior workspace snapshot on persistence rejection (preserving local user notification preference updates when applicable).
+
+#### Step-by-Step Trace
+| Step | What Happens in the Code | Outcome |
+|---|---|---|
+| 1 | `updateChurchProfile` / `updateChurchSettings` snapshots `workspaces` and applies optimistic UI update | Pre-write state captured |
+| 2 | `firestoreChurchRepository.updateWorkspace` / `updateSettings` rejects; `persistAsync` surfaces error and resolves `false` | Persistence failure caught |
+| 3 | `.then((ok) => ...)` restores `prevWorkspaces` and skips the success toast | **Handled Safely** |
+
+#### Conclusion
+**Fix Verified** - Failed church profile or governance preference writes no longer leave stale unpersisted values or misleading confirmation toasts in client state.

@@ -135,16 +135,16 @@ export const MonthlyPlanningPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        contextLabel={`${activeChurch.name} · Core Operational Module`}
+        contextLabel={`${activeChurch.name} · Monthly Service Schedule`}
         title="Monthly Service Planner"
-        description="Select a month to appoint the Monthly Service Leader, assign Weekly Service Leaders, and publish the operational plan."
+        description="Select a month to appoint the Monthly Service Leader, assign Weekly Service Leaders, and publish the monthly service plan."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {capabilities.canAppointMonthlyLeader && activePlan && activePlan.publicationStatus !== 'Published' && (
               <button
                 type="button"
                 onClick={() => setConfirmPublishOpen(true)}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#1D4BB8] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#075B78] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#043B50] transition-colors whitespace-nowrap"
               >
                 <Send className="w-4 h-4" />
                 Publish Monthly Plan
@@ -158,9 +158,9 @@ export const MonthlyPlanningPage: React.FC = () => {
                   setSvcDate(`${monthPrefix}-01`);
                   setAddServiceOpen(true);
                 }}
-                className="inline-flex items-center gap-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9] hover:border-[#245BDB] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20 whitespace-nowrap"
+                className="inline-flex items-center gap-2 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-[#111318] dark:text-[#FFFFFF] hover:border-[#075B78] hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20 whitespace-nowrap"
               >
-                <Plus className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                <Plus className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
                 Add Service
               </button>
             )}
@@ -169,13 +169,13 @@ export const MonthlyPlanningPage: React.FC = () => {
       />
 
       {/* Month Selector & Publication Status Strip */}
-      <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => shiftMonth(-1)}
             aria-label="Previous month"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#DCE6F5] dark:border-[#27354D] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -184,7 +184,7 @@ export const MonthlyPlanningPage: React.FC = () => {
               aria-label="Select month"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(Number(e.target.value))}
-              className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-2 text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9]"
+              className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-[#F5F6F7] dark:bg-[#111318] px-3 py-2 text-sm font-semibold text-[#111318] dark:text-[#FFFFFF]"
             >
               {Array.from({ length: 12 }, (_, idx) => idx + 1).map((m) => (
                 <option key={m} value={m}>
@@ -196,7 +196,7 @@ export const MonthlyPlanningPage: React.FC = () => {
               aria-label="Select year"
               value={selectedYear}
               onChange={(e) => setSelectedYear(Number(e.target.value))}
-              className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-2 text-sm font-semibold tabular-nums text-[#26364A] dark:text-[#F1F5F9]"
+              className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-[#F5F6F7] dark:bg-[#111318] px-3 py-2 text-sm font-semibold tabular-nums text-[#111318] dark:text-[#FFFFFF]"
             >
               {yearOptions.map((yr) => (
                 <option key={yr} value={yr}>
@@ -209,29 +209,29 @@ export const MonthlyPlanningPage: React.FC = () => {
             type="button"
             onClick={() => shiftMonth(1)}
             aria-label="Next month"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#DCE6F5] dark:border-[#27354D] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-4 text-xs">
-          <span className="text-[#64748B] dark:text-[#94A3B8] tabular-nums">
-            Services scheduled: <strong className="text-[#26364A] dark:text-[#F1F5F9]">{monthServices.length}</strong>
+          <span className="text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
+            Services scheduled: <strong className="text-[#111318] dark:text-[#FFFFFF]">{monthServices.length}</strong>
           </span>
-          <span aria-hidden="true" className="text-[#DCE6F5] dark:text-[#27354D]">|</span>
+          <span aria-hidden="true" className="text-[#E2E5E8] dark:text-[#2A303C]">|</span>
           <span
             className={`font-semibold inline-flex items-center gap-1.5 ${
               activePlan?.publicationStatus === 'Published'
-                ? 'text-[#16A36A]'
-                : 'text-[#E9A23B]'
+                ? 'text-[#218653]'
+                : 'text-[#D99521]'
             }`}
           >
             <CheckCircle2 className="w-4 h-4" />
             Plan Status: {activePlan ? activePlan.publicationStatus : 'Not Initialized'}
           </span>
           {activePlan?.publishedAt && (
-            <span className="text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+            <span className="text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
               Published {activePlan.publishedAt}
             </span>
           )}
@@ -239,52 +239,52 @@ export const MonthlyPlanningPage: React.FC = () => {
       </div>
 
       {/* Monthly Leader Appointment Card */}
-      <section className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5">
+      <section className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="flex items-start gap-4">
-            <div className="w-11 h-11 rounded-xl bg-[#EAF2FF] dark:bg-[#245BDB]/20 text-[#245BDB] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-xl bg-[#EAF3F6] dark:bg-[#075B78]/20 text-[#075B78] dark:text-[#4BA7C5] flex items-center justify-center shrink-0">
               <CalendarClock className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+              <p className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                 Monthly Service Leader · {getMonthName(selectedMonth, selectedYear)}
               </p>
               {monthlyLeader ? (
                 <div className="mt-2 flex items-center gap-3">
                   <Avatar name={monthlyLeader.fullName} src={monthlyLeader.avatarUrl} size="md" />
                   <div>
-                    <h2 className="font-heading text-lg font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                    <h2 className="font-heading text-lg font-bold text-[#111318] dark:text-[#FFFFFF]">
                       {monthlyLeader.fullName}
                     </h2>
-                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                       Permanent Office: {monthlyLeader.permanentPosition} · Appointed by {overseer?.fullName || 'Church Overseer'}
                     </p>
                   </div>
                 </div>
               ) : (
                 <div className="mt-1">
-                  <h2 className="font-heading text-lg font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                  <h2 className="font-heading text-lg font-bold text-[#111318] dark:text-[#FFFFFF]">
                     No monthly leader has been appointed.
                   </h2>
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                     Appoint the Church Overseer, an Assistant Pastor, or an eligible Minister to oversee {getMonthName(selectedMonth, selectedYear)}.
                   </p>
                 </div>
               )}
 
               {activePlan && (
-                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-[#68727D] dark:text-[#9BA3AE]">
                   <span className="inline-flex items-center gap-1.5">
-                    <Shield className="w-3.5 h-3.5 text-[#245BDB] dark:text-[#60A5FA]" />
+                    <Shield className="w-3.5 h-3.5 text-[#075B78] dark:text-[#4BA7C5]" />
                     Weekly appointment authority:{' '}
-                    <strong className="text-[#26364A] dark:text-[#F1F5F9]">
+                    <strong className="text-[#111318] dark:text-[#FFFFFF]">
                       {activePlan.delegatedWeeklyAuthority ? 'Delegated to Monthly Leader' : 'Retained by Overseer'}
                     </strong>
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
                     Guest leader permission:{' '}
-                    <strong className="text-[#26364A] dark:text-[#F1F5F9]">
+                    <strong className="text-[#111318] dark:text-[#FFFFFF]">
                       {activePlan.allowGuestAppointmentByMonthlyLeader ? 'Permitted' : 'Overseer Approval Required'}
                     </strong>
                   </span>
@@ -312,7 +312,7 @@ export const MonthlyPlanningPage: React.FC = () => {
                       }
                     );
                   }}
-                  className="px-3.5 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-xs font-semibold hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20 whitespace-nowrap"
+                  className="px-3.5 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-xs font-semibold hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20 whitespace-nowrap"
                 >
                   Appoint Self (Overseer)
                 </button>
@@ -320,7 +320,7 @@ export const MonthlyPlanningPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setQuickAction('appoint-monthly')}
-                className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] text-white text-xs font-semibold hover:bg-[#1D4BB8] whitespace-nowrap"
+                className="px-4 py-2 min-h-[40px] rounded-lg bg-[#075B78] text-white text-xs font-semibold hover:bg-[#043B50] whitespace-nowrap"
               >
                 {monthlyLeader ? 'Change / Edit Appointment' : 'Appoint Monthly Leader'}
               </button>
@@ -335,7 +335,7 @@ export const MonthlyPlanningPage: React.FC = () => {
                       setRevokeReason('');
                       setRevokeModalOpen(true);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-lg border border-[#DC4545]/40 text-[#DC4545] text-xs font-semibold hover:bg-[#DC4545]/10 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-lg border border-[#C74343]/40 text-[#C74343] text-xs font-semibold hover:bg-[#C74343]/10 whitespace-nowrap"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     Manage / Revoke Delegation
@@ -349,10 +349,10 @@ export const MonthlyPlanningPage: React.FC = () => {
       {/* Weekly Appointment Cards */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+          <h2 className="font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
             Weekly Service Schedule & Appointments
           </h2>
-          <span className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+          <span className="text-xs text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
             {monthServices.filter((s) => !!s.weeklyLeaderId).length}/{monthServices.length} assigned
           </span>
         </div>
@@ -380,68 +380,68 @@ export const MonthlyPlanningPage: React.FC = () => {
               return (
                 <div
                   key={svc.id}
-                  className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 flex flex-col justify-between gap-4"
+                  className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 flex flex-col justify-between gap-4"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-[#245BDB] dark:text-[#60A5FA] tabular-nums">
+                      <span className="font-semibold text-[#075B78] dark:text-[#4BA7C5] tabular-nums">
                         {formatDayMonth(svc.date)} · {svc.startTime}–{svc.endTime}
                       </span>
                       <span
                         className={`font-semibold ${
                           svc.appointmentStatus === 'Confirmed'
-                            ? 'text-[#16A36A]'
+                            ? 'text-[#218653]'
                             : svc.appointmentStatus === 'Pending Confirmation'
-                            ? 'text-[#E9A23B]'
-                            : 'text-[#DC4545]'
+                            ? 'text-[#D99521]'
+                            : 'text-[#C74343]'
                         }`}
                       >
                         {svc.appointmentStatus}
                       </span>
                     </div>
 
-                    <h3 className="mt-1.5 font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                    <h3 className="mt-1.5 font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
                       {svc.title}
                     </h3>
-                    <p className="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    <p className="mt-0.5 text-xs text-[#68727D] dark:text-[#9BA3AE]">
                       {svc.category} · {svc.venue}
                     </p>
 
-                    <div className="mt-4 pt-3 border-t border-[#DCE6F5] dark:border-[#27354D] flex items-center justify-between gap-3">
+                    <div className="mt-4 pt-3 border-t border-[#E2E5E8] dark:border-[#2A303C] flex items-center justify-between gap-3">
                       {weeklyLead ? (
                         <div className="flex items-center gap-2.5 min-w-0">
                           <Avatar name={weeklyLead.fullName} src={weeklyLead.avatarUrl} size="sm" />
                           <div className="min-w-0">
-                            <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                            <p className="text-[11px] text-[#68727D] dark:text-[#9BA3AE]">
                               Weekly Service Leader
                             </p>
-                            <p className="text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                            <p className="text-xs font-semibold text-[#111318] dark:text-[#FFFFFF] truncate">
                               {weeklyLead.fullName}
                             </p>
                           </div>
                         </div>
                       ) : (
                         <div>
-                          <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                          <p className="text-[11px] text-[#68727D] dark:text-[#9BA3AE]">
                             Weekly Service Leader
                           </p>
-                          <p className="text-xs font-semibold text-[#E9A23B]">
+                          <p className="text-xs font-semibold text-[#D99521]">
                             Unassigned
                           </p>
                         </div>
                       )}
 
-                      <span className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums shrink-0">
+                      <span className="text-xs text-[#68727D] dark:text-[#9BA3AE] tabular-nums shrink-0">
                         Checklist {doneChecklist}/{svc.checklist.length}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#DCE6F5] dark:border-[#27354D]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E5E8] dark:border-[#2A303C]">
                     <button
                       type="button"
                       onClick={() => navigate('services', svc.id)}
-                      className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+                      className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline"
                     >
                       Open Service Workspace →
                     </button>
@@ -456,9 +456,9 @@ export const MonthlyPlanningPage: React.FC = () => {
                               svc.weeklyLeaderId || eligiblePermanentLeaders[0]?.id || ''
                             );
                           }}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-3 py-1.5 text-xs font-semibold hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-3 py-1.5 text-xs font-semibold hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20"
                         >
-                          <UserCheck className="w-3.5 h-3.5 text-[#245BDB] dark:text-[#60A5FA]" />
+                          <UserCheck className="w-3.5 h-3.5 text-[#075B78] dark:text-[#4BA7C5]" />
                           {weeklyLead ? 'Replace Lead' : 'Appoint Weekly Lead'}
                         </button>
                         {weeklyLead && (
@@ -472,7 +472,7 @@ export const MonthlyPlanningPage: React.FC = () => {
                                 'Revoked from Monthly Service Planner'
                               )
                             }
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#DC4545]/40 px-2.5 py-1.5 text-xs font-semibold text-[#DC4545] hover:bg-[#DC4545]/10"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#C74343]/40 px-2.5 py-1.5 text-xs font-semibold text-[#C74343] hover:bg-[#C74343]/10"
                           >
                             Revoke
                           </button>
@@ -488,33 +488,33 @@ export const MonthlyPlanningPage: React.FC = () => {
       </section>
 
       {/* Appointment History Log */}
-      <section className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5">
+      <section className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5">
         <div className="flex items-center gap-2 mb-3">
-          <History className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
-          <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+          <History className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
+          <h2 className="font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
             Appointment & Publication History
           </h2>
         </div>
         {!activePlan || activePlan.history.length === 0 ? (
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+          <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
             No appointment events recorded for {getMonthName(selectedMonth, selectedYear)} yet.
           </p>
         ) : (
-          <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+          <div className="divide-y divide-[#E2E5E8] dark:divide-[#2A303C]">
             {activePlan.history.map((item) => (
               <div key={item.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs">
                 <div>
-                  <span className="font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+                  <span className="font-semibold text-[#111318] dark:text-[#FFFFFF]">
                     {item.action}:
                   </span>{' '}
-                  <span className="text-[#245BDB] dark:text-[#60A5FA] font-medium">
+                  <span className="text-[#075B78] dark:text-[#4BA7C5] font-medium">
                     {item.targetName}
                   </span>
                   {item.note && (
-                    <span className="text-[#64748B] dark:text-[#94A3B8]"> — {item.note}</span>
+                    <span className="text-[#68727D] dark:text-[#9BA3AE]"> — {item.note}</span>
                   )}
                 </div>
-                <div className="text-[#64748B] dark:text-[#94A3B8] tabular-nums shrink-0">
+                <div className="text-[#68727D] dark:text-[#9BA3AE] tabular-nums shrink-0">
                   By {item.actorName} · {item.timestamp}
                 </div>
               </div>
@@ -542,7 +542,7 @@ export const MonthlyPlanningPage: React.FC = () => {
                   setWeeklyAssignError('');
                   setEditingServiceId(null);
                 }}
-                className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+                className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-sm font-medium"
               >
                 Cancel
               </button>
@@ -561,7 +561,7 @@ export const MonthlyPlanningPage: React.FC = () => {
                     setEditingServiceId(null);
                   }
                 }}
-                className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] text-white text-sm font-semibold hover:bg-[#1D4BB8]"
+                className="px-4 py-2 min-h-[40px] rounded-lg bg-[#075B78] text-white text-sm font-semibold hover:bg-[#043B50]"
               >
                 Save Appointment
               </button>
@@ -570,11 +570,11 @@ export const MonthlyPlanningPage: React.FC = () => {
         }
       >
         {eligiblePermanentLeaders.length === 0 ? (
-          <div className="rounded-xl bg-[#EAF2FF] dark:bg-[#245BDB]/15 border border-[#DCE6F5] dark:border-[#245BDB]/30 p-4 space-y-3">
-            <p className="text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+          <div className="rounded-xl bg-[#EAF3F6] dark:bg-[#075B78]/15 border border-[#E2E5E8] dark:border-[#075B78]/30 p-4 space-y-3">
+            <p className="text-sm font-semibold text-[#111318] dark:text-[#FFFFFF]">
               No leaders have been added yet.
             </p>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
               Add at least one leader in the Leadership Directory before assigning Weekly Service Leadership.
             </p>
             <button
@@ -584,7 +584,7 @@ export const MonthlyPlanningPage: React.FC = () => {
                 setEditingServiceId(null);
                 setQuickAction('add-leader');
               }}
-              className="px-3.5 py-2 rounded-lg bg-[#245BDB] hover:bg-[#1D4BB8] text-white text-xs font-semibold"
+              className="px-3.5 py-2 rounded-lg bg-[#075B78] hover:bg-[#043B50] text-white text-xs font-semibold"
             >
               Add First Leader
             </button>
@@ -592,7 +592,7 @@ export const MonthlyPlanningPage: React.FC = () => {
         ) : (
           <div className="space-y-3">
             {weeklyAssignError && (
-              <p className="text-xs font-semibold text-[#DC4545]">{weeklyAssignError}</p>
+              <p className="text-xs font-semibold text-[#C74343]">{weeklyAssignError}</p>
             )}
             <div>
               <label className="block text-xs font-semibold mb-1.5">Weekly Service Leader</label>
@@ -602,7 +602,7 @@ export const MonthlyPlanningPage: React.FC = () => {
                   setWeeklyAssignError('');
                   setChosenWeeklyLeaderId(e.target.value);
                 }}
-                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
               >
                 {eligiblePermanentLeaders.map((l) => (
                   <option key={l.id} value={l.id}>
@@ -632,14 +632,14 @@ export const MonthlyPlanningPage: React.FC = () => {
                 setAddServiceError('');
                 setAddServiceOpen(false);
               }}
-              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-sm font-medium"
             >
               Cancel
             </button>
             <button
               type="submit"
               form="add-monthly-service-form"
-              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] text-white text-sm font-semibold hover:bg-[#1D4BB8]"
+              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#075B78] text-white text-sm font-semibold hover:bg-[#043B50]"
             >
               Create Service
             </button>
@@ -692,10 +692,10 @@ export const MonthlyPlanningPage: React.FC = () => {
           }}
         >
           {addServiceError && (
-            <p className="text-xs font-semibold text-[#DC4545]">{addServiceError}</p>
+            <p className="text-xs font-semibold text-[#C74343]">{addServiceError}</p>
           )}
           <div>
-            <span className="block text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mb-1.5">
+            <span className="block text-[11px] font-semibold text-[#68727D] dark:text-[#9BA3AE] mb-1.5">
               Quick Service Presets
             </span>
             <div className="flex flex-wrap gap-1.5">
@@ -707,7 +707,7 @@ export const MonthlyPlanningPage: React.FC = () => {
                     setSvcTitle(preset);
                     setSvcCategory(preset);
                   }}
-                  className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1 text-[11px] font-medium hover:border-[#245BDB] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+                  className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-2.5 py-1 text-[11px] font-medium hover:border-[#075B78] hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20"
                 >
                   {preset}
                 </button>
@@ -724,7 +724,7 @@ export const MonthlyPlanningPage: React.FC = () => {
                 setSvcTitle(e.target.value);
               }}
               placeholder="Enter service title"
-              className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -733,7 +733,7 @@ export const MonthlyPlanningPage: React.FC = () => {
               <select
                 value={svcCategory}
                 onChange={(e) => setSvcCategory(e.target.value)}
-                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
               >
                 {activeChurch.settings.serviceCategories.map((c) => (
                   <option key={c} value={c}>
@@ -749,7 +749,7 @@ export const MonthlyPlanningPage: React.FC = () => {
                 required
                 value={svcDate}
                 onChange={(e) => setSvcDate(e.target.value)}
-                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -760,7 +760,7 @@ export const MonthlyPlanningPage: React.FC = () => {
                 type="time"
                 value={svcStart}
                 onChange={(e) => setSvcStart(e.target.value)}
-                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
               />
             </div>
             <div>
@@ -769,7 +769,7 @@ export const MonthlyPlanningPage: React.FC = () => {
                 type="time"
                 value={svcEnd}
                 onChange={(e) => setSvcEnd(e.target.value)}
-                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
               />
             </div>
             <div className="col-span-2 sm:col-span-1">
@@ -778,7 +778,7 @@ export const MonthlyPlanningPage: React.FC = () => {
                 value={svcVenue}
                 onChange={(e) => setSvcVenue(e.target.value)}
                 placeholder="Venue"
-                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -796,7 +796,7 @@ export const MonthlyPlanningPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setRevokeModalOpen(false)}
-            className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+            className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-sm font-medium"
           >
             Close
           </button>
@@ -812,7 +812,7 @@ export const MonthlyPlanningPage: React.FC = () => {
                 value={revokeReason}
                 onChange={(e) => setRevokeReason(e.target.value)}
                 placeholder="Reason for updating or revoking authority"
-                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
               />
             </div>
 
@@ -829,10 +829,10 @@ export const MonthlyPlanningPage: React.FC = () => {
                     });
                     setRevokeModalOpen(false);
                   }}
-                  className="w-full text-left px-3.5 py-2.5 rounded-lg border border-[#E9A23B]/50 hover:bg-[#E9A23B]/10 text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9]"
+                  className="w-full text-left px-3.5 py-2.5 rounded-lg border border-[#D99521]/50 hover:bg-[#D99521]/10 text-xs font-semibold text-[#111318] dark:text-[#FFFFFF]"
                 >
                   Revoke Weekly Appointment Authority
-                  <span className="block font-normal text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                  <span className="block font-normal text-[#68727D] dark:text-[#9BA3AE] mt-0.5">
                     Monthly Leader keeps coordination role; Weekly Leader appointments return exclusively to Overseer.
                   </span>
                 </button>
@@ -850,10 +850,10 @@ export const MonthlyPlanningPage: React.FC = () => {
                     });
                     setRevokeModalOpen(false);
                   }}
-                  className="w-full text-left px-3.5 py-2.5 rounded-lg border border-[#E9A23B]/50 hover:bg-[#E9A23B]/10 text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9]"
+                  className="w-full text-left px-3.5 py-2.5 rounded-lg border border-[#D99521]/50 hover:bg-[#D99521]/10 text-xs font-semibold text-[#111318] dark:text-[#FFFFFF]"
                 >
                   Revoke Guest Leader Appointment Permission
-                  <span className="block font-normal text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                  <span className="block font-normal text-[#68727D] dark:text-[#9BA3AE] mt-0.5">
                     Requires direct Church Overseer approval for guest engagements.
                   </span>
                 </button>
@@ -871,10 +871,10 @@ export const MonthlyPlanningPage: React.FC = () => {
                     });
                     setRevokeModalOpen(false);
                   }}
-                  className="w-full text-left px-3.5 py-2.5 rounded-lg border border-[#DC4545]/50 hover:bg-[#DC4545]/10 text-xs font-semibold text-[#DC4545]"
+                  className="w-full text-left px-3.5 py-2.5 rounded-lg border border-[#C74343]/50 hover:bg-[#C74343]/10 text-xs font-semibold text-[#C74343]"
                 >
                   Revoke Entire Monthly Leader Appointment
-                  <span className="block font-normal text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                  <span className="block font-normal text-[#68727D] dark:text-[#9BA3AE] mt-0.5">
                     Clears current Monthly Service Leader and revokes all delegated plan permissions.
                   </span>
                 </button>

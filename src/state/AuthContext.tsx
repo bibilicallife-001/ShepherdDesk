@@ -14,7 +14,7 @@ import {
   updateProfile,
   User,
 } from 'firebase/auth';
-import { getFirebaseAuthInstance } from '../lib/firebase';
+import { getFirebaseAuthInstance, resetClientFirestoreCache } from '../lib/firebase';
 import {
   ChurchWorkspace,
   OnboardingSessionSnapshot,
@@ -22,7 +22,7 @@ import {
   ShepherdDeskUserProfile,
   UserChurchMembership,
 } from '../types/domain';
-import { OnboardingSubmissionInput } from '../utils/validation';
+import { OnboardingSubmissionInput } from '../utils/onboardingValidation';
 
 export type AuthGateStatus =
   | 'initializing'
@@ -197,8 +197,6 @@ export async function fetchAuthorizedSessionState(
         denialCategory: parsedBody ? 'firestore-security-rules' : 'proxy-or-non-json',
         authSource: parsedBody ? 'caller-rest-fallback' : 'upstream',
         adminIamDenied: false,
-        projectId: 'shepherddesk-ae14a',
-        databaseId: '(default)',
       };
       return {
         gateStatus: mapped.gateStatus,
@@ -261,8 +259,6 @@ export async function fetchAuthorizedSessionState(
         denialCategory: 'service-unavailable',
         authSource: 'upstream',
         adminIamDenied: false,
-        projectId: 'shepherddesk-ae14a',
-        databaseId: '(default)',
       },
     };
   }
@@ -369,11 +365,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const inFlightSessionRef = React.useRef<{ uid: string; promise: Promise<void> } | null>(null);
   const sessionRequestSeqRef = React.useRef(0);
+  const previousUidRef = React.useRef<string | null>(null);
 
   const loadAuthorizedSession = useCallback(
     async (user: User, options?: { forceRefreshToken?: boolean; isExplicitRecheck?: boolean }) => {
       const forceRefreshToken = Boolean(options?.forceRefreshToken);
       const isExplicitRecheck = Boolean(options?.isExplicitRecheck);
+
+      const prevUid = previousUidRef.current;
+      const isUidSwitch = Boolean(prevUid && prevUid !== user.uid);
+      previousUidRef.current = user.uid;
+
+      if (isUidSwitch) {
+        inFlightSessionRef.current = null;
+        sessionRequestSeqRef.current++;
+        setProfile(null);
+        setMemberships([]);
+        setAuthorizedWorkspaces([]);
+        setSessionError(null);
+        setSessionDiagnostics(null);
+        setStatus('initializing');
+        await resetClientFirestoreCache();
+      }
 
       if (!forceRefreshToken && !isExplicitRecheck && inFlightSessionRef.current?.uid === user.uid) {
         return inFlightSessionRef.current.promise;
@@ -449,17 +462,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (!isMounted) return;
 
-      unsubscribe = onAuthStateChanged(auth, (user) => {
+      unsubscribe = onAuthStateChanged(auth, async (user) => {
         if (!isMounted) return;
-        setFirebaseUser(user);
+        const prevUid = previousUidRef.current;
         if (!user) {
+          setFirebaseUser(null);
           setProfile(null);
           setMemberships([]);
           setAuthorizedWorkspaces([]);
-          setStatus('unauthenticated');
+          setSessionDiagnostics(null);
+          inFlightSessionRef.current = null;
+          sessionRequestSeqRef.current++;
+          if (prevUid) {
+            previousUidRef.current = null;
+            await resetClientFirestoreCache();
+          }
+          if (isMounted) {
+            setStatus('unauthenticated');
+          }
           return;
         }
-        void loadAuthorizedSession(user);
+        setFirebaseUser(user);
+        await loadAuthorizedSession(user);
       });
     };
 
@@ -744,7 +768,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSessionError(null);
     try {
       const uid = auth.currentUser?.uid;
+      previousUidRef.current = null;
+      inFlightSessionRef.current = null;
+      sessionRequestSeqRef.current++;
       await firebaseSignOut(auth);
+      await resetClientFirestoreCache();
       if (uid) {
         try {
           sessionStorage.removeItem(`shepherddesk-onboarding-draft-${uid}`);

@@ -20,9 +20,12 @@ const mockBatchCommit = vi.fn(async () => undefined);
 const mockGetDoc = vi.fn();
 const mockGetDocs = vi.fn();
 const mockOnSnapshot = vi.fn();
-const mockSetDoc = vi.fn(async (_ref: unknown, _data: unknown) => undefined);
+const mockSetDoc = vi.fn(async (_ref: { segments: unknown[] }, _data: unknown) => undefined);
+const mockUpdateDoc = vi.fn(async (_ref: unknown, _data: unknown) => undefined);
+const mockDeleteDoc = vi.fn(async (_ref: unknown) => undefined);
 const mockQuery = vi.fn((...args: unknown[]) => ({ _type: 'query', args }));
 const mockOrderBy = vi.fn((field: string, dir: string) => ({ _type: 'orderBy', field, dir }));
+const mockWhere = vi.fn((field: string, op: string, val: unknown) => ({ _type: 'where', field, op, val }));
 const mockLimit = vi.fn((n: number) => ({ _type: 'limit', n }));
 const mockStartAfter = vi.fn((cursor: unknown) => ({ _type: 'startAfter', cursor }));
 const mockCollection = vi.fn((...segments: unknown[]) => ({ _type: 'collection', segments }));
@@ -40,6 +43,7 @@ const mockHandleFirestoreError = vi.fn((err: unknown, op: OperationType, path: s
 });
 
 let mockDbAvailable = true;
+let mockAuthUid: string | null = 'uid-overseer-01';
 
 vi.mock('firebase/firestore', () => ({
   Timestamp: class MockTimestamp {
@@ -52,6 +56,7 @@ vi.mock('firebase/firestore', () => ({
     }
   },
   collection: (...args: unknown[]) => mockCollection(...args),
+  deleteDoc: (ref: unknown) => mockDeleteDoc(ref),
   doc: (...args: unknown[]) => mockDoc(...args),
   getDoc: (arg: unknown) => mockGetDoc(arg),
   getDocs: (arg: unknown) => mockGetDocs(arg),
@@ -60,8 +65,10 @@ vi.mock('firebase/firestore', () => ({
   orderBy: (f: string, d: string) => mockOrderBy(f, d),
   query: (...args: unknown[]) => mockQuery(...args),
   serverTimestamp: () => mockServerTimestamp(),
-  setDoc: (ref: unknown, data: unknown) => mockSetDoc(ref, data),
+  setDoc: (ref: { segments: unknown[] }, data: unknown) => mockSetDoc(ref, data),
   startAfter: (c: unknown) => mockStartAfter(c),
+  updateDoc: (ref: unknown, data: unknown) => mockUpdateDoc(ref, data),
+  where: (f: string, op: string, val: unknown) => mockWhere(f, op, val),
   writeBatch: () => ({
     set: mockBatchSet,
     update: mockBatchUpdate,
@@ -74,6 +81,8 @@ vi.mock('../../../lib/firebase', async () => {
   const actual = await vi.importActual<typeof import('../../../lib/firebase')>('../../../lib/firebase');
   return {
     ...actual,
+    getFirebaseAuthInstance: () =>
+      mockAuthUid ? { currentUser: { uid: mockAuthUid } } : { currentUser: null },
     getFirestoreInstance: () => (mockDbAvailable ? ({ _fakeDb: true } as unknown) : null),
     handleFirestoreError: (err: unknown, op: OperationType, path: string | null) =>
       mockHandleFirestoreError(err, op, path),
@@ -81,10 +90,12 @@ vi.mock('../../../lib/firebase', async () => {
 });
 
 import {
+  firestoreActivityFeedRepository,
   firestoreAppointmentRepository,
   firestoreAuditLogRepository,
   firestoreGroupRepository,
   firestoreLeaderRepository,
+  firestoreNotificationRepository,
   firestoreReportRepository,
   firestoreServicePlanRepository,
   firestoreTaskRepository,
@@ -102,11 +113,14 @@ const CHURCH_A = 'church-alpha-01';
 const CHURCH_B = 'church-beta-99';
 const ACTOR_UID = 'uid-overseer-01';
 
-describe('Phase 3 Firestore Repositories, Multi-Tenant Isolation & Audit Atomicity', () => {
+describe('Phase 3 & 7B.2 Firestore Repositories, Multi-Tenant Isolation & Backend-Only Log Enforcement', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockDbAvailable = true;
+    mockAuthUid = ACTOR_UID;
     mockBatchCommit.mockResolvedValue(undefined);
+    mockSetDoc.mockResolvedValue(undefined);
+    mockUpdateDoc.mockResolvedValue(undefined);
     mockGetDoc.mockResolvedValue({ exists: () => false });
   });
 
@@ -136,7 +150,7 @@ describe('Phase 3 Firestore Repositories, Multi-Tenant Isolation & Audit Atomici
     expect(() => assertChurchMatch(CHURCH_A, CHURCH_B)).toThrow(/Cross-tenant access blocked/);
   });
 
-  it('writes leader, monthly plan, task, group, and operational report with paired atomic auditLogs entry', async () => {
+  it('writes leader, monthly plan, task, group, and operational report directly without forging client auditLogs', async () => {
     const leader: LeaderProfile = {
       id: 'leader-01',
       churchId: CHURCH_A,
@@ -155,25 +169,18 @@ describe('Phase 3 Firestore Repositories, Multi-Tenant Isolation & Audit Atomici
     };
 
     await firestoreLeaderRepository.create(CHURCH_A, leader, ACTOR_UID);
-    expect(mockBatchSet).toHaveBeenCalledTimes(2);
-    expect(mockBatchCommit).toHaveBeenCalledTimes(1);
-
-    const auditCall = mockBatchSet.mock.calls[1];
-    expect(auditCall[0].segments.slice(1)).toEqual([
+    expect(mockSetDoc).toHaveBeenCalledTimes(1);
+    expect(mockBatchCommit).not.toHaveBeenCalled();
+    expect(mockSetDoc.mock.calls[0][0].segments.slice(1)).toEqual([
       'churches',
       CHURCH_A,
-      'auditLogs',
-      expect.stringMatching(/^audit-/),
+      'leaders',
+      'leader-01',
     ]);
-    expect(auditCall[0].segments[2]).toBe(CHURCH_A);
-    expect(auditCall[0].segments[3]).toBe('auditLogs');
-    expect(auditCall[1]).toMatchObject({
+    expect(mockSetDoc.mock.calls[0][1]).toMatchObject({
       churchId: CHURCH_A,
-      action: 'LEADER_ADDED',
-      actorUid: ACTOR_UID,
-      targetCollection: 'leaders',
-      targetRecordId: 'leader-01',
-      targetUid: 'uid-leader-01',
+      id: 'leader-01',
+      createdByUid: ACTOR_UID,
     });
 
     vi.clearAllMocks();
@@ -199,12 +206,13 @@ describe('Phase 3 Firestore Repositories, Multi-Tenant Isolation & Audit Atomici
       action: 'MONTHLY_PLAN_UPDATED',
       summary: 'Appointed Monthly Leader',
     });
-    expect(mockBatchSet).toHaveBeenCalledTimes(2);
-    expect(mockBatchSet.mock.calls[1][1]).toMatchObject({
-      targetCollection: 'monthlyPlans',
-      targetRecordId: 'plan-2026-12',
-      action: 'MONTHLY_PLAN_UPDATED',
-    });
+    expect(mockSetDoc).toHaveBeenCalledTimes(1);
+    expect(mockSetDoc.mock.calls[0][0].segments.slice(1)).toEqual([
+      'churches',
+      CHURCH_A,
+      'monthlyPlans',
+      'plan-2026-12',
+    ]);
 
     vi.clearAllMocks();
     mockGetDoc.mockResolvedValueOnce({ exists: () => false });
@@ -229,10 +237,13 @@ describe('Phase 3 Firestore Repositories, Multi-Tenant Isolation & Audit Atomici
       action: 'TASK_CREATED',
       summary: 'Assigned task',
     });
-    expect(mockBatchSet.mock.calls[1][1]).toMatchObject({
-      targetCollection: 'tasks',
-      targetRecordId: 'task-01',
-    });
+    expect(mockSetDoc).toHaveBeenCalledTimes(1);
+    expect(mockSetDoc.mock.calls[0][0].segments.slice(1)).toEqual([
+      'churches',
+      CHURCH_A,
+      'tasks',
+      'task-01',
+    ]);
 
     vi.clearAllMocks();
     mockGetDoc.mockResolvedValueOnce({ exists: () => false });
@@ -254,10 +265,13 @@ describe('Phase 3 Firestore Repositories, Multi-Tenant Isolation & Audit Atomici
       action: 'GROUP_CREATED',
       summary: 'Created Media Team',
     });
-    expect(mockBatchSet.mock.calls[1][1]).toMatchObject({
-      targetCollection: 'groups',
-      targetRecordId: 'grp-01',
-    });
+    expect(mockSetDoc).toHaveBeenCalledTimes(1);
+    expect(mockSetDoc.mock.calls[0][0].segments.slice(1)).toEqual([
+      'churches',
+      CHURCH_A,
+      'groups',
+      'grp-01',
+    ]);
 
     vi.clearAllMocks();
     mockGetDoc.mockResolvedValueOnce({ exists: () => false });
@@ -285,14 +299,16 @@ describe('Phase 3 Firestore Repositories, Multi-Tenant Isolation & Audit Atomici
       createdByUid: ACTOR_UID,
     };
     await firestoreReportRepository.saveReport(CHURCH_A, report, ACTOR_UID);
-    expect(mockBatchSet.mock.calls[1][1]).toMatchObject({
-      targetCollection: 'reports',
-      targetRecordId: 'rep-01',
-      action: 'OPERATIONAL_REPORT_SAVED',
-    });
+    expect(mockSetDoc).toHaveBeenCalledTimes(1);
+    expect(mockSetDoc.mock.calls[0][0].segments.slice(1)).toEqual([
+      'churches',
+      CHURCH_A,
+      'reports',
+      'rep-01',
+    ]);
   });
 
-  it('revokes temporary appointments atomically and records audit log', async () => {
+  it('revokes appointments cleanly and enforces fail-closed client writes for auditLogs, activityFeed, and notifications', async () => {
     await firestoreAppointmentRepository.revoke(
       CHURCH_A,
       'appt-monthly-01',
@@ -300,23 +316,87 @@ describe('Phase 3 Firestore Repositories, Multi-Tenant Isolation & Audit Atomici
       'Monthly cycle handed back to Overseer'
     );
 
-    expect(mockBatchUpdate).toHaveBeenCalledTimes(1);
-    expect(mockBatchUpdate.mock.calls[0][1]).toMatchObject({
+    expect(mockUpdateDoc).toHaveBeenCalledTimes(1);
+    expect(mockUpdateDoc.mock.calls[0][1]).toMatchObject({
       status: 'Revoked',
       delegatedWeeklyAuthority: false,
       allowGuestAppointment: false,
       revokedByUid: ACTOR_UID,
       revocationReason: 'Monthly cycle handed back to Overseer',
     });
+    expect(mockBatchCommit).not.toHaveBeenCalled();
 
-    expect(mockBatchSet).toHaveBeenCalledTimes(1);
-    expect(mockBatchSet.mock.calls[0][1]).toMatchObject({
-      churchId: CHURCH_A,
-      action: 'APPOINTMENT_REVOKED',
-      targetCollection: 'appointments',
-      targetRecordId: 'appt-monthly-01',
+    await expect(
+      firestoreAuditLogRepository.record(CHURCH_A, {
+        id: 'audit-1',
+        churchId: CHURCH_A,
+        action: 'TEST',
+        actorUid: ACTOR_UID,
+        targetCollection: 'services',
+        targetRecordId: 'svc-1',
+        targetUid: '',
+        summary: 'Test',
+        createdAt: '2026-12-01T00:00:00.000Z',
+      })
+    ).rejects.toThrow(/Client-side audit log creation is disabled/);
+
+    await expect(
+      firestoreActivityFeedRepository.append(
+        CHURCH_A,
+        {
+          id: 'af-1',
+          churchId: CHURCH_A,
+          type: 'schedule',
+          title: 'Test',
+          detail: 'Detail',
+          actorName: 'Actor',
+          timestamp: 'Just now',
+          route: 'dashboard',
+        },
+        ACTOR_UID
+      )
+    ).rejects.toThrow(/Client-side activity feed creation is disabled/);
+
+    await expect(
+      firestoreNotificationRepository.create(
+        CHURCH_A,
+        {
+          id: 'ntf-1',
+          churchId: CHURCH_A,
+          category: 'Announcements',
+          title: 'Notice',
+          message: 'Body',
+          timestamp: 'Just now',
+          isRead: false,
+          targetRoute: 'announcements',
+        },
+        ACTOR_UID
+      )
+    ).rejects.toThrow(/Client-side notification creation is disabled/);
+  });
+
+  it('queries notifications scoped strictly to authenticated recipientUid and legacy empty broadcast slot', async () => {
+    mockGetDocs.mockResolvedValueOnce({
+      docs: [
+        {
+          id: 'ntf-1',
+          data: () => ({ id: 'ntf-1', churchId: CHURCH_A, recipientUid: ACTOR_UID, createdAt: '2026-12-01' }),
+        },
+        {
+          id: 'ntf-2',
+          data: () => ({ id: 'ntf-2', churchId: CHURCH_A, recipientUid: '', createdAt: '2026-12-02' }),
+        },
+      ],
     });
-    expect(mockBatchCommit).toHaveBeenCalledTimes(1);
+
+    const page = await firestoreNotificationRepository.listByChurch(CHURCH_A, { pageSize: 10 });
+    expect(mockWhere).toHaveBeenCalledWith('recipientUid', 'in', [ACTOR_UID, '']);
+    expect(page.items.map((n) => n.id)).toEqual(['ntf-2', 'ntf-1']);
+
+    mockAuthUid = null;
+    await expect(firestoreNotificationRepository.listByChurch(CHURCH_A)).rejects.toThrow(
+      /Authenticated user session is required/
+    );
   });
 
   it('supports bounded paginated queries and blocks cross-tenant documents in query/subscription results', async () => {
@@ -362,7 +442,7 @@ describe('Phase 3 Firestore Repositories, Multi-Tenant Isolation & Audit Atomici
   });
 
   it('routes permission-denied and offline errors through handleFirestoreError cleanly', async () => {
-    mockBatchCommit.mockRejectedValueOnce(new Error('PERMISSION_DENIED: Missing or insufficient permissions.'));
+    mockSetDoc.mockRejectedValueOnce(new Error('PERMISSION_DENIED: Missing or insufficient permissions.'));
     const appt: LeadershipAppointment = {
       id: 'appt-1',
       churchId: CHURCH_A,
@@ -397,17 +477,25 @@ describe('Phase 3 Firestore Repositories, Multi-Tenant Isolation & Audit Atomici
 
     mockDbAvailable = false;
     await expect(
-      firestoreAuditLogRepository.record(CHURCH_A, {
-        id: 'audit-1',
-        churchId: CHURCH_A,
-        action: 'TEST',
-        actorUid: ACTOR_UID,
-        targetCollection: 'services',
-        targetRecordId: 'svc-1',
-        targetUid: '',
-        summary: 'Test',
-        createdAt: '2026-12-01T00:00:00.000Z',
-      })
+      firestoreLeaderRepository.create(
+        CHURCH_A,
+        {
+          id: 'ldr-offline',
+          churchId: CHURCH_A,
+          fullName: 'Offline Test',
+          email: 'offline@example.org',
+          phone: '',
+          permanentPosition: PermanentPosition.TeamMember,
+          isGuest: false,
+          groupIds: [],
+          responsibilities: [],
+          bio: '',
+          joinedDate: '2026-12-01',
+          activeStatus: 'Active',
+          assignmentHistory: [],
+        },
+        ACTOR_UID
+      )
     ).rejects.toThrow(/Cloud persistence is currently unavailable or offline/);
   });
 });

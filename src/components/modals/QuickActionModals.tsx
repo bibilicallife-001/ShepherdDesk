@@ -7,7 +7,12 @@ import {
   TaskPriority,
   TaskStatus,
 } from '../../types/domain';
-import { getMonthName } from '../../utils/permissions';
+import {
+  canManageGroupInScope,
+  getMonthName,
+  getPermittedAnnouncementAudiences,
+  hasActiveDelegationFor,
+} from '../../utils/permissions';
 import { Modal } from '../ui/Modal';
 
 export type QuickActionType =
@@ -30,8 +35,8 @@ interface QuickActionModalsProps {
 }
 
 const inputCls =
-  'w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm text-[#26364A] dark:text-[#F1F5F9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245BDB]';
-const labelCls = 'block text-xs font-semibold text-[#26364A] dark:text-[#CBD5E1] mb-1.5';
+  'w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm text-[#111318] dark:text-[#FFFFFF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B78]';
+const labelCls = 'block text-xs font-semibold text-[#111318] dark:text-[#CBD5E1] mb-1.5';
 
 export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
   activeAction,
@@ -52,6 +57,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
     leaders,
     groups,
     services,
+    delegations,
     activeChurch,
     addLeader,
     createGroup,
@@ -63,6 +69,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
     createAnnouncement,
     capabilities,
     currentDemoLeader,
+    effectivePermanentPosition,
     actorUid,
     userEmail,
     navigate,
@@ -126,10 +133,18 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
   const [annTitle, setAnnTitle] = useState('');
   const [annBody, setAnnBody] = useState('');
   const [annAudience, setAnnAudience] = useState<AnnouncementAudience>('All Church Leadership');
+  const [annTargetGroupIds, setAnnTargetGroupIds] = useState<string[]>([]);
   const [annPinned, setAnnPinned] = useState(false);
   const [annScheduled, setAnnScheduled] = useState(false);
   const [annPublishDate, setAnnPublishDate] = useState(todayIso);
   const [annExpiryDate, setAnnExpiryDate] = useState('');
+
+  const permittedAudiences = getPermittedAnnouncementAudiences({
+    permanentPosition: effectivePermanentPosition,
+    uid: actorUid || undefined,
+    leaderId: currentDemoLeader?.id,
+    delegations,
+  });
 
   useEffect(() => {
     const firstNonGuest = leaders.find((l) => !l.isGuest)?.id || leaders[0]?.id || '';
@@ -155,17 +170,28 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
     weeklyServiceId,
   ]);
 
+  useEffect(() => {
+    if (permittedAudiences.length > 0 && !permittedAudiences.includes(annAudience)) {
+      setAnnAudience(permittedAudiences[0]);
+    }
+  }, [permittedAudiences, annAudience]);
+
+  useEffect(() => {
+    setAnnTargetGroupIds([]);
+    setError('');
+  }, [activeAction]);
+
   const handleClose = () => {
     setError('');
     onClose();
   };
 
   const renderNeedLeaderNotice = (contextText: string) => (
-    <div className="rounded-xl bg-[#EAF2FF] dark:bg-[#245BDB]/15 border border-[#DCE6F5] dark:border-[#245BDB]/30 p-4 space-y-3">
-      <p className="text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+    <div className="rounded-xl bg-[#EAF3F6] dark:bg-[#075B78]/15 border border-[#E2E5E8] dark:border-[#075B78]/30 p-4 space-y-3">
+      <p className="text-sm font-semibold text-[#111318] dark:text-[#FFFFFF]">
         Add a leader first
       </p>
-      <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+      <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
         {contextText}
       </p>
       <button
@@ -178,7 +204,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
             navigate('leadership');
           }
         }}
-        className="px-3.5 py-2 rounded-lg bg-[#245BDB] hover:bg-[#1D4BB8] text-white text-xs font-semibold"
+        className="px-3.5 py-2 rounded-lg bg-[#075B78] hover:bg-[#043B50] text-white text-xs font-semibold"
       >
         Add First Leader
       </button>
@@ -199,14 +225,14 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
             <button
               type="button"
               onClick={handleClose}
-              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-sm font-medium"
             >
               Cancel
             </button>
             <button
               type="submit"
               form="quick-add-leader-form"
-              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] text-white text-sm font-semibold hover:bg-[#1D4BB8]"
+              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#075B78] text-white text-sm font-semibold hover:bg-[#043B50]"
             >
               Save Leader
             </button>
@@ -248,7 +274,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
             handleClose();
           }}
         >
-          {error && <p className="text-xs font-semibold text-[#DC4545]">{error}</p>}
+          {error && <p className="text-xs font-semibold text-[#C74343]">{error}</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className={labelCls}>Full Name *</label>
@@ -334,18 +360,18 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
             </div>
           </div>
 
-          <label className="flex items-center gap-2.5 text-xs font-medium text-[#26364A] dark:text-[#CBD5E1] pt-1">
+          <label className="flex items-center gap-2.5 text-xs font-medium text-[#111318] dark:text-[#CBD5E1] pt-1">
             <input
               type="checkbox"
               checked={leaderIsGuest}
               onChange={(e) => setLeaderIsGuest(e.target.checked)}
-              className="rounded border-[#DCE6F5] text-[#245BDB] focus:ring-[#245BDB]"
+              className="rounded border-[#E2E5E8] text-[#075B78] focus:ring-[#075B78]"
             />
             Visiting / Guest Leader (temporary appointment only, not permanent hierarchy)
           </label>
 
           {actorUid && (
-            <label className="flex items-center gap-2.5 text-xs font-medium text-[#26364A] dark:text-[#CBD5E1]">
+            <label className="flex items-center gap-2.5 text-xs font-medium text-[#111318] dark:text-[#CBD5E1]">
               <input
                 type="checkbox"
                 checked={linkToMyUid}
@@ -356,7 +382,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
                     setLeaderEmail(userEmail);
                   }
                 }}
-                className="rounded border-[#DCE6F5] text-[#245BDB] focus:ring-[#245BDB]"
+                className="rounded border-[#E2E5E8] text-[#075B78] focus:ring-[#075B78]"
               />
               Link this record to my signed-in account
             </label>
@@ -392,14 +418,14 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
               <button
                 type="button"
                 onClick={handleClose}
-                className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+                className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-sm font-medium"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 form="quick-create-group-form"
-                className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] text-white text-sm font-semibold hover:bg-[#1D4BB8]"
+                className="px-4 py-2 min-h-[40px] rounded-lg bg-[#075B78] text-white text-sm font-semibold hover:bg-[#043B50]"
               >
                 Create Group
               </button>
@@ -433,7 +459,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
               handleClose();
             }}
           >
-            {error && <p className="text-xs font-semibold text-[#DC4545]">{error}</p>}
+            {error && <p className="text-xs font-semibold text-[#C74343]">{error}</p>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className={labelCls}>Group Name *</label>
@@ -533,14 +559,14 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
               <button
                 type="button"
                 onClick={handleClose}
-                className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+                className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-sm font-medium"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 form="quick-appoint-monthly-form"
-                className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] text-white text-sm font-semibold hover:bg-[#1D4BB8]"
+                className="px-4 py-2 min-h-[40px] rounded-lg bg-[#075B78] text-white text-sm font-semibold hover:bg-[#043B50]"
               >
                 Confirm Appointment
               </button>
@@ -583,7 +609,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
               handleClose();
             }}
           >
-            {error && <p className="text-xs font-semibold text-[#DC4545]">{error}</p>}
+            {error && <p className="text-xs font-semibold text-[#C74343]">{error}</p>}
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className={labelCls}>Month</label>
@@ -632,23 +658,23 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
             </div>
 
             <div className="space-y-2.5 pt-1">
-              <label className="flex items-start gap-2.5 text-xs text-[#26364A] dark:text-[#CBD5E1]">
+              <label className="flex items-start gap-2.5 text-xs text-[#111318] dark:text-[#CBD5E1]">
                 <input
                   type="checkbox"
                   checked={delegateWeekly}
                   onChange={(e) => setDelegateWeekly(e.target.checked)}
-                  className="mt-0.5 rounded border-[#DCE6F5] text-[#245BDB]"
+                  className="mt-0.5 rounded border-[#E2E5E8] text-[#075B78]"
                 />
                 <span>
                   <strong>Delegate Weekly Appointment Authority</strong> — Allow this Monthly Leader to appoint and replace Weekly Service Leaders.
                 </span>
               </label>
-              <label className="flex items-start gap-2.5 text-xs text-[#26364A] dark:text-[#CBD5E1]">
+              <label className="flex items-start gap-2.5 text-xs text-[#111318] dark:text-[#CBD5E1]">
                 <input
                   type="checkbox"
                   checked={allowGuestByMonthly}
                   onChange={(e) => setAllowGuestByMonthly(e.target.checked)}
-                  className="mt-0.5 rounded border-[#DCE6F5] text-[#245BDB]"
+                  className="mt-0.5 rounded border-[#E2E5E8] text-[#075B78]"
                 />
                 <span>
                   <strong>Permit Guest Leader Appointments</strong> — Allow appointing visiting leaders to services within this month.
@@ -675,14 +701,14 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
               <button
                 type="button"
                 onClick={handleClose}
-                className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+                className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-sm font-medium"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 form="quick-appoint-weekly-form"
-                className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] text-white text-sm font-semibold hover:bg-[#1D4BB8]"
+                className="px-4 py-2 min-h-[40px] rounded-lg bg-[#075B78] text-white text-sm font-semibold hover:bg-[#043B50]"
               >
                 Assign Leader
               </button>
@@ -693,9 +719,9 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
         {eligibleLeaders.length === 0 ? (
           renderNeedLeaderNotice('Add a leader first before assigning Weekly Service Leadership.')
         ) : services.length === 0 ? (
-          <div className="rounded-xl bg-[#EAF2FF] dark:bg-[#245BDB]/15 border border-[#DCE6F5] dark:border-[#245BDB]/30 p-4 space-y-3">
+          <div className="rounded-xl bg-[#EAF3F6] dark:bg-[#075B78]/15 border border-[#E2E5E8] dark:border-[#075B78]/30 p-4 space-y-3">
             <p className="text-sm font-semibold">No services scheduled yet</p>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
               Schedule a weekly service inside Monthly Planning or Weekly Services before appointing a Weekly Leader.
             </p>
             <button
@@ -704,7 +730,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
                 handleClose();
                 navigate('monthly-planning');
               }}
-              className="px-3.5 py-2 rounded-lg bg-[#245BDB] text-white text-xs font-semibold"
+              className="px-3.5 py-2 rounded-lg bg-[#075B78] text-white text-xs font-semibold"
             >
               Go to Monthly Planner
             </button>
@@ -727,7 +753,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
               handleClose();
             }}
           >
-            {error && <p className="text-xs font-semibold text-[#DC4545]">{error}</p>}
+            {error && <p className="text-xs font-semibold text-[#C74343]">{error}</p>}
             <div>
               <label className={labelCls}>Target Service</label>
               <select
@@ -786,14 +812,14 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
             <button
               type="button"
               onClick={handleClose}
-              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-sm font-medium"
             >
               Cancel
             </button>
             <button
               type="submit"
               form="quick-create-event-form"
-              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] text-white text-sm font-semibold hover:bg-[#1D4BB8]"
+              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#075B78] text-white text-sm font-semibold hover:bg-[#043B50]"
             >
               Save Activity
             </button>
@@ -824,7 +850,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
             handleClose();
           }}
         >
-          {error && <p className="text-xs font-semibold text-[#DC4545]">{error}</p>}
+          {error && <p className="text-xs font-semibold text-[#C74343]">{error}</p>}
           <div>
             <label className={labelCls}>Activity Title *</label>
             <input
@@ -916,14 +942,14 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
               <button
                 type="button"
                 onClick={handleClose}
-                className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+                className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-sm font-medium"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 form="quick-assign-task-form"
-                className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] text-white text-sm font-semibold hover:bg-[#1D4BB8]"
+                className="px-4 py-2 min-h-[40px] rounded-lg bg-[#075B78] text-white text-sm font-semibold hover:bg-[#043B50]"
               >
                 Assign Task
               </button>
@@ -962,7 +988,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
               handleClose();
             }}
           >
-            {error && <p className="text-xs font-semibold text-[#DC4545]">{error}</p>}
+            {error && <p className="text-xs font-semibold text-[#C74343]">{error}</p>}
             <div>
               <label className={labelCls}>Task Title *</label>
               <input
@@ -1060,14 +1086,39 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
   }
 
   if (activeAction === 'publish-announcement') {
-    const audiences: AnnouncementAudience[] = [
-      'All Church Leadership',
-      'Assistant Pastors',
-      'Ministers',
-      'Selected Groups',
-      'Selected Leaders',
-      'Specific Service Teams',
-    ];
+    const isSeniorLead =
+      effectivePermanentPosition === PermanentPosition.ChurchOverseer ||
+      effectivePermanentPosition === PermanentPosition.AssistantPastor ||
+      effectivePermanentPosition === PermanentPosition.Minister;
+    const hasChurchWidePublish = hasActiveDelegationFor({
+      delegations,
+      uid: actorUid || undefined,
+      leaderId: currentDemoLeader?.id,
+      authority: 'PUBLISH_ANNOUNCEMENTS',
+      scopeType: 'Church-wide',
+    });
+    const selectableGroups =
+      isSeniorLead || hasChurchWidePublish
+        ? groups
+        : groups.filter(
+            (g) =>
+              canManageGroupInScope({
+                permanentPosition: effectivePermanentPosition,
+                uid: actorUid || undefined,
+                leaderId: currentDemoLeader?.id,
+                group: g,
+                delegations,
+              }) ||
+              hasActiveDelegationFor({
+                delegations,
+                uid: actorUid || undefined,
+                leaderId: currentDemoLeader?.id,
+                authority: 'PUBLISH_ANNOUNCEMENTS',
+                scopeType: 'Ministry Group',
+                scopeId: g.id,
+              })
+          );
+
     return (
       <Modal
         open
@@ -1079,14 +1130,15 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
             <button
               type="button"
               onClick={handleClose}
-              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-sm font-medium"
             >
               Cancel
             </button>
             <button
               type="submit"
               form="quick-announcement-form"
-              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] text-white text-sm font-semibold hover:bg-[#1D4BB8]"
+              disabled={permittedAudiences.length === 0}
+              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#075B78] text-white text-sm font-semibold hover:bg-[#043B50] disabled:opacity-50"
             >
               {annScheduled ? 'Schedule Announcement' : 'Publish Now'}
             </button>
@@ -1102,22 +1154,35 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
               setError('Title and announcement message are required.');
               return;
             }
-            createAnnouncement({
+            if (
+              annAudience === 'Selected Groups' &&
+              selectableGroups.length > 0 &&
+              annTargetGroupIds.length === 0 &&
+              !isSeniorLead &&
+              !hasChurchWidePublish
+            ) {
+              setError('Select at least one authorized ministry group for this announcement.');
+              return;
+            }
+            const created = createAnnouncement({
               title: annTitle.trim(),
               body: annBody.trim(),
               authorId: currentDemoLeader?.id || activeChurch.overseerId || '',
               audience: annAudience,
+              targetGroupIds: annAudience === 'Selected Groups' ? annTargetGroupIds : undefined,
               status: annScheduled ? 'Scheduled' : 'Published',
               publishDate: annPublishDate,
               expirationDate: annExpiryDate || undefined,
               isPinned: annPinned,
             });
+            if (!created) return;
             setAnnTitle('');
             setAnnBody('');
+            setAnnTargetGroupIds([]);
             handleClose();
           }}
         >
-          {error && <p className="text-xs font-semibold text-[#DC4545]">{error}</p>}
+          {error && <p className="text-xs font-semibold text-[#C74343]">{error}</p>}
           <div>
             <label className={labelCls}>Announcement Headline *</label>
             <input
@@ -1135,7 +1200,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
                 value={annAudience}
                 onChange={(e) => setAnnAudience(e.target.value as AnnouncementAudience)}
               >
-                {audiences.map((aud) => (
+                {permittedAudiences.map((aud) => (
                   <option key={aud} value={aud}>
                     {aud}
                   </option>
@@ -1152,6 +1217,37 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
               />
             </div>
           </div>
+          {annAudience === 'Selected Groups' && (
+            <div>
+              <label className={labelCls}>Target Ministry Groups</label>
+              {selectableGroups.length === 0 ? (
+                <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
+                  No ministry groups available within your publishing scope.
+                </p>
+              ) : (
+                <div className="max-h-32 overflow-y-auto rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {selectableGroups.map((g) => {
+                    const checked = annTargetGroupIds.includes(g.id);
+                    return (
+                      <label key={g.id} className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setAnnTargetGroupIds((prev) =>
+                              checked ? prev.filter((id) => id !== g.id) : [...prev, g.id]
+                            )
+                          }
+                          className="rounded border-[#E2E5E8] text-[#075B78]"
+                        />
+                        <span className="truncate">{g.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
           <div>
             <label className={labelCls}>Message Body *</label>
             <textarea
@@ -1168,7 +1264,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
                 type="checkbox"
                 checked={annPinned}
                 onChange={(e) => setAnnPinned(e.target.checked)}
-                className="rounded border-[#DCE6F5] text-[#245BDB]"
+                className="rounded border-[#E2E5E8] text-[#075B78]"
               />
               Pin to top of announcements
             </label>
@@ -1177,14 +1273,14 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
                 type="checkbox"
                 checked={annScheduled}
                 onChange={(e) => setAnnScheduled(e.target.checked)}
-                className="rounded border-[#DCE6F5] text-[#245BDB]"
+                className="rounded border-[#E2E5E8] text-[#075B78]"
               />
               Schedule for future date
             </label>
             {annScheduled && (
               <input
                 type="date"
-                className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-2.5 py-1.5 text-xs"
+                className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-2.5 py-1.5 text-xs"
                 value={annPublishDate}
                 onChange={(e) => setAnnPublishDate(e.target.value)}
               />

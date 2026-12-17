@@ -82,25 +82,25 @@ export const AuthPortal: React.FC = () => {
   };
 
   const inputCls =
-    'w-full min-h-[42px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3.5 py-2 text-sm text-[#26364A] dark:text-[#F1F5F9] placeholder-[#94A3B8] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245BDB]';
+    'w-full min-h-[42px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3.5 py-2 text-sm text-[#111318] dark:text-[#FFFFFF] placeholder-[#68727D] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B78]';
 
   // ── Email Verification Gate ───────────────────────────────────────────────
   if (status === 'email-unverified' && firebaseUser) {
     return (
-      <div className="min-h-screen bg-[#F5F8FC] dark:bg-[#0F172A] text-[#26364A] dark:text-[#F1F5F9] flex flex-col justify-center px-4 py-10">
-        <div className="max-w-lg w-full mx-auto rounded-2xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-6 sm:p-8 space-y-6">
+      <div className="min-h-screen bg-[#F5F6F7] dark:bg-[#111318] text-[#111318] dark:text-[#FFFFFF] flex flex-col justify-center px-4 py-10">
+        <div className="max-w-lg w-full mx-auto rounded-2xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-6 sm:p-8 space-y-6 shadow-xs">
           <ShepherdDeskLogo variant="full" showTagline />
 
           <div className="space-y-2">
-            <div className="w-11 h-11 rounded-xl bg-[#EAF2FF] dark:bg-[#245BDB]/20 flex items-center justify-center text-[#245BDB] dark:text-[#60A5FA]">
+            <div className="w-11 h-11 rounded-xl bg-[#EAF3F6] dark:bg-[#075B78]/25 border border-[#D4AF37]/30 flex items-center justify-center text-[#075B78] dark:text-[#4BA7C5]">
               <Mail className="w-5 h-5" />
             </div>
             <h1 className="font-heading text-xl font-bold tracking-tight">
               Verify your email address
             </h1>
-            <p className="text-sm text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
+            <p className="text-sm text-[#68727D] dark:text-[#9BA3AE] leading-relaxed">
               We sent a verification link to{' '}
-              <span className="font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+              <span className="font-semibold text-[#111318] dark:text-[#FFFFFF]">
                 {firebaseUser.email}
               </span>
               . Open the link in your inbox, then continue below to complete your profile and church
@@ -109,14 +109,14 @@ export const AuthPortal: React.FC = () => {
           </div>
 
           {activeError && (
-            <div className="rounded-lg border border-[#DC4545]/30 bg-[#DC4545]/10 px-3.5 py-2.5 text-xs text-[#DC4545] flex items-start gap-2">
+            <div className="rounded-lg border border-[#C74343]/30 bg-[#C74343]/10 px-3.5 py-2.5 text-xs text-[#C74343] flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{activeError}</span>
             </div>
           )}
 
           {verificationNotice && (
-            <div className="rounded-lg border border-[#16A36A]/30 bg-[#16A36A]/10 px-3.5 py-2.5 text-xs text-[#16A36A] flex items-start gap-2">
+            <div className="rounded-lg border border-[#218653]/30 bg-[#218653]/10 px-3.5 py-2.5 text-xs text-[#218653] flex items-start gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{verificationNotice}</span>
             </div>
@@ -140,7 +140,7 @@ export const AuthPortal: React.FC = () => {
                   // surfaced via AuthContext
                 }
               }}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#245BDB] hover:bg-[#1D4BB8] text-white text-sm font-semibold transition-colors disabled:opacity-60"
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#075B78] hover:bg-[#043B50] text-white text-sm font-semibold transition-colors disabled:opacity-60"
             >
               {isBusy ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -163,9 +163,9 @@ export const AuthPortal: React.FC = () => {
                   // surfaced via AuthContext
                 }
               }}
-              className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] hover:bg-[#EAF2FF] dark:hover:bg-white/5 text-sm font-medium transition-colors disabled:opacity-60"
+              className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] hover:bg-[#EAF3F6] dark:hover:bg-white/5 text-sm font-medium transition-colors disabled:opacity-60"
             >
-              <RefreshCw className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+              <RefreshCw className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
               <span>Resend verification email</span>
             </button>
 
@@ -173,7 +173,7 @@ export const AuthPortal: React.FC = () => {
               type="button"
               disabled={isBusy}
               onClick={() => void signOut()}
-              className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 text-xs font-semibold text-[#64748B] hover:text-[#26364A] dark:text-[#94A3B8] dark:hover:text-white"
+              className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 text-xs font-semibold text-[#68727D] hover:text-[#111318] dark:text-[#9BA3AE] dark:hover:text-white"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Sign out or use a different account</span>
@@ -255,34 +255,35 @@ export const AuthPortal: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F8FC] dark:bg-[#0F172A] text-[#26364A] dark:text-[#F1F5F9] flex items-center justify-center px-4 py-8 lg:px-8">
+    <div className="min-h-screen bg-[#F5F6F7] dark:bg-[#111318] text-[#111318] dark:text-[#FFFFFF] flex items-center justify-center px-4 py-8 lg:px-8">
       <div className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Left Institutional Context Panel */}
-        <section className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-6 sm:p-8 flex flex-col justify-between">
+        <section className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-6 sm:p-8 flex flex-col justify-between shadow-xs relative overflow-hidden">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#075B78] via-[#D4AF37] to-[#075B78]" aria-hidden="true" />
           <div className="space-y-6">
             <ShepherdDeskLogo variant="full" showTagline />
 
             <div className="space-y-3 pt-2">
-              <p className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+              <p className="text-xs font-semibold text-[#075B78] dark:text-[#E5C158]">
                 Church Leadership & Ministry Operations
               </p>
               <h1 className="font-heading text-2xl sm:text-[26px] font-bold tracking-tight leading-snug text-balance">
                 Organize your church. Coordinate your ministry.
               </h1>
-              <p className="text-sm text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
+              <p className="text-sm text-[#68727D] dark:text-[#9BA3AE] leading-relaxed">
                 ShepherdDesk helps church leaders manage services, coordinate ministry teams, assign
                 responsibilities and keep church activities organized.
               </p>
             </div>
 
-            <div className="space-y-4 pt-2 border-t border-[#DCE6F5] dark:border-[#27354D]">
+            <div className="space-y-4 pt-4 border-t border-[#E2E5E8] dark:border-[#2A303C]">
               <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#EAF2FF] dark:bg-[#245BDB]/20 flex items-center justify-center text-[#245BDB] dark:text-[#60A5FA] shrink-0 mt-0.5">
+                <div className="w-8 h-8 rounded-lg bg-[#EAF3F6] dark:bg-[#075B78]/25 border border-[#D4AF37]/30 flex items-center justify-center text-[#075B78] dark:text-[#4BA7C5] shrink-0 mt-0.5">
                   <CalendarCheck2 className="w-4 h-4" />
                 </div>
                 <div>
                   <p className="text-sm font-semibold">Services & Ministry Coordination</p>
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
+                  <p className="text-xs text-[#68727D] dark:text-[#9BA3AE] leading-relaxed">
                     Plan monthly and weekly gatherings, appoint service leaders, and keep team
                     checklists on schedule.
                   </p>
@@ -290,12 +291,12 @@ export const AuthPortal: React.FC = () => {
               </div>
 
               <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#EAF2FF] dark:bg-[#245BDB]/20 flex items-center justify-center text-[#245BDB] dark:text-[#60A5FA] shrink-0 mt-0.5">
+                <div className="w-8 h-8 rounded-lg bg-[#EAF3F6] dark:bg-[#075B78]/25 border border-[#D4AF37]/30 flex items-center justify-center text-[#075B78] dark:text-[#4BA7C5] shrink-0 mt-0.5">
                   <Users className="w-4 h-4" />
                 </div>
                 <div>
                   <p className="text-sm font-semibold">Leadership & Team Alignment</p>
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
+                  <p className="text-xs text-[#68727D] dark:text-[#9BA3AE] leading-relaxed">
                     Delegate ministry tasks with clear ownership, schedule leadership meetings, and
                     share internal notices in one place.
                   </p>
@@ -304,8 +305,8 @@ export const AuthPortal: React.FC = () => {
             </div>
           </div>
 
-          <div className="mt-8 pt-4 border-t border-[#DCE6F5] dark:border-[#27354D] space-y-3">
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+          <div className="mt-8 pt-4 border-t border-[#E2E5E8] dark:border-[#2A303C] space-y-3">
+            <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
               Joining an existing church? Sign in with your verified account to access your
               church or request membership.
             </p>
@@ -313,14 +314,14 @@ export const AuthPortal: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setLegalModal('privacy')}
-                className="font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+                className="font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline"
               >
                 Privacy Policy
               </button>
               <button
                 type="button"
                 onClick={() => setLegalModal('terms')}
-                className="font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+                className="font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline"
               >
                 Terms of Service
               </button>
@@ -329,17 +330,17 @@ export const AuthPortal: React.FC = () => {
         </section>
 
         {/* Right Authentication Form Panel */}
-        <section className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-6 sm:p-8 flex flex-col justify-center">
+        <section className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-6 sm:p-8 flex flex-col justify-center shadow-xs">
           {/* Mode Switch Tabs */}
           {mode !== 'reset' && (
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#F5F8FC] dark:bg-[#0F172A] border border-[#DCE6F5] dark:border-[#27354D] mb-6">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#F5F6F7] dark:bg-[#111318] border border-[#E2E5E8] dark:border-[#2A303C] mb-6">
               <button
                 type="button"
                 onClick={() => switchMode('signin')}
                 className={`flex-1 min-h-[38px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                   mode === 'signin'
-                    ? 'bg-white dark:bg-[#182235] text-[#245BDB] dark:text-[#60A5FA] shadow-xs border border-[#DCE6F5] dark:border-[#27354D]'
-                    : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#26364A]'
+                    ? 'bg-white dark:bg-[#181C23] text-[#075B78] dark:text-[#4BA7C5] shadow-xs border border-[#E2E5E8] dark:border-[#2A303C]'
+                    : 'text-[#68727D] dark:text-[#9BA3AE] hover:text-[#111318] dark:hover:text-white'
                 }`}
               >
                 Sign In
@@ -349,8 +350,8 @@ export const AuthPortal: React.FC = () => {
                 onClick={() => switchMode('register')}
                 className={`flex-1 min-h-[38px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                   mode === 'register'
-                    ? 'bg-white dark:bg-[#182235] text-[#245BDB] dark:text-[#60A5FA] shadow-xs border border-[#DCE6F5] dark:border-[#27354D]'
-                    : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#26364A]'
+                    ? 'bg-white dark:bg-[#181C23] text-[#075B78] dark:text-[#4BA7C5] shadow-xs border border-[#E2E5E8] dark:border-[#2A303C]'
+                    : 'text-[#68727D] dark:text-[#9BA3AE] hover:text-[#111318] dark:hover:text-white'
                 }`}
               >
                 Create Account
@@ -366,7 +367,7 @@ export const AuthPortal: React.FC = () => {
                   ? 'Create your leader account'
                   : 'Reset your password'}
             </h2>
-            <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
+            <p className="mt-1 text-xs text-[#68727D] dark:text-[#9BA3AE]">
               {mode === 'signin'
                 ? 'Sign in to open your church workspace or complete setup.'
                 : mode === 'register'
@@ -378,7 +379,7 @@ export const AuthPortal: React.FC = () => {
           {activeError && (
             <div
               role="alert"
-              className="mb-4 rounded-lg border border-[#DC4545]/30 bg-[#DC4545]/10 px-3.5 py-2.5 text-xs text-[#DC4545] flex items-start gap-2"
+              className="mb-4 rounded-lg border border-[#C74343]/30 bg-[#C74343]/10 px-3.5 py-2.5 text-xs text-[#C74343] flex items-start gap-2"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{activeError}</span>
@@ -386,7 +387,7 @@ export const AuthPortal: React.FC = () => {
           )}
 
           {infoMessage && (
-            <div className="mb-4 rounded-lg border border-[#16A36A]/30 bg-[#16A36A]/10 px-3.5 py-2.5 text-xs text-[#16A36A] flex items-start gap-2">
+            <div className="mb-4 rounded-lg border border-[#218653]/30 bg-[#218653]/10 px-3.5 py-2.5 text-xs text-[#218653] flex items-start gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{infoMessage}</span>
             </div>
@@ -406,7 +407,7 @@ export const AuthPortal: React.FC = () => {
                     // handled via sessionError
                   }
                 }}
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2.5 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] hover:bg-[#EAF2FF]/60 dark:hover:bg-white/5 text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9] transition-colors disabled:opacity-60"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2.5 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] hover:bg-[#EAF3F6] dark:hover:bg-white/5 text-sm font-semibold text-[#111318] dark:text-[#FFFFFF] transition-colors disabled:opacity-60"
               >
                 <GoogleMark />
                 <span>Continue with Google</span>
@@ -414,10 +415,10 @@ export const AuthPortal: React.FC = () => {
 
               <div className="relative my-5">
                 <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-[#DCE6F5] dark:border-[#27354D]" />
+                  <div className="w-full border-t border-[#E2E5E8] dark:border-[#2A303C]" />
                 </div>
                 <div className="relative flex justify-center text-xs">
-                  <span className="bg-white dark:bg-[#182235] px-3 text-[#64748B] dark:text-[#94A3B8]">
+                  <span className="bg-white dark:bg-[#181C23] px-3 text-[#68727D] dark:text-[#9BA3AE]">
                     or continue with email
                   </span>
                 </div>
@@ -446,7 +447,7 @@ export const AuthPortal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => switchMode('reset')}
-                    className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+                    className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline"
                   >
                     Forgot password?
                   </button>
@@ -465,7 +466,7 @@ export const AuthPortal: React.FC = () => {
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#26364A]"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#68727D] hover:text-[#111318] dark:hover:text-white"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -475,7 +476,7 @@ export const AuthPortal: React.FC = () => {
               <button
                 type="submit"
                 disabled={isBusy}
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#245BDB] hover:bg-[#1D4BB8] text-white text-sm font-semibold transition-colors disabled:opacity-60"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#075B78] hover:bg-[#043B50] text-white text-sm font-semibold transition-colors disabled:opacity-60"
               >
                 {isBusy ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -494,7 +495,7 @@ export const AuthPortal: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-semibold mb-1.5">
-                    First Name <span className="text-[#DC4545]">*</span>
+                    First Name <span className="text-[#C74343]">*</span>
                   </label>
                   <input
                     type="text"
@@ -508,7 +509,7 @@ export const AuthPortal: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1.5">
-                    Last Name <span className="text-[#DC4545]">*</span>
+                    Last Name <span className="text-[#C74343]">*</span>
                   </label>
                   <input
                     type="text"
@@ -524,7 +525,7 @@ export const AuthPortal: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold mb-1.5">
-                  Email Address <span className="text-[#DC4545]">*</span>
+                  Email Address <span className="text-[#C74343]">*</span>
                 </label>
                 <input
                   type="email"
@@ -539,7 +540,7 @@ export const AuthPortal: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold mb-1.5">
-                  Password <span className="text-[#DC4545]">*</span>
+                  Password <span className="text-[#C74343]">*</span>
                 </label>
                 <div className="relative">
                   <input
@@ -555,7 +556,7 @@ export const AuthPortal: React.FC = () => {
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#26364A]"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#68727D] hover:text-[#111318] dark:hover:text-white"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -564,14 +565,14 @@ export const AuthPortal: React.FC = () => {
                 {password.length > 0 && (
                   <div className="mt-2 space-y-2">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-[#64748B] dark:text-[#94A3B8]">Password strength</span>
+                      <span className="text-[#68727D] dark:text-[#9BA3AE]">Password strength</span>
                       <span
                         className={`font-semibold ${
                           passwordStrength.score >= 3
-                            ? 'text-[#16A36A]'
+                            ? 'text-[#218653]'
                             : passwordStrength.score === 2
-                              ? 'text-[#E9A23B]'
-                              : 'text-[#DC4545]'
+                              ? 'text-[#D99521]'
+                              : 'text-[#C74343]'
                         }`}
                       >
                         {passwordStrength.label}
@@ -584,16 +585,16 @@ export const AuthPortal: React.FC = () => {
                           className={`h-1.5 rounded-full transition-colors ${
                             passwordStrength.score >= level
                               ? passwordStrength.score >= 3
-                                ? 'bg-[#16A36A]'
+                                ? 'bg-[#218653]'
                                 : passwordStrength.score === 2
-                                  ? 'bg-[#E9A23B]'
-                                  : 'bg-[#DC4545]'
-                              : 'bg-[#DCE6F5] dark:bg-[#27354D]'
+                                  ? 'bg-[#D99521]'
+                                  : 'bg-[#C74343]'
+                              : 'bg-[#E2E5E8] dark:bg-[#2A303C]'
                           }`}
                         />
                       ))}
                     </div>
-                    <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-[#68727D] dark:text-[#9BA3AE]">
                       {(
                         [
                           ['minLength', '8+ characters'],
@@ -608,7 +609,7 @@ export const AuthPortal: React.FC = () => {
                           <span
                             key={key}
                             className={`inline-flex items-center gap-1 ${
-                              met ? 'text-[#16A36A] font-medium' : ''
+                              met ? 'text-[#218653] font-medium' : ''
                             }`}
                           >
                             <Check className="w-3 h-3 shrink-0" />
@@ -623,7 +624,7 @@ export const AuthPortal: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold mb-1.5">
-                  Confirm Password <span className="text-[#DC4545]">*</span>
+                  Confirm Password <span className="text-[#C74343]">*</span>
                 </label>
                 <div className="relative">
                   <input
@@ -639,7 +640,7 @@ export const AuthPortal: React.FC = () => {
                     type="button"
                     onClick={() => setShowConfirmPassword((prev) => !prev)}
                     aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#26364A]"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#68727D] hover:text-[#111318] dark:hover:text-white"
                   >
                     {showConfirmPassword ? (
                       <EyeOff className="w-4 h-4" />
@@ -649,14 +650,14 @@ export const AuthPortal: React.FC = () => {
                   </button>
                 </div>
                 {confirmPassword.length > 0 && confirmPassword !== password && (
-                  <p className="mt-1 text-xs text-[#DC4545]">Passwords do not match.</p>
+                  <p className="mt-1 text-xs text-[#C74343]">Passwords do not match.</p>
                 )}
               </div>
 
               <button
                 type="submit"
                 disabled={isBusy}
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#245BDB] hover:bg-[#1D4BB8] text-white text-sm font-semibold transition-colors disabled:opacity-60"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#075B78] hover:bg-[#043B50] text-white text-sm font-semibold transition-colors disabled:opacity-60"
               >
                 {isBusy ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -688,7 +689,7 @@ export const AuthPortal: React.FC = () => {
               <button
                 type="submit"
                 disabled={isBusy}
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#245BDB] hover:bg-[#1D4BB8] text-white text-sm font-semibold transition-colors disabled:opacity-60"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#075B78] hover:bg-[#043B50] text-white text-sm font-semibold transition-colors disabled:opacity-60"
               >
                 {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>Send Reset Link</span>}
               </button>
@@ -696,7 +697,7 @@ export const AuthPortal: React.FC = () => {
               <button
                 type="button"
                 onClick={() => switchMode('signin')}
-                className="w-full min-h-[40px] text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+                className="w-full min-h-[40px] text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline"
               >
                 Back to Sign In
               </button>
@@ -716,15 +717,15 @@ export const AuthPortal: React.FC = () => {
           <button
             type="button"
             onClick={() => setLegalModal(null)}
-            className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] text-white text-sm font-semibold hover:bg-[#1D4BB8]"
+            className="px-4 py-2 min-h-[40px] rounded-lg bg-[#075B78] text-white text-sm font-semibold hover:bg-[#043B50]"
           >
             Close
           </button>
         }
       >
         {legalModal === 'privacy' ? (
-          <div className="space-y-3 text-xs text-[#64748B] dark:text-[#CBD5E1] leading-relaxed">
-            <p className="text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+          <div className="space-y-3 text-xs text-[#68727D] dark:text-[#CBD5E1] leading-relaxed">
+            <p className="text-sm font-semibold text-[#111318] dark:text-[#FFFFFF]">
               How ShepherdDesk protects church and leader information
             </p>
             <p>
@@ -744,8 +745,8 @@ export const AuthPortal: React.FC = () => {
             </p>
           </div>
         ) : (
-          <div className="space-y-3 text-xs text-[#64748B] dark:text-[#CBD5E1] leading-relaxed">
-            <p className="text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+          <div className="space-y-3 text-xs text-[#68727D] dark:text-[#CBD5E1] leading-relaxed">
+            <p className="text-sm font-semibold text-[#111318] dark:text-[#FFFFFF]">
               Terms of Service for Church Workspaces
             </p>
             <p>

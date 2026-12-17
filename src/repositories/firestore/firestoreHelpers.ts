@@ -13,7 +13,6 @@ import {
   serverTimestamp,
   startAfter,
   Timestamp,
-  WriteBatch,
   doc,
   getDocs,
 } from 'firebase/firestore';
@@ -161,45 +160,6 @@ export function sanitizeForUpdate(
     updatedByUid: actorUid,
     updatedAt: serverTimestamp(),
   };
-}
-
-export function makeAuditDocRef(db: Firestore, churchId: string): { id: string; ref: DocumentReference<DocumentData> } {
-  const id =
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? `audit-${crypto.randomUUID().slice(0, 12)}`
-      : `audit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  return {
-    id,
-    ref: doc(db, 'churches', churchId, 'auditLogs', id),
-  };
-}
-
-export function appendAuditLogToBatch(
-  batch: WriteBatch,
-  db: Firestore,
-  churchId: string,
-  params: {
-    action: string;
-    actorUid: string;
-    targetCollection: string;
-    targetRecordId: string;
-    targetUid?: string;
-    summary: string;
-  }
-): void {
-  assertValidChurchId(churchId);
-  const { id, ref } = makeAuditDocRef(db, churchId);
-  batch.set(ref, {
-    id,
-    churchId,
-    action: params.action.slice(0, 80),
-    actorUid: params.actorUid,
-    targetCollection: params.targetCollection.slice(0, 80),
-    targetRecordId: params.targetRecordId.slice(0, 128),
-    targetUid: (params.targetUid || '').slice(0, 128),
-    summary: params.summary.slice(0, 280),
-    createdAt: serverTimestamp(),
-  });
 }
 
 export function churchCollection(

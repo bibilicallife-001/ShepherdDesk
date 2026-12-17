@@ -12,8 +12,8 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'panel' }> = ({
   if (isInstalled) {
     if (variant === 'panel') {
       return (
-        <div className="text-xs font-semibold text-[#16A36A]">
-          Installed on this device (Standalone mode active)
+        <div className="text-xs font-semibold text-[#218653]">
+          Installed on this device
         </div>
       );
     }
@@ -25,7 +25,7 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'panel' }> = ({
       <button
         type="button"
         onClick={install}
-        className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#1D4BB8] transition-colors whitespace-nowrap shrink-0"
+        className="inline-flex items-center gap-2 rounded-lg bg-[#075B78] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#043B50] transition-colors whitespace-nowrap shrink-0"
       >
         <Download className="w-4 h-4" />
         Install App
@@ -39,9 +39,9 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'panel' }> = ({
         <button
           type="button"
           onClick={() => setShowGuide(true)}
-          className="inline-flex items-center gap-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9] hover:bg-[#EAF2FF] dark:hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-[#111318] dark:text-[#FFFFFF] hover:bg-[#EAF3F6] dark:hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
         >
-          <Smartphone className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+          <Smartphone className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
           {isIOS ? 'Install on iOS' : 'Install Instructions'}
         </button>
 
@@ -49,28 +49,28 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'panel' }> = ({
           open={showGuide}
           onClose={() => setShowGuide(false)}
           title="Install ShepherdDesk App"
-          subtitle="Add ShepherdDesk to your home screen or desktop for standalone access"
+          subtitle="Add ShepherdDesk to your home screen or desktop for quick access"
           size="sm"
           footer={
             <button
               type="button"
               onClick={() => setShowGuide(false)}
-              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] hover:bg-[#1D4BB8] text-white text-sm font-semibold"
+              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#075B78] hover:bg-[#043B50] text-white text-sm font-semibold"
             >
               Done
             </button>
           }
         >
-          <div className="space-y-3 text-sm text-[#64748B] dark:text-[#94A3B8]">
+          <div className="space-y-3 text-sm text-[#68727D] dark:text-[#9BA3AE]">
             {isIOS ? (
               <ol className="list-decimal list-inside space-y-2">
-                <li>Tap the <strong className="text-[#26364A] dark:text-white">Share</strong> icon in your Safari toolbar.</li>
-                <li>Scroll down and tap <strong className="text-[#26364A] dark:text-white">Add to Home Screen</strong>.</li>
-                <li>Tap <strong className="text-[#26364A] dark:text-white">Add</strong> to launch ShepherdDesk in standalone mode.</li>
+                <li>Tap the <strong className="text-[#111318] dark:text-white">Share</strong> icon in your Safari toolbar.</li>
+                <li>Scroll down and tap <strong className="text-[#111318] dark:text-white">Add to Home Screen</strong>.</li>
+                <li>Tap <strong className="text-[#111318] dark:text-white">Add</strong> to open ShepherdDesk directly from your home screen.</li>
               </ol>
             ) : (
               <p>
-                Open your browser’s address bar or menu and select <strong className="text-[#26364A] dark:text-white">Install ShepherdDesk</strong> (or <strong className="text-[#26364A] dark:text-white">Add to Home Screen</strong> on mobile). Your browser triggers native installation automatically when supported.
+                Open your browser’s address bar or menu and select <strong className="text-[#111318] dark:text-white">Install ShepherdDesk</strong> (or <strong className="text-[#111318] dark:text-white">Add to Home Screen</strong> on mobile).
               </p>
             )}
           </div>

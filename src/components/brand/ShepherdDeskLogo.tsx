@@ -19,15 +19,15 @@ export const ShepherdDeskMark: React.FC<{ size?: number; className?: string }> =
     aria-hidden="true"
     className={`shrink-0 ${className}`}
   >
-    <rect width="64" height="64" rx="15" fill="#245BDB" />
+    <rect width="64" height="64" rx="15" fill="#075B78" />
     <rect
       x="3.5"
       y="3.5"
       width="57"
       height="57"
       rx="12"
-      stroke="#EAF2FF"
-      strokeOpacity="0.35"
+      stroke="#D4AF37"
+      strokeOpacity="0.48"
       strokeWidth="1.25"
     />
     <path
@@ -38,7 +38,7 @@ export const ShepherdDeskMark: React.FC<{ size?: number; className?: string }> =
     />
     <path
       d="M30.5 43V26.5C30.5 23.4624 32.9624 21 36 21C39.0376 21 41.5 23.4624 41.5 26.5"
-      stroke="#EAF2FF"
+      stroke="#D4AF37"
       strokeWidth="3.5"
       strokeLinecap="round"
     />
@@ -59,11 +59,11 @@ export const ShepherdDeskLogo: React.FC<ShepherdDeskLogoProps> = ({
     <div className={`flex items-center gap-3 min-w-0 ${className}`}>
       <ShepherdDeskMark size={variant === 'compact' ? 32 : 36} />
       <div className="min-w-0">
-        <span className="block font-heading text-[17px] font-bold tracking-tight leading-none whitespace-nowrap text-[#26364A] dark:text-[#F1F5F9]">
-          Shepherd<span className="text-[#245BDB] dark:text-[#60A5FA]">Desk</span>
+        <span className="block font-heading text-[17px] font-bold tracking-tight leading-none whitespace-nowrap text-[#111318] dark:text-[#FFFFFF]">
+          Shepherd<span className="text-[#075B78] dark:text-[#4BA7C5]">Desk</span>
         </span>
         {showTagline && (
-          <span className="mt-1 block text-[11px] font-medium tracking-tight truncate text-[#64748B] dark:text-[#94A3B8]">
+          <span className="mt-1 block text-[11px] font-medium tracking-tight truncate text-[#68727D] dark:text-[#9BA3AE]">
             Leadership. Coordination. Ministry.
           </span>
         )}

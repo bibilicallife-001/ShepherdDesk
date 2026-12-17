@@ -6,14 +6,13 @@ import {
   limit,
   query,
   serverTimestamp,
+  updateDoc,
   where,
-  writeBatch,
 } from 'firebase/firestore';
 import { handleFirestoreError, OperationType } from '../../lib/firebase';
 import { ChurchSettings, ChurchWorkspace } from '../../types/domain';
 import { IChurchRepository } from '../interfaces';
 import {
-  appendAuditLogToBatch,
   assertValidChurchId,
   assertValidRecordId,
   normalizeTimestampValue,
@@ -227,17 +226,7 @@ export const firestoreChurchRepository: IChurchRepository = {
         updatedAt: serverTimestamp(),
       });
 
-      const batch = writeBatch(db);
-      batch.update(doc(db, 'churches', churchId), allowed);
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: 'CHURCH_PROFILE_UPDATED',
-        actorUid,
-        targetCollection: 'churches',
-        targetRecordId: churchId,
-        targetUid: actorUid,
-        summary: 'Church workspace profile details updated.',
-      });
-      await batch.commit();
+      await updateDoc(doc(db, 'churches', churchId), allowed);
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, path);
     }
@@ -262,17 +251,7 @@ export const firestoreChurchRepository: IChurchRepository = {
         updatedAt: serverTimestamp(),
       });
 
-      const batch = writeBatch(db);
-      batch.update(doc(db, 'churches', churchId, 'settings', 'default'), allowed);
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: 'CHURCH_SETTINGS_UPDATED',
-        actorUid,
-        targetCollection: 'settings',
-        targetRecordId: 'default',
-        targetUid: actorUid,
-        summary: 'Church workspace operational settings updated.',
-      });
-      await batch.commit();
+      await updateDoc(doc(db, 'churches', churchId, 'settings', 'default'), allowed);
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, path);
     }

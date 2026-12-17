@@ -29,10 +29,15 @@ export function resetCloudFunctionAppForTests(): void {
 export function handleCloudFunctionRequest(req: Request, res: Response): void {
   const configCheck = validateServerFirebaseProjectConfig();
   if (!configCheck.valid) {
-    console.error('[CloudFunction] Invalid server Firebase configuration:', configCheck.error);
+    console.error('[CloudFunction] Invalid server Firebase configuration.');
     res.statusCode = 503;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.end(
       JSON.stringify({
         error: 'Workspace backend service is misconfigured.',

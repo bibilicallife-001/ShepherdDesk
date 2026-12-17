@@ -189,9 +189,9 @@ export const ServicesPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setCreateServiceOpen(true)}
-                className="inline-flex items-center gap-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3.5 py-2 min-h-[40px] text-xs font-semibold hover:border-[#245BDB] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20 whitespace-nowrap"
+                className="inline-flex items-center gap-2 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23] px-3.5 py-2 min-h-[40px] text-xs font-semibold hover:border-[#075B78] hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20 whitespace-nowrap"
               >
-                <Calendar className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                <Calendar className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
                 Schedule Service
               </button>
             )}
@@ -199,9 +199,9 @@ export const ServicesPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setQuickAction('appoint-weekly')}
-                className="inline-flex items-center gap-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3.5 py-2 min-h-[40px] text-xs font-semibold hover:border-[#245BDB] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20 whitespace-nowrap"
+                className="inline-flex items-center gap-2 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23] px-3.5 py-2 min-h-[40px] text-xs font-semibold hover:border-[#075B78] hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20 whitespace-nowrap"
               >
-                <UserCheck className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                <UserCheck className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
                 Appoint Weekly Lead
               </button>
             )}
@@ -209,7 +209,7 @@ export const ServicesPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setQuickAction('assign-task')}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#1D4BB8] whitespace-nowrap"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#075B78] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#043B50] whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
                 Assign Service Duty
@@ -232,14 +232,14 @@ export const ServicesPage: React.FC = () => {
           {/* Left Service List */}
           <aside className="lg:col-span-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+              <h2 className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF]">
                 Scheduled Services ({filteredServices.length})
               </h2>
               <select
                 aria-label="Filter services by status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-2.5 py-1.5 text-xs font-medium"
+                className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23] px-2.5 py-1.5 text-xs font-medium"
               >
                 <option value="ALL">All Statuses</option>
                 <option value="Draft">Draft</option>
@@ -249,9 +249,9 @@ export const ServicesPage: React.FC = () => {
               </select>
             </div>
 
-            <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] divide-y divide-[#DCE6F5] dark:divide-[#27354D] overflow-hidden">
+            <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] divide-y divide-[#E2E5E8] dark:divide-[#2A303C] overflow-hidden">
               {filteredServices.length === 0 ? (
-                <div className="p-4 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                <div className="p-4 text-xs text-[#68727D] dark:text-[#9BA3AE]">
                   No services match the selected status filter.
                 </div>
               ) : (
@@ -265,20 +265,20 @@ export const ServicesPage: React.FC = () => {
                       onClick={() => setSelectedServiceId(svc.id)}
                       className={`w-full text-left px-4 py-3.5 transition-colors ${
                         isSelected
-                          ? 'bg-[#EAF2FF] dark:bg-[#245BDB]/20'
-                          : 'hover:bg-[#F5F8FC] dark:hover:bg-[#245BDB]/10'
+                          ? 'bg-[#EAF3F6] dark:bg-[#075B78]/20'
+                          : 'hover:bg-[#F5F6F7] dark:hover:bg-[#075B78]/10'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
-                        <span className="font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                        <span className="font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                           {formatDayMonth(svc.date)}
                         </span>
-                        <span className="text-[#64748B] dark:text-[#94A3B8]">{svc.status}</span>
+                        <span className="text-[#68727D] dark:text-[#9BA3AE]">{svc.status}</span>
                       </div>
-                      <p className="mt-1 font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                      <p className="mt-1 font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF] truncate">
                         {svc.title}
                       </p>
-                      <p className="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8] truncate">
+                      <p className="mt-0.5 text-xs text-[#68727D] dark:text-[#9BA3AE] truncate">
                         {lead ? `Lead: ${lead.fullName}` : 'Unassigned Weekly Leader'}
                       </p>
                     </button>
@@ -292,24 +292,24 @@ export const ServicesPage: React.FC = () => {
           <div className="lg:col-span-8 space-y-5">
             {activeService ? (
               <>
-                <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-5">
+                <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 space-y-5">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#245BDB] dark:text-[#60A5FA] font-semibold">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#075B78] dark:text-[#4BA7C5] font-semibold">
                         <span>{activeService.category}</span>
                         <span aria-hidden="true">·</span>
                         <span>Week {activeService.weekNumber}</span>
                       </div>
-                      <h2 className="mt-1 font-heading text-xl font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                      <h2 className="mt-1 font-heading text-xl font-bold text-[#111318] dark:text-[#FFFFFF]">
                         {activeService.title}
                       </h2>
-                      <p className="mt-1.5 text-sm text-[#64748B] dark:text-[#94A3B8]">
+                      <p className="mt-1.5 text-sm text-[#68727D] dark:text-[#9BA3AE]">
                         {activeService.description}
                       </p>
                     </div>
 
                     <div className="shrink-0">
-                      <label className="block text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#68727D] dark:text-[#9BA3AE] mb-1">
                         Service Status
                       </label>
                       <select
@@ -320,7 +320,7 @@ export const ServicesPage: React.FC = () => {
                             status: e.target.value as WeeklyService['status'],
                           })
                         }
-                        className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
+                        className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-[#F5F6F7] dark:bg-[#111318] px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
                       >
                         <option value="Draft">Draft</option>
                         <option value="Scheduled">Scheduled</option>
@@ -331,49 +331,49 @@ export const ServicesPage: React.FC = () => {
                   </div>
 
                   {/* Metadata Grid */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#DCE6F5] dark:border-[#27354D] text-xs">
-                    <div className="flex items-center gap-2 text-[#26364A] dark:text-[#CBD5E1]">
-                      <Calendar className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA] shrink-0" />
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#E2E5E8] dark:border-[#2A303C] text-xs">
+                    <div className="flex items-center gap-2 text-[#111318] dark:text-[#E2E5E8]">
+                      <Calendar className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5] shrink-0" />
                       <span className="tabular-nums font-medium">{formatDayMonth(activeService.date)}</span>
                     </div>
-                    <div className="flex items-center gap-2 text-[#26364A] dark:text-[#CBD5E1]">
-                      <Clock className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA] shrink-0" />
+                    <div className="flex items-center gap-2 text-[#111318] dark:text-[#E2E5E8]">
+                      <Clock className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5] shrink-0" />
                       <span className="tabular-nums font-medium">
                         {activeService.startTime} – {activeService.endTime}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2 text-[#26364A] dark:text-[#CBD5E1]">
-                      <MapPin className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA] shrink-0" />
+                    <div className="flex items-center gap-2 text-[#111318] dark:text-[#E2E5E8]">
+                      <MapPin className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5] shrink-0" />
                       <span className="font-medium truncate">{activeService.venue}</span>
                     </div>
                   </div>
 
                   {/* Leadership Assignment Cards */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#DCE6F5] dark:border-[#27354D]">
-                    <div className="rounded-lg bg-[#F5F8FC] dark:bg-[#0F172A] border border-[#DCE6F5] dark:border-[#27354D] p-3.5">
-                      <p className="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mb-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#E2E5E8] dark:border-[#2A303C]">
+                    <div className="rounded-lg bg-[#F5F6F7] dark:bg-[#111318] border border-[#E2E5E8] dark:border-[#2A303C] p-3.5">
+                      <p className="text-[11px] font-semibold text-[#68727D] dark:text-[#9BA3AE] mb-2">
                         Monthly Service Leader
                       </p>
                       {monthlyLead ? (
                         <div className="flex items-center gap-2.5">
                           <Avatar name={monthlyLead.fullName} src={monthlyLead.avatarUrl} size="sm" />
                           <div className="min-w-0">
-                            <p className="text-xs font-bold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                            <p className="text-xs font-bold text-[#111318] dark:text-[#FFFFFF] truncate">
                               {monthlyLead.fullName}
                             </p>
-                            <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">
+                            <p className="text-[11px] text-[#68727D] dark:text-[#9BA3AE] truncate">
                               {monthlyLead.permanentPosition}
                             </p>
                           </div>
                         </div>
                       ) : (
-                        <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">Unassigned</p>
+                        <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">Unassigned</p>
                       )}
                     </div>
 
-                    <div className="rounded-lg bg-[#F5F8FC] dark:bg-[#0F172A] border border-[#DCE6F5] dark:border-[#27354D] p-3.5">
+                    <div className="rounded-lg bg-[#F5F6F7] dark:bg-[#111318] border border-[#E2E5E8] dark:border-[#2A303C] p-3.5">
                       <div className="flex items-center justify-between gap-2 mb-2">
-                        <p className="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">
+                        <p className="text-[11px] font-semibold text-[#68727D] dark:text-[#9BA3AE]">
                           Weekly Service Leader
                         </p>
                         {weeklyLead && canAppointWeeklyHere && (
@@ -387,7 +387,7 @@ export const ServicesPage: React.FC = () => {
                                 'Revoked from Weekly Service Workspace'
                               )
                             }
-                            className="text-[11px] font-semibold text-[#DC4545] hover:underline"
+                            className="text-[11px] font-semibold text-[#C74343] hover:underline"
                           >
                             Revoke
                           </button>
@@ -397,16 +397,16 @@ export const ServicesPage: React.FC = () => {
                         <div className="flex items-center gap-2.5">
                           <Avatar name={weeklyLead.fullName} src={weeklyLead.avatarUrl} size="sm" />
                           <div className="min-w-0">
-                            <p className="text-xs font-bold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                            <p className="text-xs font-bold text-[#111318] dark:text-[#FFFFFF] truncate">
                               {weeklyLead.fullName}
                             </p>
-                            <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">
+                            <p className="text-[11px] text-[#68727D] dark:text-[#9BA3AE] truncate">
                               {weeklyLead.permanentPosition} · {activeService.appointmentStatus}
                             </p>
                           </div>
                         </div>
                       ) : (
-                        <p className="text-xs font-semibold text-[#E9A23B]">
+                        <p className="text-xs font-semibold text-[#D99521]">
                           Not yet appointed
                         </p>
                       )}
@@ -417,21 +417,21 @@ export const ServicesPage: React.FC = () => {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                     <div>
                       {isGuestUser ? (
-                        <div className="rounded-lg bg-[#F5F8FC] dark:bg-[#0F172A] border border-[#DCE6F5] dark:border-[#27354D] p-3.5 space-y-1.5">
-                          <p className="text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+                        <div className="rounded-lg bg-[#F5F6F7] dark:bg-[#111318] border border-[#E2E5E8] dark:border-[#2A303C] p-3.5 space-y-1.5">
+                          <p className="text-xs font-semibold text-[#111318] dark:text-[#FFFFFF]">
                             Guest Engagement Scope
                           </p>
-                          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                          <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                             Your workspace access is limited strictly to this assigned service and your designated duties. Internal ministry directories and church governance remain restricted.
                           </p>
                         </div>
                       ) : (
                         <>
-                          <p className="text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9] mb-2">
+                          <p className="text-xs font-semibold text-[#111318] dark:text-[#FFFFFF] mb-2">
                             Assigned Ministry Teams
                           </p>
                           {groups.length === 0 ? (
-                            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                            <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                               No ministry groups created yet.
                             </p>
                           ) : (
@@ -451,8 +451,8 @@ export const ServicesPage: React.FC = () => {
                                     }}
                                     className={`rounded-lg px-2.5 py-1 text-xs font-medium border transition-colors disabled:opacity-60 ${
                                       assigned
-                                        ? 'bg-[#245BDB] text-white border-[#245BDB]'
-                                        : 'bg-transparent text-[#64748B] dark:text-[#94A3B8] border-[#DCE6F5] dark:border-[#27354D] hover:border-[#245BDB]'
+                                        ? 'bg-[#075B78] text-white border-[#075B78]'
+                                        : 'bg-transparent text-[#68727D] dark:text-[#9BA3AE] border-[#E2E5E8] dark:border-[#2A303C] hover:border-[#075B78]'
                                     }`}
                                   >
                                     {g.name}
@@ -466,11 +466,11 @@ export const ServicesPage: React.FC = () => {
                     </div>
 
                     <div>
-                      <p className="text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9] mb-2">
+                      <p className="text-xs font-semibold text-[#111318] dark:text-[#FFFFFF] mb-2">
                         Guest Leaders & Visiting Speakers
                       </p>
                       {guestLeads.length === 0 ? (
-                        <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                        <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                           No guest leaders assigned to this service.
                         </p>
                       ) : (
@@ -479,15 +479,15 @@ export const ServicesPage: React.FC = () => {
                             gl ? (
                               <div
                                 key={gl.id}
-                                className="flex items-center justify-between gap-2.5 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#EAF2FF]/50 dark:bg-[#245BDB]/15 px-3 py-2 text-xs"
+                                className="flex items-center justify-between gap-2.5 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-[#EAF3F6]/50 dark:bg-[#075B78]/15 px-3 py-2 text-xs"
                               >
                                 <div className="flex items-center gap-2.5 min-w-0">
                                   <Avatar name={gl.fullName} size="xs" />
                                   <div className="min-w-0">
-                                    <p className="font-semibold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                                    <p className="font-semibold text-[#111318] dark:text-[#FFFFFF] truncate">
                                       {gl.fullName}
                                     </p>
-                                    <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">
+                                    <p className="text-[11px] text-[#68727D] dark:text-[#9BA3AE] truncate">
                                       {gl.guestOrganization || 'Visiting Minister'}
                                     </p>
                                   </div>
@@ -504,7 +504,7 @@ export const ServicesPage: React.FC = () => {
                                         'Removed from service guest roster'
                                       )
                                     }
-                                    className="p-1 rounded hover:bg-[#DC4545]/10 text-[#DC4545] shrink-0"
+                                    className="p-1 rounded hover:bg-[#C74343]/10 text-[#C74343] shrink-0"
                                   >
                                     <X className="w-3.5 h-3.5" />
                                   </button>
@@ -520,7 +520,7 @@ export const ServicesPage: React.FC = () => {
                             aria-label="Select guest leader to assign"
                             value={guestToAddId || availableGuestLeaders[0]?.id || ''}
                             onChange={(e) => setGuestToAddId(e.target.value)}
-                            className="flex-1 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-2.5 py-1.5 text-xs"
+                            className="flex-1 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-2.5 py-1.5 text-xs"
                           >
                             {availableGuestLeaders.map((g) => (
                               <option key={g.id} value={g.id}>
@@ -537,7 +537,7 @@ export const ServicesPage: React.FC = () => {
                                 setGuestToAddId('');
                               }
                             }}
-                            className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1.5 text-xs font-semibold text-[#245BDB] hover:bg-[#EAF2FF] shrink-0"
+                            className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-2.5 py-1.5 text-xs font-semibold text-[#075B78] hover:bg-[#EAF3F6] shrink-0"
                           >
                             Assign Guest
                           </button>
@@ -548,13 +548,13 @@ export const ServicesPage: React.FC = () => {
                 </div>
 
                 {/* Preparation Checklist */}
-                <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-4">
+                <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
-                      <h3 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                      <h3 className="font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
                         Service Preparation Checklist
                       </h3>
-                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                      <p className="text-xs text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
                         {activeService.checklist.filter((c) => c.completed).length} of{' '}
                         {activeService.checklist.length} readiness items complete
                       </p>
@@ -562,11 +562,11 @@ export const ServicesPage: React.FC = () => {
                   </div>
 
                   {activeService.checklist.length === 0 ? (
-                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                       No preparation items added yet. Use the form below to build the readiness checklist.
                     </p>
                   ) : (
-                    <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+                    <div className="divide-y divide-[#E2E5E8] dark:divide-[#2A303C]">
                       {activeService.checklist.map((item) => {
                         const grp = getGroupById(item.assignedGroupId);
                         return (
@@ -577,28 +577,28 @@ export const ServicesPage: React.FC = () => {
                             onClick={() => toggleServiceChecklistItem(activeService.id, item.id)}
                             className={`w-full text-left py-2.5 flex items-center justify-between gap-3 px-2 rounded-lg transition-colors ${
                               canEditActiveService
-                                ? 'hover:bg-[#EAF2FF]/60 dark:hover:bg-[#245BDB]/15'
+                                ? 'hover:bg-[#EAF3F6]/60 dark:hover:bg-[#075B78]/15'
                                 : 'opacity-75 cursor-default'
                             }`}
                           >
                             <span className="flex items-center gap-2.5 min-w-0">
                               {item.completed ? (
-                                <CheckSquare className="w-4 h-4 text-[#16A36A] shrink-0" />
+                                <CheckSquare className="w-4 h-4 text-[#218653] shrink-0" />
                               ) : (
-                                <Square className="w-4 h-4 text-[#64748B] shrink-0" />
+                                <Square className="w-4 h-4 text-[#68727D] shrink-0" />
                               )}
                               <span
                                 className={`text-sm ${
                                   item.completed
-                                    ? 'line-through text-[#64748B] dark:text-[#94A3B8]'
-                                    : 'text-[#26364A] dark:text-[#F1F5F9]'
+                                    ? 'line-through text-[#68727D] dark:text-[#9BA3AE]'
+                                    : 'text-[#111318] dark:text-[#FFFFFF]'
                                 }`}
                               >
                                 {item.label}
                               </span>
                             </span>
                             {grp && (
-                              <span className="text-xs text-[#64748B] dark:text-[#94A3B8] shrink-0">
+                              <span className="text-xs text-[#68727D] dark:text-[#9BA3AE] shrink-0">
                                 {grp.name}
                               </span>
                             )}
@@ -610,7 +610,7 @@ export const ServicesPage: React.FC = () => {
 
                   {canEditActiveService && (
                     <form
-                      className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-[#DCE6F5] dark:border-[#27354D]"
+                      className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-[#E2E5E8] dark:border-[#2A303C]"
                       onSubmit={(e) => {
                         e.preventDefault();
                         if (!newCheckLabel.trim()) return;
@@ -626,12 +626,12 @@ export const ServicesPage: React.FC = () => {
                         value={newCheckLabel}
                         onChange={(e) => setNewCheckLabel(e.target.value)}
                         placeholder="Add preparation checklist item..."
-                        className="flex-1 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-2 text-xs"
+                        className="flex-1 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-[#F5F6F7] dark:bg-[#111318] px-3 py-2 text-xs"
                       />
                       <select
                         value={newCheckGroupId}
                         onChange={(e) => setNewCheckGroupId(e.target.value)}
-                        className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-xs"
+                        className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-xs"
                       >
                         <option value="">Any Group</option>
                         {groups.map((g) => (
@@ -642,7 +642,7 @@ export const ServicesPage: React.FC = () => {
                       </select>
                       <button
                         type="submit"
-                        className="rounded-lg bg-[#245BDB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4BB8] whitespace-nowrap"
+                        className="rounded-lg bg-[#075B78] px-4 py-2 text-xs font-semibold text-white hover:bg-[#043B50] whitespace-nowrap"
                       >
                         Add Item
                       </button>
@@ -651,42 +651,42 @@ export const ServicesPage: React.FC = () => {
                 </div>
 
                 {/* Linked Duties */}
-                <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5">
+                <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5">
                   <div className="flex items-center justify-between mb-3">
-                    <h3 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9] flex items-center gap-2">
-                      <UsersRound className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                    <h3 className="font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF] flex items-center gap-2">
+                      <UsersRound className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
                       Linked Service Duties ({serviceTasks.length})
                     </h3>
                     <button
                       type="button"
                       onClick={() => navigate('tasks')}
-                      className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+                      className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline"
                     >
                       Open Task Board
                     </button>
                   </div>
                   {serviceTasks.length === 0 ? (
-                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                       No tasks specifically linked to this service yet.
                     </p>
                   ) : (
-                    <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+                    <div className="divide-y divide-[#E2E5E8] dark:divide-[#2A303C]">
                       {serviceTasks.map((t) => (
                         <button
                           key={t.id}
                           type="button"
                           onClick={() => navigate('tasks', t.id)}
-                          className="w-full text-left py-2.5 flex items-center justify-between gap-3 hover:bg-[#EAF2FF]/60 dark:hover:bg-[#245BDB]/15 px-2 rounded-lg"
+                          className="w-full text-left py-2.5 flex items-center justify-between gap-3 hover:bg-[#EAF3F6]/60 dark:hover:bg-[#075B78]/15 px-2 rounded-lg"
                         >
                           <div className="min-w-0">
-                            <p className="text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                            <p className="text-sm font-semibold text-[#111318] dark:text-[#FFFFFF] truncate">
                               {t.title}
                             </p>
-                            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                            <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                               Assigned to {getLeaderById(t.assigneeId)?.fullName || 'Member'} · Due {t.deadline}
                             </p>
                           </div>
-                          <span className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] shrink-0">
+                          <span className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] shrink-0">
                             {t.status}
                           </span>
                         </button>
@@ -718,14 +718,14 @@ export const ServicesPage: React.FC = () => {
                 setCreateServiceError('');
                 setCreateServiceOpen(false);
               }}
-              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-sm font-medium"
             >
               Cancel
             </button>
             <button
               type="submit"
               form="services-page-create-form"
-              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] text-white text-sm font-semibold hover:bg-[#1D4BB8]"
+              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#075B78] text-white text-sm font-semibold hover:bg-[#043B50]"
             >
               Create Service
             </button>
@@ -778,10 +778,10 @@ export const ServicesPage: React.FC = () => {
           }}
         >
           {createServiceError && (
-            <p className="text-xs font-semibold text-[#DC4545]">{createServiceError}</p>
+            <p className="text-xs font-semibold text-[#C74343]">{createServiceError}</p>
           )}
           <div>
-            <span className="block text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mb-1.5">
+            <span className="block text-[11px] font-semibold text-[#68727D] dark:text-[#9BA3AE] mb-1.5">
               Quick Service Presets
             </span>
             <div className="flex flex-wrap gap-1.5">
@@ -793,7 +793,7 @@ export const ServicesPage: React.FC = () => {
                     setSvcTitle(preset);
                     setSvcCategory(preset);
                   }}
-                  className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1 text-[11px] font-medium hover:border-[#245BDB] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+                  className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-2.5 py-1 text-[11px] font-medium hover:border-[#075B78] hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20"
                 >
                   {preset}
                 </button>
@@ -810,7 +810,7 @@ export const ServicesPage: React.FC = () => {
                 setSvcTitle(e.target.value);
               }}
               placeholder="Enter service title"
-              className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -819,7 +819,7 @@ export const ServicesPage: React.FC = () => {
               <select
                 value={svcCategory}
                 onChange={(e) => setSvcCategory(e.target.value)}
-                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
               >
                 {activeChurch.settings.serviceCategories.map((c) => (
                   <option key={c} value={c}>
@@ -835,7 +835,7 @@ export const ServicesPage: React.FC = () => {
                 required
                 value={svcDate}
                 onChange={(e) => setSvcDate(e.target.value)}
-                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -846,7 +846,7 @@ export const ServicesPage: React.FC = () => {
                 type="time"
                 value={svcStart}
                 onChange={(e) => setSvcStart(e.target.value)}
-                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
               />
             </div>
             <div>
@@ -855,7 +855,7 @@ export const ServicesPage: React.FC = () => {
                 type="time"
                 value={svcEnd}
                 onChange={(e) => setSvcEnd(e.target.value)}
-                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
               />
             </div>
             <div className="col-span-2 sm:col-span-1">
@@ -864,7 +864,7 @@ export const ServicesPage: React.FC = () => {
                 value={svcVenue}
                 onChange={(e) => setSvcVenue(e.target.value)}
                 placeholder="Venue"
-                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
               />
             </div>
           </div>

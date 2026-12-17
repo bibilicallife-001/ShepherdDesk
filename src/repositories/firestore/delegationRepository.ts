@@ -1,4 +1,4 @@
-import { getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { handleFirestoreError, OperationType } from '../../lib/firebase';
 import { DelegationRecord } from '../../types/domain';
 import {
@@ -9,7 +9,6 @@ import {
   UnsubscribeFn,
 } from '../interfaces';
 import {
-  appendAuditLogToBatch,
   assertChurchMatch,
   assertValidChurchId,
   assertValidRecordId,
@@ -67,27 +66,17 @@ export const firestoreDelegationRepository: IDelegationRepository = {
     try {
       const ref = churchDocRef(db, churchId, 'delegations', delegation.id);
       const snap = await getDoc(ref);
-      const batch = writeBatch(db);
       if (snap.exists()) {
-        batch.update(
+        await updateDoc(
           ref,
           sanitizeForUpdate(delegation as unknown as Record<string, unknown>, audit.actorUid)
         );
       } else {
-        batch.set(
+        await setDoc(
           ref,
           sanitizeForCreate(delegation as unknown as Record<string, unknown>, churchId, audit.actorUid)
         );
       }
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: audit.action,
-        actorUid: audit.actorUid,
-        targetCollection: 'delegations',
-        targetRecordId: delegation.id,
-        targetUid: audit.targetUid || delegation.delegateeUid || '',
-        summary: audit.summary,
-      });
-      await batch.commit();
       return { ...delegation, churchId };
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
@@ -107,9 +96,8 @@ export const firestoreDelegationRepository: IDelegationRepository = {
     const path = `churches/${churchId}/delegations/${delegationId}`;
 
     try {
-      const batch = writeBatch(db);
       const ref = churchDocRef(db, churchId, 'delegations', delegationId);
-      batch.update(ref, {
+      await updateDoc(ref, {
         status: 'Revoked',
         revokedAt: new Date().toISOString().slice(0, 10),
         revokedByUid: actorUid,
@@ -117,15 +105,6 @@ export const firestoreDelegationRepository: IDelegationRepository = {
         updatedByUid: actorUid,
         updatedAt: serverTimestamp(),
       });
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: 'DELEGATION_REVOKED',
-        actorUid,
-        targetCollection: 'delegations',
-        targetRecordId: delegationId,
-        targetUid: '',
-        summary: `Revoked delegation ${delegationId}: ${reason.slice(0, 160)}`,
-      });
-      await batch.commit();
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, path);
     }

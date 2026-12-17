@@ -100,7 +100,7 @@ export const MeetingsPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#1D4BB8] whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#075B78] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#043B50] whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
               Schedule Meeting
@@ -120,7 +120,7 @@ export const MeetingsPage: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Left Meeting List */}
-          <aside className="lg:col-span-4 rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] divide-y divide-[#DCE6F5] dark:divide-[#27354D] overflow-hidden self-start">
+          <aside className="lg:col-span-4 rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] divide-y divide-[#E2E5E8] dark:divide-[#2A303C] overflow-hidden self-start">
             {meetings.map((m) => {
               const isSelected = m.id === activeMeeting?.id;
               return (
@@ -130,20 +130,20 @@ export const MeetingsPage: React.FC = () => {
                   onClick={() => setSelectedMeetingId(m.id)}
                   className={`w-full text-left px-4 py-3.5 transition-colors ${
                     isSelected
-                      ? 'bg-[#EAF2FF] dark:bg-[#245BDB]/20'
-                      : 'hover:bg-[#F5F8FC] dark:hover:bg-[#245BDB]/10'
+                      ? 'bg-[#EAF3F6] dark:bg-[#075B78]/20'
+                      : 'hover:bg-[#F5F6F7] dark:hover:bg-[#075B78]/10'
                   }`}
                 >
                   <div className="flex items-center justify-between text-[11px] tabular-nums">
-                    <span className="font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                    <span className="font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                       {formatDayMonth(m.date)} · {m.startTime}
                     </span>
-                    <span className="text-[#64748B] dark:text-[#94A3B8]">{m.status}</span>
+                    <span className="text-[#68727D] dark:text-[#9BA3AE]">{m.status}</span>
                   </div>
-                  <p className="mt-1 font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                  <p className="mt-1 font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF]">
                     {m.title}
                   </p>
-                  <p className="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8] truncate">
+                  <p className="mt-0.5 text-xs text-[#68727D] dark:text-[#9BA3AE] truncate">
                     {m.venue} · {m.participantIds.length} participants
                   </p>
                 </button>
@@ -154,13 +154,13 @@ export const MeetingsPage: React.FC = () => {
           {/* Right Meeting Workspace */}
           {activeMeeting && (
             <div className="lg:col-span-8 space-y-5">
-              <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-4">
+              <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div>
-                    <h2 className="font-heading text-xl font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                    <h2 className="font-heading text-xl font-bold text-[#111318] dark:text-[#FFFFFF]">
                       {activeMeeting.title}
                     </h2>
-                    <p className="mt-1 text-sm text-[#64748B] dark:text-[#94A3B8]">
+                    <p className="mt-1 text-sm text-[#68727D] dark:text-[#9BA3AE]">
                       {activeMeeting.description}
                     </p>
                   </div>
@@ -173,7 +173,7 @@ export const MeetingsPage: React.FC = () => {
                         status: e.target.value as Meeting['status'],
                       })
                     }
-                    className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-1.5 text-xs font-semibold shrink-0 disabled:opacity-60"
+                    className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-[#F5F6F7] dark:bg-[#111318] px-3 py-1.5 text-xs font-semibold shrink-0 disabled:opacity-60"
                   >
                     <option value="Scheduled">Scheduled</option>
                     <option value="In Progress">In Progress</option>
@@ -182,17 +182,17 @@ export const MeetingsPage: React.FC = () => {
                   </select>
                 </div>
 
-                <div className="flex flex-wrap gap-4 pt-3 border-t border-[#DCE6F5] dark:border-[#27354D] text-xs text-[#26364A] dark:text-[#CBD5E1]">
+                <div className="flex flex-wrap gap-4 pt-3 border-t border-[#E2E5E8] dark:border-[#2A303C] text-xs text-[#111318] dark:text-[#E2E5E8]">
                   <span className="inline-flex items-center gap-1.5 tabular-nums">
-                    <Clock className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                    <Clock className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
                     {formatDayMonth(activeMeeting.date)} · {activeMeeting.startTime}–{activeMeeting.endTime}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <MapPin className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                    <MapPin className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
                     {activeMeeting.venue}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <Users className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                    <Users className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
                     Organizer: {getLeaderById(activeMeeting.organizerId)?.fullName || 'Church Office'}
                   </span>
                 </div>
@@ -208,7 +208,7 @@ export const MeetingsPage: React.FC = () => {
                         return (
                           <div
                             key={pid}
-                            className="inline-flex items-center gap-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1 text-xs"
+                            className="inline-flex items-center gap-2 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-2.5 py-1 text-xs"
                           >
                             <Avatar name={p.fullName} src={p.avatarUrl} size="xs" />
                             <span>{p.fullName}</span>
@@ -222,16 +222,16 @@ export const MeetingsPage: React.FC = () => {
 
               {/* Agenda & Minutes */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-3">
-                  <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 space-y-3">
+                  <h3 className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF]">
                     Agenda Items
                   </h3>
                   {activeMeeting.agenda.length === 0 ? (
-                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                       No agenda items added yet.
                     </p>
                   ) : (
-                    <ol className="list-decimal list-inside space-y-1.5 text-xs text-[#26364A] dark:text-[#CBD5E1]">
+                    <ol className="list-decimal list-inside space-y-1.5 text-xs text-[#111318] dark:text-[#E2E5E8]">
                       {activeMeeting.agenda.map((item, idx) => (
                         <li key={idx}>{item}</li>
                       ))}
@@ -253,11 +253,11 @@ export const MeetingsPage: React.FC = () => {
                         value={newAgendaItem}
                         onChange={(e) => setNewAgendaItem(e.target.value)}
                         placeholder="Add agenda point..."
-                        className="flex-1 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-2.5 py-1.5 text-xs"
+                        className="flex-1 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-2.5 py-1.5 text-xs"
                       />
                       <button
                         type="submit"
-                        className="rounded-lg bg-[#245BDB] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4BB8]"
+                        className="rounded-lg bg-[#075B78] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#043B50]"
                       >
                         Add
                       </button>
@@ -265,8 +265,8 @@ export const MeetingsPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-3">
-                  <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 space-y-3">
+                  <h3 className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF]">
                     Meeting Minutes
                   </h3>
                   <textarea
@@ -275,13 +275,13 @@ export const MeetingsPage: React.FC = () => {
                     value={minutesDraft}
                     onChange={(e) => setMinutesDraft(e.target.value)}
                     placeholder="Record key decisions and pastoral coordination notes..."
-                    className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-2 text-xs read-only:opacity-75"
+                    className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-[#F5F6F7] dark:bg-[#111318] px-3 py-2 text-xs read-only:opacity-75"
                   />
                   {canEditActiveMeeting && (
                     <button
                       type="button"
                       onClick={() => updateMeeting(activeMeeting.id, { minutes: minutesDraft })}
-                      className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-3 py-1.5 text-xs font-semibold hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+                      className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-3 py-1.5 text-xs font-semibold hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20"
                     >
                       Save Minutes
                     </button>
@@ -290,16 +290,16 @@ export const MeetingsPage: React.FC = () => {
               </div>
 
               {/* Action Items */}
-              <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-3">
-                <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+              <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 space-y-3">
+                <h3 className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF]">
                   Meeting Action Items ({activeMeeting.actionItems.length})
                 </h3>
                 {activeMeeting.actionItems.length === 0 ? (
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                     No action items logged yet.
                   </p>
                 ) : (
-                  <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+                  <div className="divide-y divide-[#E2E5E8] dark:divide-[#2A303C]">
                     {activeMeeting.actionItems.map((ai) => (
                       <div key={ai.id} className="py-2.5 flex items-center justify-between gap-3">
                         <button
@@ -315,19 +315,19 @@ export const MeetingsPage: React.FC = () => {
                           className="flex items-center gap-2.5 text-left min-w-0 disabled:opacity-75"
                         >
                           {ai.completed ? (
-                            <CheckSquare className="w-4 h-4 text-[#16A36A] shrink-0" />
+                            <CheckSquare className="w-4 h-4 text-[#218653] shrink-0" />
                           ) : (
-                            <Square className="w-4 h-4 text-[#64748B] shrink-0" />
+                            <Square className="w-4 h-4 text-[#68727D] shrink-0" />
                           )}
                           <div className="min-w-0">
                             <p
                               className={`text-sm font-medium truncate ${
-                                ai.completed ? 'line-through text-[#64748B]' : ''
+                                ai.completed ? 'line-through text-[#68727D]' : ''
                               }`}
                             >
                               {ai.title}
                             </p>
-                            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                            <p className="text-xs text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
                               Owner: {getLeaderById(ai.ownerId)?.fullName || 'Unassigned'} · Due {ai.dueDate}
                             </p>
                           </div>
@@ -352,7 +352,7 @@ export const MeetingsPage: React.FC = () => {
                                 ),
                               });
                             }}
-                            className="shrink-0 text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline"
+                            className="shrink-0 text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline"
                           >
                             Convert to Task
                           </button>
@@ -364,7 +364,7 @@ export const MeetingsPage: React.FC = () => {
 
                 {canEditActiveMeeting && (
                   <form
-                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-[#DCE6F5] dark:border-[#27354D]"
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-[#E2E5E8] dark:border-[#2A303C]"
                     onSubmit={(e) => {
                       e.preventDefault();
                       if (!newActionTitle.trim()) return;
@@ -387,12 +387,12 @@ export const MeetingsPage: React.FC = () => {
                       value={newActionTitle}
                       onChange={(e) => setNewActionTitle(e.target.value)}
                       placeholder="New action item..."
-                      className="sm:col-span-5 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-2.5 py-1.5 text-xs"
+                      className="sm:col-span-5 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-2.5 py-1.5 text-xs"
                     />
                     <select
                       value={newActionOwner}
                       onChange={(e) => setNewActionOwner(e.target.value)}
-                      className="sm:col-span-3 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-2.5 py-1.5 text-xs"
+                      className="sm:col-span-3 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-2.5 py-1.5 text-xs"
                     >
                       {leaders.length === 0 ? (
                         <option value="">Unassigned</option>
@@ -408,11 +408,11 @@ export const MeetingsPage: React.FC = () => {
                       type="date"
                       value={newActionDue}
                       onChange={(e) => setNewActionDue(e.target.value)}
-                      className="sm:col-span-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-2 py-1.5 text-xs"
+                      className="sm:col-span-2 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-2 py-1.5 text-xs"
                     />
                     <button
                       type="submit"
-                      className="sm:col-span-2 rounded-lg bg-[#245BDB] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4BB8]"
+                      className="sm:col-span-2 rounded-lg bg-[#075B78] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#043B50]"
                     >
                       Add Item
                     </button>
@@ -435,14 +435,14 @@ export const MeetingsPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setCreateOpen(false)}
-              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-sm font-medium"
             >
               Cancel
             </button>
             <button
               type="submit"
               form="create-meeting-form"
-              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] text-white text-sm font-semibold hover:bg-[#1D4BB8]"
+              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#075B78] text-white text-sm font-semibold hover:bg-[#043B50]"
             >
               Schedule Meeting
             </button>
@@ -486,7 +486,7 @@ export const MeetingsPage: React.FC = () => {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Enter meeting title"
-              className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -496,7 +496,7 @@ export const MeetingsPage: React.FC = () => {
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
               />
             </div>
             <div>
@@ -505,7 +505,7 @@ export const MeetingsPage: React.FC = () => {
                 type="time"
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
-                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
               />
             </div>
             <div>
@@ -514,7 +514,7 @@ export const MeetingsPage: React.FC = () => {
                 type="time"
                 value={endTime}
                 onChange={(e) => setEndTime(e.target.value)}
-                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -524,7 +524,7 @@ export const MeetingsPage: React.FC = () => {
               value={venue}
               onChange={(e) => setVenue(e.target.value)}
               placeholder="Meeting venue"
-              className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
             />
           </div>
           <div>
@@ -534,7 +534,7 @@ export const MeetingsPage: React.FC = () => {
               value={desc}
               onChange={(e) => setDesc(e.target.value)}
               placeholder="Outline meeting objectives..."
-              className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
             />
           </div>
           <div>
@@ -544,7 +544,7 @@ export const MeetingsPage: React.FC = () => {
               value={agendaInput}
               onChange={(e) => setAgendaInput(e.target.value)}
               placeholder="Enter one agenda point per line..."
-              className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm"
             />
           </div>
         </form>

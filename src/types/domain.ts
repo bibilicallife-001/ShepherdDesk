@@ -237,8 +237,8 @@ export interface SessionRecoveryDiagnostics {
   directMembershipFallbackAttempted?: boolean;
   directMembershipFallbackStatus?: number;
   hasActiveChurchHint?: boolean;
-  projectId: string;
-  databaseId: string;
+  projectId?: string;
+  databaseId?: string;
 }
 
 export interface OnboardingSessionSnapshot {
@@ -555,6 +555,7 @@ export interface CalendarEvent {
   organizerUid?: string;
   relatedGroupId?: string;
   relatedServiceId?: string;
+  relatedMeetingId?: string;
   description: string;
   attendeeCount?: number;
   status?: 'Scheduled' | 'Completed' | 'Cancelled';

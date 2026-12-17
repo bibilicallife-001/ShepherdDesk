@@ -25,7 +25,9 @@ describe('Firestore Security Rules — Dirty Dozen Invariant Audit', () => {
 
   it('requires verified email on all mutating onboarding and church rules', () => {
     expect(rulesText).toContain('request.auth.token.email_verified == true');
-    const createBlocks = rulesText.match(/allow create:[\s\S]*?;/g) || [];
+    const createBlocks = (rulesText.match(/allow create:[\s\S]*?;/g) || []).filter(
+      (block) => block.trim() !== 'allow create: if false;'
+    );
     expect(createBlocks.length).toBeGreaterThanOrEqual(8);
     for (const block of createBlocks) {
       expect(block).toContain('isEmailVerified()');
@@ -98,36 +100,33 @@ describe('Firestore Security Rules — Dirty Dozen Invariant Audit', () => {
     }
   });
 
-  it('denies all direct client writes to appointments and delegations while protecting plan and service authority fields', () => {
-    expect(rulesText).toMatch(
-      /match \/appointments\/\{appointmentId\}[\s\S]*?allow create, update, delete: if false;/
-    );
-    expect(rulesText).toMatch(
-      /match \/delegations\/\{delegationId\}[\s\S]*?allow create, update, delete: if false;/
-    );
-    expect(rulesText).toMatch(
-      /match \/monthlyPlans\/\{planId\}[\s\S]*?allow create:[\s\S]*?isChurchOverseer\(churchId\)[\s\S]*?incoming\(\)\.delegatedWeeklyAuthority == false/
-    );
-    expect(rulesText).toMatch(
-      /match \/monthlyPlans\/\{planId\}[\s\S]*?allow update:[\s\S]*?!incoming\(\)\.diff\(existing\(\)\)\.affectedKeys\(\)\.hasAny\(\[[\s\S]*?'monthlyLeaderId'[\s\S]*?'delegatedWeeklyAuthority'[\s\S]*?'allowGuestAppointmentByMonthlyLeader'/
-    );
-    expect(rulesText).toMatch(
-      /match \/services\/\{serviceId\}[\s\S]*?allow update:[\s\S]*?!incoming\(\)\.diff\(existing\(\)\)\.affectedKeys\(\)\.hasAny\(\[[\s\S]*?'monthlyLeaderId'[\s\S]*?'weeklyLeaderId'[\s\S]*?'guestLeaderIds'[\s\S]*?'appointmentStatus'/
-    );
-    expect(rulesText).toMatch(
-      /match \/services\/\{serviceId\}[\s\S]*?existing\(\)\.weeklyLeaderUid == request\.auth\.uid/
-    );
+  it('denies all direct client writes to operational server-governed collections while preserving read isolation', () => {
+    for (const collectionMatch of [
+      /match \/appointments\/\{appointmentId\}[\s\S]*?allow create, update, delete: if false;/,
+      /match \/delegations\/\{delegationId\}[\s\S]*?allow create, update, delete: if false;/,
+      /match \/leaders\/\{leaderId\}[\s\S]*?allow create, update, delete: if false;/,
+      /match \/groups\/\{groupId\}[\s\S]*?allow create, update, delete: if false;/,
+      /match \/members\/\{membershipId\}[\s\S]*?allow create, update, delete: if false;/,
+      /match \/monthlyPlans\/\{planId\}[\s\S]*?allow create, update, delete: if false;/,
+      /match \/services\/\{serviceId\}[\s\S]*?allow create, update, delete: if false;/,
+      /match \/calendarEvents\/\{eventId\}[\s\S]*?allow create, update, delete: if false;/,
+      /match \/tasks\/\{taskId\}[\s\S]*?allow create, update, delete: if false;/,
+      /match \/meetings\/\{meetingId\}[\s\S]*?allow create, update, delete: if false;/,
+      /match \/reports\/\{reportId\}[\s\S]*?allow create, update, delete: if false;/,
+    ]) {
+      expect(rulesText).toMatch(collectionMatch);
+    }
   });
 
-  it('keeps auditLogs and activityFeed strictly append-only and restricts audit reads to Church Overseer', () => {
+  it('locks auditLogs, activityFeed, and reports against client writes and restricts sensitive reads', () => {
     expect(rulesText).toMatch(
-      /match \/auditLogs\/\{logId\}[\s\S]*?allow get:[\s\S]*?isChurchOverseer\(churchId\)[\s\S]*?allow update, delete: if false;/
+      /match \/auditLogs\/\{logId\}[\s\S]*?allow get:[\s\S]*?isChurchOverseer\(churchId\)[\s\S]*?allow create, update, delete: if false;/
     );
     expect(rulesText).toMatch(
-      /match \/activityFeed\/\{activityId\}[\s\S]*?allow update, delete: if false;/
+      /match \/activityFeed\/\{activityId\}[\s\S]*?allow create, update, delete: if false;/
     );
     expect(rulesText).toMatch(
-      /match \/reports\/\{reportId\}[\s\S]*?allow get:[\s\S]*?isSeniorLeadership\(churchId\)[\s\S]*?allow delete: if false;/
+      /match \/reports\/\{reportId\}[\s\S]*?allow get:[\s\S]*?isSeniorLeadership\(churchId\)[\s\S]*?allow create, update, delete: if false;/
     );
   });
 
@@ -150,7 +149,7 @@ describe('Firestore Security Rules — Dirty Dozen Invariant Audit', () => {
     expect(rulesText).toContain("'Cancelled'");
 
     // Overseer cannot be demoted via member updates and leaders cannot self-escalate to Overseer
-    expect(rulesText).toContain("existing().permanentPosition != 'Church Overseer'");
+    expect(rulesText).toContain("incoming().permanentPosition == existing().permanentPosition");
     expect(rulesText).toContain("incoming().permanentPosition != 'Church Overseer'");
 
     // Guest users cannot read directory, groups, plans, meetings, or delegations
@@ -159,14 +158,8 @@ describe('Firestore Security Rules — Dirty Dozen Invariant Audit', () => {
     expect(rulesText).toMatch(/match \/delegations\/\{delegationId\}[\s\S]*?allow get:[\s\S]*?isNonGuestMember\(churchId\)/);
   });
 
-  it('enforces Phase 7B.1 authority field locks on leaders, members, memberships, and services alongside Guest isolation', () => {
-    // Church Overseer cannot be deleted in leaders and directory updates cannot mutate authority fields
-    expect(rulesText).toMatch(
-      /match \/leaders\/\{leaderId\}[\s\S]*?allow delete:[\s\S]*?existing\(\)\.permanentPosition != 'Church Overseer'/
-    );
-    expect(rulesText).toMatch(
-      /match \/leaders\/\{leaderId\}[\s\S]*?allow update:[\s\S]*?incoming\(\)\.permanentPosition == existing\(\)\.permanentPosition[\s\S]*?incoming\(\)\.activeStatus == existing\(\)\.activeStatus[\s\S]*?incoming\(\)\.assignmentHistory == existing\(\)\.assignmentHistory/
-    );
+  it('enforces Phase 7B.1 and 7B.4 authority locks on members, memberships, and operational collections alongside Guest isolation', () => {
+    // Members & memberships lock permanentPosition and status from client mutations
     expect(rulesText).toMatch(
       /match \/members\/\{memberUid\}[\s\S]*?allow update:[\s\S]*?incoming\(\)\.permanentPosition == existing\(\)\.permanentPosition[\s\S]*?incoming\(\)\.status == existing\(\)\.status/
     );
@@ -176,21 +169,60 @@ describe('Firestore Security Rules — Dirty Dozen Invariant Audit', () => {
     expect(rulesText).toContain("(data.permanentPosition == 'Guest') == data.isGuest");
     expect(rulesText).toContain("data.permanentPosition != 'Church Overseer' || data.activeStatus == 'Active'");
 
-    // Services lock weekly/guest/appointmentStatus on create and block all authority fields on update
-    expect(rulesText).toContain("(!('weeklyLeaderUid' in incoming()) || incoming().weeklyLeaderUid == '')");
-    expect(rulesText).toContain("(!('guestLeaderUids' in incoming()) || incoming().guestLeaderUids.size() == 0)");
-    expect(rulesText).toContain("incoming().appointmentStatus == 'Unassigned'");
+    // Leaders, services, and tasks deny all direct client writes while maintaining Guest read equality filters
+    expect(rulesText).toMatch(/match \/leaders\/\{leaderId\}[\s\S]*?allow create, update, delete: if false;/);
+    expect(rulesText).toMatch(
+      /match \/services\/\{serviceId\}[\s\S]*?request\.auth\.uid in existing\(\)\.guestLeaderUids[\s\S]*?allow create, update, delete: if false;/
+    );
+    expect(rulesText).toMatch(
+      /match \/tasks\/\{taskId\}[\s\S]*?existing\(\)\.assigneeUid == request\.auth\.uid[\s\S]*?allow create, update, delete: if false;/
+    );
 
-    // Guests restricted to targeted announcements, own notifications, and denial-only audit logs
+    // Guests restricted to targeted announcements and own notifications
     expect(rulesText).toMatch(
       /match \/announcements\/\{announcementId\}[\s\S]*?request\.auth\.uid in existing\(\)\.targetLeaderUids/
     );
     expect(rulesText).toMatch(
-      /match \/notifications\/\{notificationId\}[\s\S]*?allow update:[\s\S]*?'recipientUid' in existing\(\) && existing\(\)\.recipientUid == request\.auth\.uid/
+      /match \/notifications\/\{notificationId\}[\s\S]*?allow update:[\s\S]*?'recipientUid' in existing\(\)\s*&&\s*existing\(\)\.recipientUid == request\.auth\.uid/
+    );
+  });
+
+  it('enforces Phase 7B.2 backend-only creation for notifications, activityFeed, and auditLogs', () => {
+    expect(rulesText).toMatch(
+      /match \/notifications\/\{notificationId\}[\s\S]*?allow create: if false;[\s\S]*?affectedKeys\(\)\.hasOnly\(\['isRead', 'status', 'updatedAt'\]\)[\s\S]*?allow delete: if false;/
     );
     expect(rulesText).toMatch(
-      /match \/auditLogs\/\{logId\}[\s\S]*?allow create:[\s\S]*?incoming\(\)\.action == 'AUTHORITY_ACTION_DENIED'/
+      /match \/activityFeed\/\{activityId\}[\s\S]*?allow create, update, delete: if false;/
     );
+    expect(rulesText).toMatch(
+      /match \/auditLogs\/\{logId\}[\s\S]*?allow get: if isValidId\(churchId\) && isValidId\(logId\) && isChurchOverseer\(churchId\);[\s\S]*?allow create, update, delete: if false;/
+    );
+  });
+
+  it('enforces Phase 7B.2 announcement audience restrictions and Guest Leader task read isolation', () => {
+    expect(rulesText).toContain('function isExecutiveAnnouncementAudience(audience)');
+    expect(rulesText).toMatch(
+      /match \/announcements\/\{announcementId\}[\s\S]*?allow create:[\s\S]*?\(!isExecutiveAnnouncementAudience\(incoming\(\)\.audience\) \|\| isSeniorLeadership\(churchId\)\)/
+    );
+    expect(rulesText).toMatch(
+      /match \/announcements\/\{announcementId\}[\s\S]*?allow update:[\s\S]*?\(!isExecutiveAnnouncementAudience\(incoming\(\)\.audience\) \|\| isSeniorLeadership\(churchId\)\)[\s\S]*?\(!isExecutiveAnnouncementAudience\(existing\(\)\.audience\) \|\| isSeniorLeadership\(churchId\)\)/
+    );
+
+    expect(rulesText).toMatch(
+      /match \/tasks\/\{taskId\}[\s\S]*?allow get:[\s\S]*?existing\(\)\.assigneeUid == request\.auth\.uid[\s\S]*?allow list:[\s\S]*?existing\(\)\.assigneeUid == request\.auth\.uid[\s\S]*?allow create, update, delete: if false;/
+    );
+  });
+
+  it('enforces Phase 7B.2 strict ISO date, 24-hour time, date-order, and 11-field report metric validation', () => {
+    expect(rulesText).toContain('function isValidIsoDate(val)');
+    expect(rulesText).toContain('function isValidOptionalIsoDate(val)');
+    expect(rulesText).toContain('function isValidTime24(val)');
+    expect(rulesText).toContain('data.validUntil >= data.validFrom');
+    expect(rulesText).toContain('data.startDate <= data.expiryDate');
+    expect(rulesText).toContain('data.expirationDate >= data.publishDate');
+    expect(rulesText).toContain('data.summaryMetrics.keys().hasAll([');
+    expect(rulesText).toContain('data.summaryMetrics.keys().hasOnly([');
+    expect(rulesText).toContain('data.summaryMetrics.serviceReadinessPct <= 100');
   });
 });
 

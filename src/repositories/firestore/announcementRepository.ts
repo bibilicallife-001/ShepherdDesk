@@ -1,9 +1,8 @@
-import { getDoc, writeBatch } from 'firebase/firestore';
+import { deleteDoc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { handleFirestoreError, OperationType } from '../../lib/firebase';
 import { Announcement } from '../../types/domain';
 import { AuditContext, IAnnouncementRepository, ListOptions, PagedResult, UnsubscribeFn } from '../interfaces';
 import {
-  appendAuditLogToBatch,
   assertChurchMatch,
   assertValidChurchId,
   assertValidRecordId,
@@ -52,27 +51,17 @@ export const firestoreAnnouncementRepository: IAnnouncementRepository = {
     try {
       const ref = churchDocRef(db, churchId, 'announcements', announcement.id);
       const snap = await getDoc(ref);
-      const batch = writeBatch(db);
       if (snap.exists()) {
-        batch.update(
+        await updateDoc(
           ref,
           sanitizeForUpdate(announcement as unknown as Record<string, unknown>, audit.actorUid)
         );
       } else {
-        batch.set(
+        await setDoc(
           ref,
           sanitizeForCreate(announcement as unknown as Record<string, unknown>, churchId, audit.actorUid)
         );
       }
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: audit.action,
-        actorUid: audit.actorUid,
-        targetCollection: 'announcements',
-        targetRecordId: announcement.id,
-        targetUid: audit.targetUid || announcement.authorUid || '',
-        summary: audit.summary,
-      });
-      await batch.commit();
       return { ...announcement, churchId };
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
@@ -87,17 +76,7 @@ export const firestoreAnnouncementRepository: IAnnouncementRepository = {
     const path = `churches/${churchId}/announcements/${announcementId}`;
 
     try {
-      const batch = writeBatch(db);
-      batch.delete(churchDocRef(db, churchId, 'announcements', announcementId));
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: 'ANNOUNCEMENT_DELETED',
-        actorUid,
-        targetCollection: 'announcements',
-        targetRecordId: announcementId,
-        targetUid: '',
-        summary: `Deleted announcement ${announcementId}.`,
-      });
-      await batch.commit();
+      await deleteDoc(churchDocRef(db, churchId, 'announcements', announcementId));
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, path);
     }

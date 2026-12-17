@@ -43,7 +43,7 @@ import {
 } from '../utils/permissions';
 
 const inputCls =
-  'w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-xs text-[#26364A] dark:text-[#F1F5F9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245BDB]';
+  'w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-xs text-[#111318] dark:text-[#FFFFFF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B78]';
 
 export const LeadershipPage: React.FC = () => {
   const {
@@ -215,9 +215,9 @@ export const LeadershipPage: React.FC = () => {
                   setTab('delegations');
                   setDelegateModalOpen(true);
                 }}
-                className="inline-flex items-center gap-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9] hover:border-[#245BDB] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-[#111318] dark:text-[#FFFFFF] hover:border-[#075B78] hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20 transition-colors whitespace-nowrap"
               >
-                <KeyRound className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+                <KeyRound className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
                 Delegate Authority
               </button>
             )}
@@ -225,7 +225,7 @@ export const LeadershipPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setQuickAction('add-leader')}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#1D4BB8] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#075B78] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#043B50] transition-colors whitespace-nowrap"
               >
                 <UserPlus className="w-4 h-4" />
                 Add Leader
@@ -237,7 +237,7 @@ export const LeadershipPage: React.FC = () => {
 
       {/* Segmented View Switch */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#EAF2FF] dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] self-start">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#EAF3F6] dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] self-start">
           {(
             [
               { id: 'directory', label: 'Directory' },
@@ -253,8 +253,8 @@ export const LeadershipPage: React.FC = () => {
               onClick={() => setTab(t.id)}
               className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                 tab === t.id
-                  ? 'bg-white dark:bg-[#245BDB] text-[#245BDB] dark:text-white shadow-sm'
-                  : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#26364A] dark:hover:text-white'
+                  ? 'bg-white dark:bg-[#075B78] text-[#075B78] dark:text-white shadow-sm'
+                  : 'text-[#68727D] dark:text-[#9BA3AE] hover:text-[#111318] dark:hover:text-white'
               }`}
             >
               {t.label}
@@ -265,20 +265,20 @@ export const LeadershipPage: React.FC = () => {
         {tab === 'directory' && (
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative flex-1 sm:w-64">
-              <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#68727D] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter by name or title..."
-                className="w-full rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] pl-9 pr-3 py-2 text-xs text-[#26364A] dark:text-[#F1F5F9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245BDB]"
+                className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23] pl-9 pr-3 py-2 text-xs text-[#111318] dark:text-[#FFFFFF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B78]"
               />
             </div>
             <select
               value={posFilter}
               onChange={(e) => setPosFilter(e.target.value)}
               aria-label="Filter by permanent position"
-              className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#182235] px-3 py-2 text-xs font-medium text-[#26364A] dark:text-[#F1F5F9]"
+              className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23] px-3 py-2 text-xs font-medium text-[#111318] dark:text-[#FFFFFF]"
             >
               <option value="ALL">All Positions</option>
               {Object.values(PermanentPosition).map((p) => (
@@ -324,56 +324,56 @@ export const LeadershipPage: React.FC = () => {
                     key={leader.id}
                     type="button"
                     onClick={() => setSelectedLeader(leader)}
-                    className="text-left rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 hover:border-[#245BDB] hover:bg-[#EAF2FF]/25 dark:hover:bg-[#245BDB]/10 transition-colors flex flex-col justify-between gap-4"
+                    className="text-left rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 hover:border-[#075B78] hover:bg-[#EAF3F6]/25 dark:hover:bg-[#075B78]/10 transition-colors flex flex-col justify-between gap-4"
                   >
                     <div>
                       <div className="flex items-start gap-3.5">
                         <Avatar name={leader.fullName} src={leader.avatarUrl} size="lg" />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                            <span className="text-[11px] font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                               {leader.permanentPosition}
                             </span>
                             <span
                               className={`text-[11px] font-medium ${
                                 leader.activeStatus === 'Active'
-                                  ? 'text-[#16A36A]'
+                                  ? 'text-[#218653]'
                                   : leader.activeStatus === 'Visiting'
-                                  ? 'text-[#E9A23B]'
-                                  : 'text-[#64748B] dark:text-[#94A3B8]'
+                                  ? 'text-[#D99521]'
+                                  : 'text-[#68727D] dark:text-[#9BA3AE]'
                               }`}
                             >
                               {leader.activeStatus}
                             </span>
                           </div>
-                          <h3 className="mt-0.5 font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                          <h3 className="mt-0.5 font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF] truncate">
                             {leader.fullName}
                           </h3>
-                          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate">
+                          <p className="text-xs text-[#68727D] dark:text-[#9BA3AE] truncate">
                             {leader.customPositionTitle || leader.guestOrganization || 'Ministry Leadership'}
                           </p>
                         </div>
                       </div>
 
-                      <div className="mt-4 pt-3.5 border-t border-[#DCE6F5] dark:border-[#27354D] space-y-1.5 text-xs text-[#26364A] dark:text-[#CBD5E1]">
+                      <div className="mt-4 pt-3.5 border-t border-[#E2E5E8] dark:border-[#2A303C] space-y-1.5 text-xs text-[#111318] dark:text-[#E2E5E8]">
                         <p className="truncate">
-                          <span className="text-[#64748B] dark:text-[#94A3B8]">Groups: </span>
+                          <span className="text-[#68727D] dark:text-[#9BA3AE]">Groups: </span>
                           {leaderGroups.length > 0 ? leaderGroups.join(' · ') : leader.isGuest ? 'Visiting Minister' : 'Unassigned'}
                         </p>
                         <p className="truncate">
-                          <span className="text-[#64748B] dark:text-[#94A3B8]">Reports to: </span>
+                          <span className="text-[#68727D] dark:text-[#9BA3AE]">Reports to: </span>
                           {manager ? manager.fullName : leader.isGuest ? 'Overseer Invitation' : 'Top-Level Oversight'}
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between text-xs pt-2 border-t border-[#DCE6F5] dark:border-[#27354D]">
-                      <span className="font-medium text-[#245BDB] dark:text-[#60A5FA] tabular-nums">
+                    <div className="flex items-center justify-between text-xs pt-2 border-t border-[#E2E5E8] dark:border-[#2A303C]">
+                      <span className="font-medium text-[#075B78] dark:text-[#4BA7C5] tabular-nums">
                         {activeAppts.length > 0
                           ? `${activeAppts.length} active appointment${activeAppts.length > 1 ? 's' : ''}`
                           : 'No temporary appointment'}
                       </span>
-                      <span className="text-[#64748B] dark:text-[#94A3B8]">View profile →</span>
+                      <span className="text-[#68727D] dark:text-[#9BA3AE]">View profile →</span>
                     </div>
                   </button>
                 );
@@ -387,17 +387,17 @@ export const LeadershipPage: React.FC = () => {
       {tab === 'hierarchy' && (
         <div className="space-y-6">
           {/* Canonical Six-Tier Permanent Structure */}
-          <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5">
+          <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
               <div>
-                <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                <h2 className="font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
                   Six-Tier Church Leadership Hierarchy
                 </h2>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                   Reporting lines organize ministry coordination and do not grant administrative privileges without explicit authority or delegation.
                 </p>
               </div>
-              <span className="text-[11px] font-semibold text-[#245BDB] dark:text-[#60A5FA] shrink-0">
+              <span className="text-[11px] font-semibold text-[#075B78] dark:text-[#E5C158] shrink-0">
                 Church Overseer Apex
               </span>
             </div>
@@ -412,22 +412,22 @@ export const LeadershipPage: React.FC = () => {
                     key={tier.level}
                     className={`rounded-lg border p-3.5 ${
                       tier.level === 1
-                        ? 'bg-[#EAF2FF]/60 dark:bg-[#245BDB]/15 border-[#245BDB]/30'
-                        : 'bg-[#F5F8FC] dark:bg-[#0F172A] border-[#DCE6F5] dark:border-[#27354D]'
+                        ? 'bg-[#EAF3F6]/70 dark:bg-[#075B78]/20 border-[#D4AF37]/60'
+                        : 'bg-[#F5F6F7] dark:bg-[#111318] border-[#E2E5E8] dark:border-[#2A303C]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-mono font-bold text-[#245BDB] dark:text-[#60A5FA]">
+                      <span className="font-mono font-bold text-[#075B78] dark:text-[#4BA7C5]">
                         Tier {tier.level}
                       </span>
-                      <span className="tabular-nums font-semibold text-[#64748B] dark:text-[#94A3B8]">
+                      <span className="tabular-nums font-semibold text-[#68727D] dark:text-[#9BA3AE]">
                         {count} assigned
                       </span>
                     </div>
-                    <p className="mt-1 font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                    <p className="mt-1 font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF]">
                       {tier.pluralTitle}
                     </p>
-                    <p className="mt-1 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                    <p className="mt-1 text-[11px] text-[#68727D] dark:text-[#9BA3AE]">
                       {tier.description}
                     </p>
                   </div>
@@ -445,10 +445,10 @@ export const LeadershipPage: React.FC = () => {
               onAction={capabilities.canCreateLeader ? () => setQuickAction('add-leader') : undefined}
             />
           ) : (
-            <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5">
+            <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5">
               <div className="flex items-center gap-2 mb-4">
-                <GitBranch className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
-                <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                <GitBranch className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
+                <h2 className="font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
                   Reporting Relationships ({activeChurch.shortName})
                 </h2>
               </div>
@@ -461,21 +461,21 @@ export const LeadershipPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setSelectedLeader(overseer)}
-                        className="w-full sm:w-auto flex items-center gap-3 rounded-xl bg-[#EAF2FF] dark:bg-[#245BDB]/20 border border-[#245BDB]/30 px-4 py-3 text-left hover:border-[#245BDB] transition-colors"
+                        className="w-full sm:w-auto flex items-center gap-3 rounded-xl bg-[#EAF3F6] dark:bg-[#075B78]/20 border border-[#075B78]/30 px-4 py-3 text-left hover:border-[#075B78] transition-colors"
                       >
                         <Avatar name={overseer.fullName} src={overseer.avatarUrl} size="md" />
                         <div>
-                          <p className="text-[11px] font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                          <p className="text-[11px] font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                             {overseer.permanentPosition}
                           </p>
-                          <p className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                          <p className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF]">
                             {overseer.fullName}
                           </p>
                         </div>
                       </button>
 
                       {directTier2.length > 0 && (
-                        <div className="pl-4 sm:pl-8 border-l border-[#DCE6F5] dark:border-[#27354D] space-y-4">
+                        <div className="pl-4 sm:pl-8 border-l border-[#E2E5E8] dark:border-[#2A303C] space-y-4">
                           {directTier2.map((tier2) => {
                             const directTier3 = hierarchyTree.getDirectReports(tier2.id);
                             return (
@@ -483,21 +483,21 @@ export const LeadershipPage: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => setSelectedLeader(tier2)}
-                                  className="flex items-center gap-3 rounded-xl bg-[#F5F8FC] dark:bg-[#0F172A] border border-[#DCE6F5] dark:border-[#27354D] px-4 py-2.5 text-left hover:border-[#245BDB] transition-colors"
+                                  className="flex items-center gap-3 rounded-xl bg-[#F5F6F7] dark:bg-[#111318] border border-[#E2E5E8] dark:border-[#2A303C] px-4 py-2.5 text-left hover:border-[#075B78] transition-colors"
                                 >
                                   <Avatar name={tier2.fullName} src={tier2.avatarUrl} size="sm" />
                                   <div>
-                                    <p className="text-[11px] font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                                    <p className="text-[11px] font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                                       {tier2.permanentPosition}
                                     </p>
-                                    <p className="text-sm font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+                                    <p className="text-sm font-semibold text-[#111318] dark:text-[#FFFFFF]">
                                       {tier2.fullName}
                                     </p>
                                   </div>
                                 </button>
 
                                 {directTier3.length > 0 && (
-                                  <div className="pl-4 sm:pl-8 border-l border-[#DCE6F5] dark:border-[#27354D] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                  <div className="pl-4 sm:pl-8 border-l border-[#E2E5E8] dark:border-[#2A303C] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                                     {directTier3.map((tier3) => {
                                       const tier4 = hierarchyTree.getDirectReports(tier3.id);
                                       return (
@@ -505,14 +505,14 @@ export const LeadershipPage: React.FC = () => {
                                           <button
                                             type="button"
                                             onClick={() => setSelectedLeader(tier3)}
-                                            className="w-full flex items-center gap-2.5 rounded-lg bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] px-3 py-2 text-left hover:border-[#245BDB]"
+                                            className="w-full flex items-center gap-2.5 rounded-lg bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] px-3 py-2 text-left hover:border-[#075B78]"
                                           >
                                             <Avatar name={tier3.fullName} src={tier3.avatarUrl} size="xs" />
                                             <div className="min-w-0">
-                                              <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">
+                                              <p className="text-[11px] text-[#68727D] dark:text-[#9BA3AE] truncate">
                                                 {tier3.permanentPosition}
                                               </p>
-                                              <p className="text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                                              <p className="text-xs font-semibold text-[#111318] dark:text-[#FFFFFF] truncate">
                                                 {tier3.fullName}
                                               </p>
                                             </div>
@@ -522,14 +522,14 @@ export const LeadershipPage: React.FC = () => {
                                               key={t4.id}
                                               type="button"
                                               onClick={() => setSelectedLeader(t4)}
-                                              className="ml-4 w-[calc(100%-1rem)] flex items-center gap-2 rounded-lg bg-[#F5F8FC] dark:bg-[#0F172A] border border-[#DCE6F5] dark:border-[#27354D] px-3 py-1.5 text-left hover:border-[#245BDB]"
+                                              className="ml-4 w-[calc(100%-1rem)] flex items-center gap-2 rounded-lg bg-[#F5F6F7] dark:bg-[#111318] border border-[#E2E5E8] dark:border-[#2A303C] px-3 py-1.5 text-left hover:border-[#075B78]"
                                             >
                                               <Avatar name={t4.fullName} size="xs" />
                                               <div className="min-w-0">
-                                                <p className="text-[10px] text-[#64748B] dark:text-[#94A3B8]">
+                                                <p className="text-[10px] text-[#68727D] dark:text-[#9BA3AE]">
                                                   {t4.permanentPosition}
                                                 </p>
-                                                <p className="text-xs font-medium text-[#26364A] dark:text-[#F1F5F9] truncate">
+                                                <p className="text-xs font-medium text-[#111318] dark:text-[#FFFFFF] truncate">
                                                   {t4.fullName}
                                                 </p>
                                               </div>
@@ -553,11 +553,11 @@ export const LeadershipPage: React.FC = () => {
           )}
 
           {hierarchyTree.guests.length > 0 && (
-            <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5">
-              <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+            <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5">
+              <h3 className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF]">
                 Visiting & Guest Leaders (Temporary Service Engagements)
               </h3>
-              <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <p className="mt-1 text-xs text-[#68727D] dark:text-[#9BA3AE]">
                 Guest leaders receive temporary service appointments without altering permanent church hierarchy.
               </p>
               <div className="mt-3 flex flex-wrap gap-3">
@@ -566,14 +566,14 @@ export const LeadershipPage: React.FC = () => {
                     key={g.id}
                     type="button"
                     onClick={() => setSelectedLeader(g)}
-                    className="flex items-center gap-2.5 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3.5 py-2 text-left hover:border-[#245BDB]"
+                    className="flex items-center gap-2.5 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-[#F5F6F7] dark:bg-[#111318] px-3.5 py-2 text-left hover:border-[#075B78]"
                   >
                     <Avatar name={g.fullName} size="sm" />
                     <div>
-                      <p className="text-xs font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+                      <p className="text-xs font-semibold text-[#111318] dark:text-[#FFFFFF]">
                         {g.fullName}
                       </p>
-                      <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                      <p className="text-[11px] text-[#68727D] dark:text-[#9BA3AE]">
                         {g.guestOrganization || 'Visiting Minister'}
                       </p>
                     </div>
@@ -588,12 +588,12 @@ export const LeadershipPage: React.FC = () => {
       {/* Tab 3: Delegations & Authority */}
       {tab === 'delegations' && (
         <div className="space-y-5">
-          <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+              <h2 className="font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
                 Scoped Authority Delegations
               </h2>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                 Every delegation specifies the delegator, delegatee, scope, validity window, and revocation state. Subdelegation is blocked unless approved by the Church Overseer.
               </p>
             </div>
@@ -606,7 +606,7 @@ export const LeadershipPage: React.FC = () => {
                   setScopeLabel(`${activeChurch.shortName} Operational Scope`);
                   setDelegateModalOpen(true);
                 }}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#1D4BB8] shrink-0"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#075B78] px-4 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-[#043B50] shrink-0"
               >
                 <Plus className="w-4 h-4" />
                 Create Delegation
@@ -637,28 +637,28 @@ export const LeadershipPage: React.FC = () => {
                 const liveStatus = getEffectiveDelegationStatus(del);
                 const statusColor =
                   liveStatus === 'Active'
-                    ? 'text-[#16A36A]'
+                    ? 'text-[#218653]'
                     : liveStatus === 'Expired'
-                    ? 'text-[#E9A23B]'
-                    : 'text-[#DC4545]';
+                    ? 'text-[#D99521]'
+                    : 'text-[#C74343]';
                 return (
                   <div
                     key={del.id}
-                    className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 flex flex-col justify-between gap-4"
+                    className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 flex flex-col justify-between gap-4"
                   >
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                        <span className="font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                           {del.scopeType} · {del.scopeLabel}
                         </span>
                         <span className={`font-semibold ${statusColor}`}>{liveStatus}</span>
                       </div>
 
                       <div>
-                        <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                        <h3 className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF]">
                           {del.delegateeName}
                         </h3>
-                        <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                        <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                           Delegated by {del.delegatorName}
                         </p>
                       </div>
@@ -671,7 +671,7 @@ export const LeadershipPage: React.FC = () => {
                           return (
                             <span
                               key={auth}
-                              className="rounded-md border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-2 py-1 text-[11px] font-medium text-[#26364A] dark:text-[#CBD5E1]"
+                              className="rounded-md border border-[#E2E5E8] dark:border-[#2A303C] bg-[#F5F6F7] dark:bg-[#111318] px-2 py-1 text-[11px] font-medium text-[#111318] dark:text-[#E2E5E8]"
                             >
                               {meta?.label || auth}
                             </span>
@@ -679,13 +679,13 @@ export const LeadershipPage: React.FC = () => {
                         })}
                       </div>
 
-                      <div className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums space-y-0.5 pt-1">
+                      <div className="text-xs text-[#68727D] dark:text-[#9BA3AE] tabular-nums space-y-0.5 pt-1">
                         <p>
                           Validity: {formatShortDate(del.startDate)} – {formatShortDate(del.expiryDate)}
                         </p>
                         <p>
                           Subdelegation:{' '}
-                          <strong className="text-[#26364A] dark:text-[#F1F5F9]">
+                          <strong className="text-[#111318] dark:text-[#FFFFFF]">
                             {del.overseerApprovedSubdelegation
                               ? 'Approved by Church Overseer'
                               : 'Blocked (Non-Transferable)'}
@@ -693,7 +693,7 @@ export const LeadershipPage: React.FC = () => {
                         </p>
                         {del.notes && <p className="pt-1 italic">{del.notes}</p>}
                         {del.revocationReason && (
-                          <p className="text-[#DC4545] pt-1">
+                          <p className="text-[#C74343] pt-1">
                             Revoked: {del.revocationReason}
                           </p>
                         )}
@@ -703,14 +703,14 @@ export const LeadershipPage: React.FC = () => {
                     {liveStatus === 'Active' &&
                       (capabilities.canRevokeDelegations ||
                         del.delegatorLeaderId === currentDemoLeader?.id) && (
-                        <div className="pt-3 border-t border-[#DCE6F5] dark:border-[#27354D] flex justify-end">
+                        <div className="pt-3 border-t border-[#E2E5E8] dark:border-[#2A303C] flex justify-end">
                           <button
                             type="button"
                             onClick={() => {
                               setRevokeReason('');
                               setRevokingDelegation(del);
                             }}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DC4545]/40 px-3 py-1.5 text-xs font-semibold text-[#DC4545] hover:bg-[#DC4545]/10"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#C74343]/40 px-3 py-1.5 text-xs font-semibold text-[#C74343] hover:bg-[#C74343]/10"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
                             Revoke Delegation
@@ -728,12 +728,12 @@ export const LeadershipPage: React.FC = () => {
       {/* Tab 4: Temporary Appointments Ledger */}
       {tab === 'appointments' && (
         <div className="space-y-5">
-          <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+              <h2 className="font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
                 Temporary Appointments Ledger
               </h2>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                 Monthly, Weekly, and Guest service appointments tracked with explicit validity windows and lifecycle states.
               </p>
             </div>
@@ -742,7 +742,7 @@ export const LeadershipPage: React.FC = () => {
                 aria-label="Filter appointments by type"
                 value={apptTypeFilter}
                 onChange={(e) => setApptTypeFilter(e.target.value)}
-                className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-1.5 text-xs font-medium"
+                className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-[#F5F6F7] dark:bg-[#111318] px-3 py-1.5 text-xs font-medium"
               >
                 <option value="ALL">All Types</option>
                 {Object.values(TemporaryAppointmentType).map((t) => (
@@ -755,7 +755,7 @@ export const LeadershipPage: React.FC = () => {
                 aria-label="Filter appointments by status"
                 value={apptStatusFilter}
                 onChange={(e) => setApptStatusFilter(e.target.value)}
-                className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-1.5 text-xs font-medium"
+                className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-[#F5F6F7] dark:bg-[#111318] px-3 py-1.5 text-xs font-medium"
               >
                 <option value="ALL">All Statuses</option>
                 <option value="Active">Active</option>
@@ -782,7 +782,7 @@ export const LeadershipPage: React.FC = () => {
               }
             />
           ) : (
-            <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+            <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] divide-y divide-[#E2E5E8] dark:divide-[#2A303C]">
               {filteredAppointments.map((appt) => {
                 const canManageAppt =
                   appt.status === 'Active' &&
@@ -791,12 +791,12 @@ export const LeadershipPage: React.FC = () => {
                       capabilities.canAppointWeeklyLeader));
                 const statusColor =
                   appt.status === 'Active'
-                    ? 'text-[#16A36A]'
+                    ? 'text-[#218653]'
                     : appt.status === 'Completed'
-                    ? 'text-[#245BDB] dark:text-[#60A5FA]'
+                    ? 'text-[#075B78] dark:text-[#4BA7C5]'
                     : appt.status === 'Cancelled' || appt.status === 'Revoked'
-                    ? 'text-[#DC4545]'
-                    : 'text-[#64748B] dark:text-[#94A3B8]';
+                    ? 'text-[#C74343]'
+                    : 'text-[#68727D] dark:text-[#9BA3AE]';
 
                 return (
                   <div
@@ -805,7 +805,7 @@ export const LeadershipPage: React.FC = () => {
                   >
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                        <span className="font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                           {appt.appointmentType}
                         </span>
                         <span aria-hidden="true">·</span>
@@ -813,26 +813,26 @@ export const LeadershipPage: React.FC = () => {
                         {appt.scopeLabel && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="text-[#64748B] dark:text-[#94A3B8]">
+                            <span className="text-[#68727D] dark:text-[#9BA3AE]">
                               {appt.scopeLabel}
                             </span>
                           </>
                         )}
                       </div>
-                      <p className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                      <p className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF]">
                         {appt.targetLeaderName}
                       </p>
-                      <p className="text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                      <p className="text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
                         Valid: {formatShortDate(appt.validFrom)}
                         {appt.validUntil ? ` – ${formatShortDate(appt.validUntil)}` : ''} · Appointed by {appt.appointedByName}
                       </p>
                       {appt.responsibilities && appt.responsibilities.length > 0 && (
-                        <p className="text-[#64748B] dark:text-[#94A3B8]">
+                        <p className="text-[#68727D] dark:text-[#9BA3AE]">
                           Duties: {appt.responsibilities.join(' · ')}
                         </p>
                       )}
                       {(appt.revocationReason || appt.cancellationReason) && (
-                        <p className="text-[#DC4545]">
+                        <p className="text-[#C74343]">
                           Note: {appt.cancellationReason || appt.revocationReason}
                         </p>
                       )}
@@ -849,9 +849,9 @@ export const LeadershipPage: React.FC = () => {
                               'Marked completed from Appointment Ledger'
                             )
                           }
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1.5 font-semibold hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-2.5 py-1.5 font-semibold hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5 text-[#16A36A]" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#218653]" />
                           Complete
                         </button>
                         <button
@@ -860,7 +860,7 @@ export const LeadershipPage: React.FC = () => {
                             setApptCancelReason('');
                             setRevokingAppt(appt);
                           }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#DC4545]/40 px-2.5 py-1.5 font-semibold text-[#DC4545] hover:bg-[#DC4545]/10"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#C74343]/40 px-2.5 py-1.5 font-semibold text-[#C74343] hover:bg-[#C74343]/10"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           Revoke / Cancel
@@ -878,16 +878,16 @@ export const LeadershipPage: React.FC = () => {
       {/* Tab 5: Authority & Permission Matrix */}
       {tab === 'positions' && (
         <div className="space-y-6">
-          <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5">
+          <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-[#245BDB] dark:text-[#60A5FA]" />
+                <ShieldCheck className="w-5 h-5 text-[#075B78] dark:text-[#4BA7C5]" />
                 <div>
-                  <h2 className="font-heading text-base font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                  <h2 className="font-heading text-base font-bold text-[#111318] dark:text-[#FFFFFF]">
                     Leadership Authority & Permission Matrix
                   </h2>
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                    Permanent hierarchy positions, temporary appointments, and Guest isolation enforced consistently across UI, API, and database rules.
+                  <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
+                    Permanent hierarchy positions, temporary appointments, and Guest access boundaries maintained consistently across your church workspace.
                   </p>
                 </div>
               </div>
@@ -895,7 +895,7 @@ export const LeadershipPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => navigate('settings')}
-                  className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline shrink-0"
+                  className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline shrink-0"
                 >
                   Configure Workspace Settings
                 </button>
@@ -904,7 +904,7 @@ export const LeadershipPage: React.FC = () => {
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#F5F8FC] dark:bg-[#0F172A] text-[#64748B] dark:text-[#94A3B8]">
+                <thead className="bg-[#F5F6F7] dark:bg-[#111318] text-[#68727D] dark:text-[#9BA3AE]">
                   <tr>
                     <th className="px-3.5 py-3 font-semibold">Role / Tier</th>
                     <th className="px-3.5 py-3 font-semibold">Type</th>
@@ -916,31 +916,31 @@ export const LeadershipPage: React.FC = () => {
                     <th className="px-3.5 py-3 font-semibold">Reports & Settings</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+                <tbody className="divide-y divide-[#E2E5E8] dark:divide-[#2A303C]">
                   {authorityMatrix.map((row) => (
                     <tr key={row.roleLabel} className="align-top">
-                      <td className="px-3.5 py-3 font-semibold text-[#26364A] dark:text-[#F1F5F9] whitespace-nowrap">
+                      <td className="px-3.5 py-3 font-semibold text-[#111318] dark:text-[#FFFFFF] whitespace-nowrap">
                         {row.roleLabel}
                       </td>
-                      <td className="px-3.5 py-3 text-[#245BDB] dark:text-[#60A5FA] font-medium whitespace-nowrap">
+                      <td className="px-3.5 py-3 text-[#075B78] dark:text-[#4BA7C5] font-medium whitespace-nowrap">
                         {row.tierType}
                       </td>
-                      <td className="px-3.5 py-3 text-[#64748B] dark:text-[#94A3B8]">
+                      <td className="px-3.5 py-3 text-[#68727D] dark:text-[#9BA3AE]">
                         {row.permanentLeadershipAdmin}
                       </td>
-                      <td className="px-3.5 py-3 text-[#64748B] dark:text-[#94A3B8]">
+                      <td className="px-3.5 py-3 text-[#68727D] dark:text-[#9BA3AE]">
                         {row.monthlyPlanning}
                       </td>
-                      <td className="px-3.5 py-3 text-[#64748B] dark:text-[#94A3B8]">
+                      <td className="px-3.5 py-3 text-[#68727D] dark:text-[#9BA3AE]">
                         {row.weeklyAppointments}
                       </td>
-                      <td className="px-3.5 py-3 text-[#64748B] dark:text-[#94A3B8]">
+                      <td className="px-3.5 py-3 text-[#68727D] dark:text-[#9BA3AE]">
                         {row.delegationRights}
                       </td>
-                      <td className="px-3.5 py-3 text-[#64748B] dark:text-[#94A3B8]">
+                      <td className="px-3.5 py-3 text-[#68727D] dark:text-[#9BA3AE]">
                         {row.groupsAndTasks}
                       </td>
-                      <td className="px-3.5 py-3 text-[#64748B] dark:text-[#94A3B8]">
+                      <td className="px-3.5 py-3 text-[#68727D] dark:text-[#9BA3AE]">
                         {row.reportsAndSettings}
                       </td>
                     </tr>
@@ -951,11 +951,11 @@ export const LeadershipPage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-3">
-              <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+            <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 space-y-3">
+              <h3 className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF]">
                 Your Current Effective Workspace Authority ({demoRole})
               </h3>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                 {capabilities.roleSummary}
               </p>
               <div className="grid grid-cols-2 gap-2 text-xs pt-1">
@@ -973,12 +973,12 @@ export const LeadershipPage: React.FC = () => {
                 ).map(([label, enabled]) => (
                   <div
                     key={label}
-                    className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-3 py-2 flex items-center justify-between gap-2"
+                    className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-3 py-2 flex items-center justify-between gap-2"
                   >
-                    <span className="text-[#26364A] dark:text-[#CBD5E1]">{label}</span>
+                    <span className="text-[#111318] dark:text-[#E2E5E8]">{label}</span>
                     <span
                       className={`font-semibold ${
-                        enabled ? 'text-[#16A36A]' : 'text-[#64748B] dark:text-[#94A3B8]'
+                        enabled ? 'text-[#218653]' : 'text-[#68727D] dark:text-[#9BA3AE]'
                       }`}
                     >
                       {enabled ? 'Granted' : 'Restricted'}
@@ -988,22 +988,22 @@ export const LeadershipPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-3">
+            <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 space-y-3">
               <div className="flex items-center gap-2">
-                <History className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
-                <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                <History className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
+                <h3 className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF]">
                   Separation of Roles & Temporary Appointments
                 </h3>
               </div>
-              <div className="space-y-2.5 text-xs leading-relaxed text-[#64748B] dark:text-[#94A3B8]">
+              <div className="space-y-2.5 text-xs leading-relaxed text-[#68727D] dark:text-[#9BA3AE]">
                 <p>
-                  <strong className="text-[#26364A] dark:text-[#F1F5F9]">Permanent Leadership Positions</strong> establish durable church governance across the six tiers led by the Church Overseer.
+                  <strong className="text-[#111318] dark:text-[#FFFFFF]">Permanent Leadership Positions</strong> establish durable church governance across the six tiers led by the Church Overseer.
                 </p>
                 <p>
-                  <strong className="text-[#26364A] dark:text-[#F1F5F9]">Temporary Service Appointments</strong> designate Monthly Service Leaders, Weekly Service Leaders, and Guest Leaders for specific dates without altering permanent hierarchy tiers.
+                  <strong className="text-[#111318] dark:text-[#FFFFFF]">Temporary Service Appointments</strong> designate Monthly Service Leaders, Weekly Service Leaders, and Guest Leaders for specific dates without altering permanent hierarchy tiers.
                 </p>
                 <p>
-                  <strong className="text-[#26364A] dark:text-[#F1F5F9]">Scoped Delegations</strong> grant time-bound, revocable authority without allowing unauthorized subdelegation.
+                  <strong className="text-[#111318] dark:text-[#FFFFFF]">Scoped Delegations</strong> grant time-bound, revocable authority without allowing unauthorized subdelegation.
                 </p>
               </div>
             </div>
@@ -1027,11 +1027,11 @@ export const LeadershipPage: React.FC = () => {
       >
         {selectedLeader && (
           <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4 pb-5 border-b border-[#DCE6F5] dark:border-[#27354D]">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4 pb-5 border-b border-[#E2E5E8] dark:border-[#2A303C]">
               <Avatar name={selectedLeader.fullName} src={selectedLeader.avatarUrl} size="xl" />
               <div className="flex-1 min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
-                  <span className="font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[#68727D] dark:text-[#9BA3AE]">
+                  <span className="font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                     {selectedLeader.permanentPosition}
                   </span>
                   <span aria-hidden="true">·</span>
@@ -1040,18 +1040,18 @@ export const LeadershipPage: React.FC = () => {
                   <span className="tabular-nums">Joined {formatShortDate(selectedLeader.joinedDate)}</span>
                 </div>
                 {selectedLeader.bio && (
-                  <p className="text-sm text-[#26364A] dark:text-[#CBD5E1]">
+                  <p className="text-sm text-[#111318] dark:text-[#E2E5E8]">
                     {selectedLeader.bio}
                   </p>
                 )}
-                <div className="flex flex-wrap gap-4 pt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                <div className="flex flex-wrap gap-4 pt-1 text-xs text-[#68727D] dark:text-[#9BA3AE]">
                   <span className="inline-flex items-center gap-1.5">
-                    <Mail className="w-3.5 h-3.5 text-[#245BDB] dark:text-[#60A5FA]" />
+                    <Mail className="w-3.5 h-3.5 text-[#075B78] dark:text-[#4BA7C5]" />
                     {selectedLeader.email}
                   </span>
                   {selectedLeader.phone && (
                     <span className="inline-flex items-center gap-1.5 tabular-nums">
-                      <Phone className="w-3.5 h-3.5 text-[#245BDB] dark:text-[#60A5FA]" />
+                      <Phone className="w-3.5 h-3.5 text-[#075B78] dark:text-[#4BA7C5]" />
                       {selectedLeader.phone}
                     </span>
                   )}
@@ -1067,7 +1067,7 @@ export const LeadershipPage: React.FC = () => {
                     updateLeader(selectedLeader.id, { activeStatus: nextStatus });
                     setSelectedLeader({ ...selectedLeader, activeStatus: nextStatus });
                   }}
-                  className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-[#F5F8FC] dark:bg-[#0F172A] px-3 py-1.5 text-xs font-semibold"
+                  className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-[#F5F6F7] dark:bg-[#111318] px-3 py-1.5 text-xs font-semibold"
                 >
                   <option value="Active">Active</option>
                   <option value="On Leave">On Leave</option>
@@ -1078,16 +1078,16 @@ export const LeadershipPage: React.FC = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
-                <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9] mb-2">
+                <h3 className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF] mb-2">
                   Core Responsibilities
                 </h3>
-                <ul className="space-y-1.5 text-xs text-[#64748B] dark:text-[#94A3B8] list-disc list-inside">
+                <ul className="space-y-1.5 text-xs text-[#68727D] dark:text-[#9BA3AE] list-disc list-inside">
                   {selectedLeader.responsibilities.map((r, i) => (
                     <li key={i}>{r}</li>
                   ))}
                 </ul>
 
-                <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9] mt-5 mb-2">
+                <h3 className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF] mt-5 mb-2">
                   Church Groups & Ministries
                 </h3>
                 <div className="flex flex-wrap gap-2">
@@ -1106,7 +1106,7 @@ export const LeadershipPage: React.FC = () => {
                           setSelectedLeader(null);
                           navigate('groups', g.id);
                         }}
-                        className="rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-2.5 py-1.5 text-xs font-medium hover:border-[#245BDB] hover:bg-[#EAF2FF] dark:hover:bg-[#245BDB]/20"
+                        className="rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-2.5 py-1.5 text-xs font-medium hover:border-[#075B78] hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20"
                       >
                         {g.name}
                         {g.leaderId === selectedLeader.id ? ' (Leader)' : ''}
@@ -1118,7 +1118,7 @@ export const LeadershipPage: React.FC = () => {
                       g.assistantLeaderId === selectedLeader.id ||
                       g.memberIds.includes(selectedLeader.id)
                   ).length === 0 && (
-                    <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    <span className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                       No group memberships recorded.
                     </span>
                   )}
@@ -1126,17 +1126,17 @@ export const LeadershipPage: React.FC = () => {
               </div>
 
               <div>
-                <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9] mb-2">
+                <h3 className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF] mb-2">
                   Upcoming Appointments & Assigned Tasks
                 </h3>
                 <div className="space-y-2">
                   {getLeaderActiveAppointments(selectedLeader.id).map((a, idx) => (
                     <div
                       key={idx}
-                      className="rounded-lg bg-[#EAF2FF] dark:bg-[#245BDB]/20 px-3 py-2 text-xs"
+                      className="rounded-lg bg-[#EAF3F6] dark:bg-[#075B78]/20 px-3 py-2 text-xs"
                     >
-                      <p className="font-semibold text-[#245BDB] dark:text-[#60A5FA]">{a.label}</p>
-                      <p className="text-[#64748B] dark:text-[#94A3B8] tabular-nums">{a.period}</p>
+                      <p className="font-semibold text-[#075B78] dark:text-[#4BA7C5]">{a.label}</p>
+                      <p className="text-[#68727D] dark:text-[#9BA3AE] tabular-nums">{a.period}</p>
                     </div>
                   ))}
                   {tasks
@@ -1150,19 +1150,19 @@ export const LeadershipPage: React.FC = () => {
                           setSelectedLeader(null);
                           navigate('tasks', t.id);
                         }}
-                        className="w-full text-left rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-3 py-2 text-xs hover:border-[#245BDB]"
+                        className="w-full text-left rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-3 py-2 text-xs hover:border-[#075B78]"
                       >
-                        <p className="font-semibold text-[#26364A] dark:text-[#F1F5F9] truncate">
+                        <p className="font-semibold text-[#111318] dark:text-[#FFFFFF] truncate">
                           {t.title}
                         </p>
-                        <p className="text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                        <p className="text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
                           {t.status} · Due {t.deadline}
                         </p>
                       </button>
                     ))}
                   {getLeaderActiveAppointments(selectedLeader.id).length === 0 &&
                     tasks.filter((t) => t.assigneeId === selectedLeader.id).length === 0 && (
-                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                      <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                         No upcoming appointments or tasks assigned yet.
                       </p>
                     )}
@@ -1172,20 +1172,20 @@ export const LeadershipPage: React.FC = () => {
 
             {/* Overseer Permanent Hierarchy Assignment Controls */}
             {capabilities.canEditChurchSettings && (
-              <div className="rounded-xl bg-[#F5F8FC] dark:bg-[#0F172A] border border-[#DCE6F5] dark:border-[#27354D] p-4 space-y-3">
+              <div className="rounded-xl bg-[#F5F6F7] dark:bg-[#111318] border border-[#E2E5E8] dark:border-[#2A303C] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9]">
+                  <h3 className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF]">
                     Permanent Hierarchy & Reporting Line
                   </h3>
-                  <span className="text-[11px] font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                  <span className="text-[11px] font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                     Overseer Governance
                   </span>
                 </div>
                 {editPosError && (
-                  <p className="text-xs font-semibold text-[#DC4545]">{editPosError}</p>
+                  <p className="text-xs font-semibold text-[#C74343]">{editPosError}</p>
                 )}
                 {selectedLeader.permanentPosition === PermanentPosition.ChurchOverseer ? (
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                     The Church Overseer holds Tier 1 apex authority and cannot be demoted or placed beneath another role.
                   </p>
                 ) : (
@@ -1248,7 +1248,7 @@ export const LeadershipPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setConfirmPosChangeOpen(true)}
-                      className="rounded-lg bg-[#245BDB] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4BB8]"
+                      className="rounded-lg bg-[#075B78] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#043B50]"
                     >
                       Save Hierarchy Assignment
                     </button>
@@ -1258,30 +1258,30 @@ export const LeadershipPage: React.FC = () => {
             )}
 
             {/* Assignment History */}
-            <div className="pt-4 border-t border-[#DCE6F5] dark:border-[#27354D]">
-              <h3 className="font-heading text-sm font-bold text-[#26364A] dark:text-[#F1F5F9] mb-2.5 flex items-center gap-2">
-                <Briefcase className="w-4 h-4 text-[#245BDB] dark:text-[#60A5FA]" />
+            <div className="pt-4 border-t border-[#E2E5E8] dark:border-[#2A303C]">
+              <h3 className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF] mb-2.5 flex items-center gap-2">
+                <Briefcase className="w-4 h-4 text-[#075B78] dark:text-[#4BA7C5]" />
                 Assignment & Appointment History
               </h3>
               {selectedLeader.assignmentHistory.length === 0 ? (
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                   No historical appointments logged yet.
                 </p>
               ) : (
-                <div className="divide-y divide-[#DCE6F5] dark:divide-[#27354D]">
+                <div className="divide-y divide-[#E2E5E8] dark:divide-[#2A303C]">
                   {selectedLeader.assignmentHistory.map((h) => (
                     <div key={h.id} className="py-2 flex items-center justify-between gap-4 text-xs">
                       <div>
-                        <p className="font-semibold text-[#26364A] dark:text-[#F1F5F9]">
+                        <p className="font-semibold text-[#111318] dark:text-[#FFFFFF]">
                           {h.title}
                         </p>
-                        <p className="text-[#64748B] dark:text-[#94A3B8]">
+                        <p className="text-[#68727D] dark:text-[#9BA3AE]">
                           {h.type} · Appointed by {h.appointedByName}
                         </p>
                       </div>
                       <div className="text-right tabular-nums shrink-0">
-                        <p className="font-medium text-[#245BDB] dark:text-[#60A5FA]">{h.status}</p>
-                        <p className="text-[#64748B] dark:text-[#94A3B8]">{h.periodLabel}</p>
+                        <p className="font-medium text-[#075B78] dark:text-[#4BA7C5]">{h.status}</p>
+                        <p className="text-[#68727D] dark:text-[#9BA3AE]">{h.periodLabel}</p>
                       </div>
                     </div>
                   ))}
@@ -1310,14 +1310,14 @@ export const LeadershipPage: React.FC = () => {
                 setDelegationError('');
                 setDelegateModalOpen(false);
               }}
-              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-sm font-medium"
             >
               Cancel
             </button>
             <button
               type="submit"
               form="create-delegation-form"
-              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#245BDB] text-white text-sm font-semibold hover:bg-[#1D4BB8]"
+              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#075B78] text-white text-sm font-semibold hover:bg-[#043B50]"
             >
               Grant Delegation
             </button>
@@ -1325,7 +1325,7 @@ export const LeadershipPage: React.FC = () => {
         }
       >
         {eligibleDelegatees.length === 0 ? (
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+          <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
             Add at least one permanent leader before creating a delegation record.
           </p>
         ) : (
@@ -1362,7 +1362,7 @@ export const LeadershipPage: React.FC = () => {
             }}
           >
             {delegationError && (
-              <p className="text-xs font-semibold text-[#DC4545]">{delegationError}</p>
+              <p className="text-xs font-semibold text-[#C74343]">{delegationError}</p>
             )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -1487,7 +1487,7 @@ export const LeadershipPage: React.FC = () => {
                   return (
                     <label
                       key={item.authority}
-                      className="flex items-start gap-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] p-2.5 text-xs cursor-pointer hover:bg-[#F5F8FC] dark:hover:bg-[#0F172A]"
+                      className="flex items-start gap-2 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] p-2.5 text-xs cursor-pointer hover:bg-[#F5F6F7] dark:hover:bg-[#111318]"
                     >
                       <input
                         type="checkbox"
@@ -1501,13 +1501,13 @@ export const LeadershipPage: React.FC = () => {
                             );
                           }
                         }}
-                        className="mt-0.5 rounded border-[#DCE6F5] text-[#245BDB]"
+                        className="mt-0.5 rounded border-[#E2E5E8] text-[#075B78]"
                       />
                       <span>
-                        <strong className="block text-[#26364A] dark:text-[#F1F5F9]">
+                        <strong className="block text-[#111318] dark:text-[#FFFFFF]">
                           {item.label}
                         </strong>
-                        <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                        <span className="text-[11px] text-[#68727D] dark:text-[#9BA3AE]">
                           {item.description}
                         </span>
                       </span>
@@ -1539,20 +1539,20 @@ export const LeadershipPage: React.FC = () => {
             </div>
 
             {capabilities.canEditChurchSettings ? (
-              <label className="flex items-start gap-2 rounded-lg bg-[#EAF2FF]/60 dark:bg-[#245BDB]/15 border border-[#245BDB]/20 p-3 text-xs">
+              <label className="flex items-start gap-2 rounded-lg bg-[#EAF3F6]/60 dark:bg-[#075B78]/15 border border-[#075B78]/20 p-3 text-xs">
                 <input
                   type="checkbox"
                   checked={allowSubdelegate}
                   onChange={(e) => setAllowSubdelegate(e.target.checked)}
-                  className="mt-0.5 rounded border-[#DCE6F5] text-[#245BDB]"
+                  className="mt-0.5 rounded border-[#E2E5E8] text-[#075B78]"
                 />
                 <span>
                   <strong>Approve Subdelegation (Overseer Exception)</strong> — By default, delegated leaders cannot pass authority further. Check only when explicitly permitting re-delegation.
                 </span>
               </label>
             ) : (
-              <div className="flex items-center gap-2 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                <AlertTriangle className="w-3.5 h-3.5 text-[#E9A23B] shrink-0" />
+              <div className="flex items-center gap-2 text-[11px] text-[#68727D] dark:text-[#9BA3AE]">
+                <AlertTriangle className="w-3.5 h-3.5 text-[#D99521] shrink-0" />
                 <span>Subdelegation is disabled by policy unless approved by the Church Overseer.</span>
               </div>
             )}
@@ -1586,7 +1586,7 @@ export const LeadershipPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setRevokingDelegation(null)}
-              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-sm font-medium"
             >
               Cancel
             </button>
@@ -1601,7 +1601,7 @@ export const LeadershipPage: React.FC = () => {
                   setRevokingDelegation(null);
                 }
               }}
-              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#DC4545] text-white text-sm font-semibold hover:bg-[#B91C1C]"
+              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#C74343] text-white text-sm font-semibold hover:bg-[#B91C1C]"
             >
               Revoke Immediately
             </button>
@@ -1609,7 +1609,7 @@ export const LeadershipPage: React.FC = () => {
         }
       >
         <div className="space-y-3">
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+          <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
             Revoking takes effect immediately and removes delegated capabilities across the church workspace.
           </p>
           <div>
@@ -1640,7 +1640,7 @@ export const LeadershipPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setRevokingAppt(null)}
-              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-sm font-medium"
+              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-sm font-medium"
             >
               Close
             </button>
@@ -1656,7 +1656,7 @@ export const LeadershipPage: React.FC = () => {
                   setRevokingAppt(null);
                 }
               }}
-              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#E9A23B]/50 text-[#E9A23B] text-sm font-semibold hover:bg-[#E9A23B]/10"
+              className="px-4 py-2 min-h-[40px] rounded-lg border border-[#D99521]/50 text-[#D99521] text-sm font-semibold hover:bg-[#D99521]/10"
             >
               Cancel
             </button>
@@ -1672,7 +1672,7 @@ export const LeadershipPage: React.FC = () => {
                   setRevokingAppt(null);
                 }
               }}
-              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#DC4545] text-white text-sm font-semibold hover:bg-[#B91C1C]"
+              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#C74343] text-white text-sm font-semibold hover:bg-[#B91C1C]"
             >
               Revoke
             </button>
@@ -1680,7 +1680,7 @@ export const LeadershipPage: React.FC = () => {
         }
       >
         <div className="space-y-3">
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+          <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
             Revoking or cancelling ends this temporary appointment immediately without modifying permanent church hierarchy positions.
           </p>
           <div>

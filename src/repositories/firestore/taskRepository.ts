@@ -1,9 +1,8 @@
-import { getDoc, writeBatch } from 'firebase/firestore';
+import { deleteDoc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { handleFirestoreError, OperationType } from '../../lib/firebase';
 import { MinistryTask } from '../../types/domain';
 import { AuditContext, ITaskRepository, ListOptions, PagedResult, UnsubscribeFn } from '../interfaces';
 import {
-  appendAuditLogToBatch,
   assertChurchMatch,
   assertValidChurchId,
   assertValidRecordId,
@@ -48,21 +47,11 @@ export const firestoreTaskRepository: ITaskRepository = {
     try {
       const ref = churchDocRef(db, churchId, 'tasks', task.id);
       const snap = await getDoc(ref);
-      const batch = writeBatch(db);
       if (snap.exists()) {
-        batch.update(ref, sanitizeForUpdate(task as unknown as Record<string, unknown>, audit.actorUid));
+        await updateDoc(ref, sanitizeForUpdate(task as unknown as Record<string, unknown>, audit.actorUid));
       } else {
-        batch.set(ref, sanitizeForCreate(task as unknown as Record<string, unknown>, churchId, audit.actorUid));
+        await setDoc(ref, sanitizeForCreate(task as unknown as Record<string, unknown>, churchId, audit.actorUid));
       }
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: audit.action,
-        actorUid: audit.actorUid,
-        targetCollection: 'tasks',
-        targetRecordId: task.id,
-        targetUid: audit.targetUid || task.assigneeUid || '',
-        summary: audit.summary,
-      });
-      await batch.commit();
       return { ...task, churchId };
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
@@ -77,17 +66,7 @@ export const firestoreTaskRepository: ITaskRepository = {
     const path = `churches/${churchId}/tasks/${taskId}`;
 
     try {
-      const batch = writeBatch(db);
-      batch.delete(churchDocRef(db, churchId, 'tasks', taskId));
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: 'TASK_DELETED',
-        actorUid,
-        targetCollection: 'tasks',
-        targetRecordId: taskId,
-        targetUid: '',
-        summary: `Deleted task ${taskId}.`,
-      });
-      await batch.commit();
+      await deleteDoc(churchDocRef(db, churchId, 'tasks', taskId));
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, path);
     }

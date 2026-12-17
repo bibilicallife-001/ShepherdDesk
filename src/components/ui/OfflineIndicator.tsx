@@ -10,10 +10,10 @@ export const OfflineIndicator: React.FC = () => {
   return (
     <div
       role="status"
-      className="fixed bottom-20 lg:bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg bg-[#E9A23B] px-3.5 py-2 text-xs font-semibold text-white shadow-md"
+      className="fixed bottom-20 lg:bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg bg-[#D99521] px-3.5 py-2 text-xs font-semibold text-white shadow-md"
     >
       <WifiOff className="w-4 h-4 shrink-0" />
-      <span>Offline Mode — Displaying cached workspace data</span>
+      <span>Offline — Showing saved records</span>
     </div>
   );
 };

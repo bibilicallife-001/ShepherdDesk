@@ -12,9 +12,9 @@ import { getCountryByIsoCode, getSuggestedTimezoneForCountry } from '../utils/lo
 import {
   combineInternationalPhone,
   joinChurchRequestSchema,
-  onboardingSubmissionSchema,
   VALID_ID_REGEX,
 } from '../utils/validation';
+import { onboardingSubmissionSchema } from '../utils/onboardingValidation';
 import {
   getAdminAuth,
   getAdminFirestore,
@@ -23,6 +23,7 @@ import {
 } from './firebaseAdmin';
 
 const EXPECTED_PROJECT_ID = 'shepherddesk-ae14a';
+const EXPECTED_DATABASE_ID = '(default)';
 
 export interface VerifiedCaller {
   uid: string;
@@ -50,8 +51,12 @@ export class OnboardingApiError extends Error {
 }
 
 function buildDiagnostics(
-  partial: Omit<SessionRecoveryDiagnostics, 'projectId' | 'databaseId'>
+  partial: Omit<SessionRecoveryDiagnostics, 'projectId' | 'databaseId'>,
+  includeServerIds = false
 ): SessionRecoveryDiagnostics {
+  if (!includeServerIds) {
+    return { ...partial };
+  }
   return {
     ...partial,
     projectId: getFirebaseProjectId(),
@@ -88,13 +93,64 @@ function isTransientDatabaseError(error: unknown): boolean {
   );
 }
 
-function assertExpectedServerProject(): void {
-  const projectId = getFirebaseProjectId();
-  if (projectId !== EXPECTED_PROJECT_ID) {
+export function assertExpectedServerProject(): void {
+  const rawFirebaseConfig = process.env.FIREBASE_CONFIG?.trim();
+  if (rawFirebaseConfig && (rawFirebaseConfig.startsWith('{') || !rawFirebaseConfig.endsWith('.json'))) {
+    try {
+      const parsed = JSON.parse(rawFirebaseConfig) as { projectId?: unknown };
+      if (typeof parsed.projectId === 'string' && parsed.projectId.trim() && parsed.projectId.trim() !== EXPECTED_PROJECT_ID) {
+        console.error('[Config] FIREBASE_CONFIG projectId mismatch detected on server.');
+        throw new OnboardingApiError(
+          500,
+          'FIREBASE_CONFIG_ERROR',
+          'Workspace service configuration is invalid. Contact your system administrator.'
+        );
+      }
+    } catch (err) {
+      if (err instanceof OnboardingApiError) throw err;
+      console.error('[Config] Malformed FIREBASE_CONFIG JSON detected on server.');
+      throw new OnboardingApiError(
+        500,
+        'FIREBASE_CONFIG_ERROR',
+        'Workspace service configuration is invalid. Contact your system administrator.'
+      );
+    }
+  }
+
+  const candidateVars = [
+    process.env.FIREBASE_PROJECT_ID?.trim(),
+    process.env.GCLOUD_PROJECT?.trim(),
+    process.env.GOOGLE_CLOUD_PROJECT?.trim(),
+  ].filter((v): v is string => Boolean(v));
+
+  if (process.env.FUNCTION_TARGET && candidateVars.length === 0 && !rawFirebaseConfig) {
+    console.error('[Config] Missing server Firebase project configuration in Cloud Functions runtime.');
     throw new OnboardingApiError(
       500,
       'FIREBASE_CONFIG_ERROR',
-      `Workspace project configuration mismatch (${projectId}). Contact your system administrator.`
+      'Workspace service configuration is invalid. Contact your system administrator.'
+    );
+  }
+
+  for (const candidate of candidateVars) {
+    if (candidate !== EXPECTED_PROJECT_ID) {
+      console.error('[Config] Conflicting server Firebase project variable detected.');
+      throw new OnboardingApiError(
+        500,
+        'FIREBASE_CONFIG_ERROR',
+        'Workspace service configuration is invalid. Contact your system administrator.'
+      );
+    }
+  }
+
+  const projectId = getFirebaseProjectId();
+  const databaseId = getFirestoreDatabaseId();
+  if (projectId !== EXPECTED_PROJECT_ID || databaseId !== EXPECTED_DATABASE_ID) {
+    console.error('[Config] Server Firebase project or database mismatch detected.');
+    throw new OnboardingApiError(
+      500,
+      'FIREBASE_CONFIG_ERROR',
+      'Workspace service configuration is invalid. Contact your system administrator.'
     );
   }
 }
@@ -122,11 +178,11 @@ export async function authenticateRequest(req: Request): Promise<{
   }
 
   const rawToken = authHeader.slice('Bearer '.length).trim();
-  if (!rawToken) {
+  if (!rawToken || rawToken.length > 8192) {
     throw new OnboardingApiError(
       401,
       'UNAUTHENTICATED',
-      'Authentication token is empty. Please sign in again.',
+      'Authentication token is empty or invalid. Please sign in again.',
       buildDiagnostics({
         code: 'UNAUTHENTICATED',
         httpStatus: 401,
@@ -139,16 +195,36 @@ export async function authenticateRequest(req: Request): Promise<{
 
   try {
     const decoded = await getAdminAuth().verifyIdToken(rawToken);
+    const uid = typeof decoded?.uid === 'string' ? decoded.uid.trim() : '';
+    const sub = typeof decoded?.sub === 'string' ? decoded.sub.trim() : '';
+    if (!uid || (sub && sub !== uid)) {
+      throw new OnboardingApiError(
+        401,
+        'INVALID_TOKEN',
+        'Your session token is invalid. Please sign in again.',
+        buildDiagnostics({
+          code: 'INVALID_TOKEN',
+          httpStatus: 401,
+          denialCategory: 'auth-token',
+          authSource: 'token-verification',
+          adminIamDenied: false,
+        })
+      );
+    }
+
     return {
       caller: {
-        uid: decoded.uid,
-        email: decoded.email || '',
+        uid,
+        email: typeof decoded.email === 'string' ? decoded.email : '',
         emailVerified: Boolean(decoded.email_verified),
         name: typeof decoded.name === 'string' ? decoded.name : '',
       },
       rawToken,
     };
   } catch (err) {
+    if (err instanceof OnboardingApiError) {
+      throw err;
+    }
     const { code, message } = getErrorCodeAndMessage(err);
     const lower = message.toLowerCase();
 
@@ -238,7 +314,7 @@ export async function authenticateRequest(req: Request): Promise<{
   }
 }
 
-function isAdminIamUnavailable(error: unknown): boolean {
+export function isAdminIamUnavailable(error: unknown): boolean {
   const { code, message } = getErrorCodeAndMessage(error);
   return (
     code === '7' ||
@@ -345,6 +421,7 @@ function fromFirestoreDoc(docJson: { fields?: Record<string, Record<string, unkn
 }
 
 function firestoreDbRootPath(): string {
+  assertExpectedServerProject();
   const projectId = getFirebaseProjectId();
   const dbId = getFirestoreDatabaseId();
   return `projects/${projectId}/databases/${dbId}`;
@@ -449,31 +526,41 @@ async function restGetDocument(
     );
   }
   if (!res.ok) {
-    const text = await res.text().catch(() => '');
     const code = res.status === 403 ? 'FIRESTORE_RULES_REQUIRED' : 'FIRESTORE_READ_FAILED';
-    const diagnostics = buildDiagnostics({
-      code,
-      httpStatus: res.status === 403 ? 403 : 502,
-      denialCategory: res.status === 403 ? 'firestore-security-rules' : 'service-unavailable',
-      authSource: 'caller-rest-fallback',
-      adminIamDenied: Boolean(trace?.adminIamDenied),
-      firestoreOperation: 'get',
-      firestorePathPattern: pathPattern,
-      runQueryAttempted: trace?.runQueryAttempted,
-      runQueryStatus: trace?.runQueryStatus,
-      directMembershipFallbackAttempted: trace?.directMembershipFallbackAttempted,
-      directMembershipFallbackStatus: trace?.directMembershipFallbackStatus,
-      hasActiveChurchHint: trace?.hasActiveChurchHint,
-    });
+    const diagnostics = buildDiagnostics(
+      {
+        code,
+        httpStatus: res.status === 403 ? 403 : 502,
+        denialCategory: res.status === 403 ? 'firestore-security-rules' : 'service-unavailable',
+        authSource: 'caller-rest-fallback',
+        adminIamDenied: Boolean(trace?.adminIamDenied),
+        firestoreOperation: 'get',
+        firestorePathPattern: pathPattern,
+        runQueryAttempted: trace?.runQueryAttempted,
+        runQueryStatus: trace?.runQueryStatus,
+        directMembershipFallbackAttempted: trace?.directMembershipFallbackAttempted,
+        directMembershipFallbackStatus: trace?.directMembershipFallbackStatus,
+        hasActiveChurchHint: trace?.hasActiveChurchHint,
+      },
+      true
+    );
     if (res.status === 403) {
-      console.warn('[onboardingService] Firestore REST 403 on GET', diagnostics);
+      console.warn('[onboardingService] Firestore REST 403 on GET', {
+        pathPattern,
+        runQueryAttempted: diagnostics.runQueryAttempted,
+        runQueryStatus: diagnostics.runQueryStatus,
+        directMembershipFallbackAttempted: diagnostics.directMembershipFallbackAttempted,
+        directMembershipFallbackStatus: diagnostics.directMembershipFallbackStatus,
+      });
+    } else {
+      console.error('[onboardingService] Firestore REST GET error', { status: res.status, pathPattern });
     }
     throw new OnboardingApiError(
       res.status === 403 ? 403 : 502,
       code,
       res.status === 403
         ? `Access denied while reading ${pathPattern} under workspace security rules.`
-        : `Workspace database read error (${res.status}): ${text.slice(0, 200)}`,
+        : 'Unable to read workspace data due to an upstream database error.',
       diagnostics
     );
   }
@@ -587,20 +674,26 @@ async function restQueryUserMemberships(
   }
 
   if (res.status === 403) {
-    const runQueryDiag = buildDiagnostics({
-      code: 'FIRESTORE_RULES_REQUIRED',
-      httpStatus: 403,
-      denialCategory: 'firestore-security-rules',
-      authSource: 'caller-rest-fallback',
-      adminIamDenied: effectiveTrace.adminIamDenied,
-      firestoreOperation: 'runQuery',
-      firestorePathPattern: 'users/{uid}/memberships',
-      runQueryAttempted: true,
-      runQueryStatus: 403,
-      directMembershipFallbackAttempted: hasHint,
+    const runQueryDiag = buildDiagnostics(
+      {
+        code: 'FIRESTORE_RULES_REQUIRED',
+        httpStatus: 403,
+        denialCategory: 'firestore-security-rules',
+        authSource: 'caller-rest-fallback',
+        adminIamDenied: effectiveTrace.adminIamDenied,
+        firestoreOperation: 'runQuery',
+        firestorePathPattern: 'users/{uid}/memberships',
+        runQueryAttempted: true,
+        runQueryStatus: 403,
+        directMembershipFallbackAttempted: hasHint,
+        hasActiveChurchHint: hasHint,
+      },
+      true
+    );
+    console.warn('[onboardingService] Firestore REST 403 on :runQuery', {
       hasActiveChurchHint: hasHint,
+      directMembershipFallbackAttempted: hasHint,
     });
-    console.warn('[onboardingService] Firestore REST 403 on :runQuery', runQueryDiag);
 
     // Fallback to direct document GET on activeChurchId when collection query is restricted
     if (hasHint && activeChurchIdHint) {
@@ -625,23 +718,26 @@ async function restQueryUserMemberships(
   }
 
   if (!res.ok) {
-    const text = await res.text().catch(() => '');
+    console.error('[onboardingService] Firestore REST :runQuery error', { status: res.status });
     throw new OnboardingApiError(
       502,
       'FIRESTORE_LIST_FAILED',
-      `Workspace membership query error (${res.status}): ${text.slice(0, 200)}`,
-      buildDiagnostics({
-        code: 'FIRESTORE_LIST_FAILED',
-        httpStatus: 502,
-        denialCategory: 'service-unavailable',
-        authSource: 'caller-rest-fallback',
-        adminIamDenied: effectiveTrace.adminIamDenied,
-        firestoreOperation: 'runQuery',
-        firestorePathPattern: 'users/{uid}/memberships',
-        runQueryAttempted: true,
-        runQueryStatus: res.status,
-        hasActiveChurchHint: hasHint,
-      })
+      'Unable to load church memberships due to an upstream database error.',
+      buildDiagnostics(
+        {
+          code: 'FIRESTORE_LIST_FAILED',
+          httpStatus: 502,
+          denialCategory: 'service-unavailable',
+          authSource: 'caller-rest-fallback',
+          adminIamDenied: effectiveTrace.adminIamDenied,
+          firestoreOperation: 'runQuery',
+          firestorePathPattern: 'users/{uid}/memberships',
+          runQueryAttempted: true,
+          runQueryStatus: res.status,
+          hasActiveChurchHint: hasHint,
+        },
+        true
+      )
     );
   }
 
@@ -708,28 +804,59 @@ async function restCommitWrites(
     return [updateWrite];
   });
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${idToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ writes: formattedWrites }),
-  });
+  let res: globalThis.Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ writes: formattedWrites }),
+    });
+  } catch {
+    throw new OnboardingApiError(
+      503,
+      'SERVICE_UNAVAILABLE',
+      'Temporary connection issue while saving workspace records. Please try again.'
+    );
+  }
+
+  if (res.status === 401) {
+    throw new OnboardingApiError(
+      401,
+      'TOKEN_EXPIRED',
+      'Your authentication token expired while saving workspace records. Please sign in again.'
+    );
+  }
+
+  if (res.status === 429 || res.status >= 500) {
+    throw new OnboardingApiError(
+      503,
+      'SERVICE_UNAVAILABLE',
+      'The workspace database is temporarily unavailable. Please try again in a moment.'
+    );
+  }
 
   if (!res.ok) {
-    const bodyText = await res.text();
+    const bodyText = await res.text().catch(() => '');
     if (res.status === 409 || bodyText.includes('ALREADY_EXISTS') || bodyText.includes('FAILED_PRECONDITION')) {
       throw new OnboardingApiError(409, 'ALREADY_EXISTS', 'Workspace or onboarding record already exists.');
     }
     if (res.status === 403 || bodyText.includes('PERMISSION_DENIED')) {
+      console.warn('[onboardingService] Firestore REST commit 403 PERMISSION_DENIED');
       throw new OnboardingApiError(
         403,
         'FIRESTORE_RULES_REQUIRED',
-        'Firestore rejected the write under the currently deployed rules. Please deploy firestore.rules to project shepherddesk-ae14a (or grant Cloud Datastore User IAM to the backend service account) and retry.'
+        'Access denied while saving workspace records under security rules.'
       );
     }
-    throw new OnboardingApiError(502, 'FIRESTORE_COMMIT_FAILED', `Firestore commit failed: ${bodyText.slice(0, 240)}`);
+    console.error('[onboardingService] Firestore REST commit failed', { status: res.status });
+    throw new OnboardingApiError(
+      502,
+      'FIRESTORE_COMMIT_FAILED',
+      'Unable to save workspace records due to an upstream database error.'
+    );
   }
 }
 
@@ -856,6 +983,8 @@ export async function completeOnboarding(
   membership: UserChurchMembership;
   workspace: ChurchWorkspace;
 }> {
+  assertExpectedServerProject();
+
   if (!caller.emailVerified) {
     throw new OnboardingApiError(
       403,
@@ -1110,12 +1239,6 @@ export async function completeOnboarding(
               relativePath: `churches/${churchId}/settings/default`,
               data: churchSettingsData,
               timestampFields: ['updatedAt'],
-              preconditionExists: false,
-            },
-            {
-              relativePath: `churches/${churchId}/auditLogs/${auditLogId}`,
-              data: auditLogData,
-              timestampFields: ['createdAt'],
               preconditionExists: false,
             },
             {
@@ -1540,18 +1663,21 @@ export async function fetchSessionSnapshot(
       });
     } catch (err) {
       if (err instanceof OnboardingApiError) {
-        err.diagnostics = buildDiagnostics({
-          code: err.code,
-          httpStatus: err.status,
-          denialCategory: err.code === 'TENANT_MISMATCH' ? 'tenant' : 'membership',
-          authSource: 'caller-rest-fallback',
-          adminIamDenied: true,
-          runQueryAttempted: trace.runQueryAttempted,
-          runQueryStatus: trace.runQueryStatus,
-          directMembershipFallbackAttempted: trace.directMembershipFallbackAttempted,
-          directMembershipFallbackStatus: trace.directMembershipFallbackStatus,
-          hasActiveChurchHint: trace.hasActiveChurchHint,
-        });
+        err.diagnostics = buildDiagnostics(
+          {
+            code: err.code,
+            httpStatus: err.status,
+            denialCategory: err.code === 'TENANT_MISMATCH' ? 'tenant' : 'membership',
+            authSource: 'caller-rest-fallback',
+            adminIamDenied: true,
+            runQueryAttempted: trace.runQueryAttempted,
+            runQueryStatus: trace.runQueryStatus,
+            directMembershipFallbackAttempted: trace.directMembershipFallbackAttempted,
+            directMembershipFallbackStatus: trace.directMembershipFallbackStatus,
+            hasActiveChurchHint: trace.hasActiveChurchHint,
+          },
+          true
+        );
       }
       throw err;
     }
@@ -1563,6 +1689,8 @@ export async function submitJoinChurchRequest(
   rawBody: unknown,
   rawToken: string
 ): Promise<{ status: 'Pending'; churchId: string }> {
+  assertExpectedServerProject();
+
   if (!caller.emailVerified) {
     throw new OnboardingApiError(
       403,

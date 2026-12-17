@@ -21,11 +21,13 @@ import {
   getSuggestedTimezoneForCountry,
 } from '../../utils/locations';
 import {
-  churchInfoSchema,
   combineInternationalPhone,
   joinChurchRequestSchema,
-  personalInfoSchema,
 } from '../../utils/validation';
+import {
+  churchInfoSchema,
+  personalInfoSchema,
+} from '../../utils/onboardingValidation';
 import { ShepherdDeskLogo } from '../brand/ShepherdDeskLogo';
 import { CountrySubdivisionFields } from '../location/CountrySubdivisionFields';
 import { SearchableSelect } from '../location/SearchableSelect';
@@ -336,7 +338,7 @@ export const OnboardingWizard: React.FC = () => {
   };
 
   const inputCls =
-    'w-full min-h-[42px] rounded-lg border border-[#DCE6F5] dark:border-[#27354D] bg-white dark:bg-[#0F172A] px-3 py-2 text-sm text-[#26364A] dark:text-[#F1F5F9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245BDB]';
+    'w-full min-h-[42px] rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#111318] px-3 py-2 text-sm text-[#111318] dark:text-[#FFFFFF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B78]';
 
   const stepsMeta = [
     { num: 1, title: 'Account' },
@@ -347,21 +349,21 @@ export const OnboardingWizard: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#F5F8FC] dark:bg-[#0F172A] text-[#26364A] dark:text-[#F1F5F9] flex flex-col">
+    <div className="min-h-screen bg-[#F5F6F7] dark:bg-[#111318] text-[#111318] dark:text-[#FFFFFF] flex flex-col">
       {/* Top Bar */}
-      <header className="bg-white dark:bg-[#182235] border-b border-[#DCE6F5] dark:border-[#27354D] px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
+      <header className="bg-white dark:bg-[#181C23] border-b border-[#E2E5E8] dark:border-[#2A303C] px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
         <ShepherdDeskLogo variant="compact" />
         <div className="flex items-center gap-3">
-          <span className="hidden sm:inline text-xs text-[#64748B] dark:text-[#94A3B8] truncate max-w-[240px]">
+          <span className="hidden sm:inline text-xs text-[#68727D] dark:text-[#9BA3AE] truncate max-w-[240px]">
             {firebaseUser?.email}
           </span>
           <button
             type="button"
             disabled={isBusy}
             onClick={() => void signOut()}
-            className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] text-xs font-semibold hover:bg-[#EAF2FF] dark:hover:bg-white/5 transition-colors"
+            className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] text-xs font-semibold hover:bg-[#EAF3F6] dark:hover:bg-white/5 transition-colors"
           >
-            <LogOut className="w-3.5 h-3.5 text-[#64748B]" />
+            <LogOut className="w-3.5 h-3.5 text-[#68727D]" />
             <span>Sign Out</span>
           </button>
         </div>
@@ -370,28 +372,28 @@ export const OnboardingWizard: React.FC = () => {
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
         {/* Session Recovery / Server Alert Banner */}
         {(sessionError || submitError) && (
-          <div className="rounded-xl border border-[#E9A23B]/40 bg-[#E9A23B]/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5 text-xs text-[#26364A] dark:text-[#F1F5F9]">
-              <AlertCircle className="w-4 h-4 text-[#E9A23B] shrink-0 mt-0.5" />
+          <div className="rounded-xl border border-[#D99521]/40 bg-[#D99521]/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-xs text-[#111318] dark:text-[#FFFFFF]">
+              <AlertCircle className="w-4 h-4 text-[#D99521] shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <p className="font-semibold">Onboarding Recovery Notice</p>
-                <p className="text-[#64748B] dark:text-[#CBD5E1]">{submitError || sessionError}</p>
+                <p className="text-[#68727D] dark:text-[#CBD5E1]">{submitError || sessionError}</p>
               </div>
             </div>
             <button
               type="button"
               disabled={isBusy}
               onClick={() => void refreshSession()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] text-xs font-semibold shrink-0 hover:bg-[#EAF2FF] disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] text-xs font-semibold shrink-0 hover:bg-[#EAF3F6] disabled:opacity-60"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-[#245BDB] ${isBusy ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 text-[#075B78] ${isBusy ? 'animate-spin' : ''}`} />
               <span>{isBusy ? 'Checking...' : 'Re-check Account'}</span>
             </button>
           </div>
         )}
 
         {/* Step Progress Indicator */}
-        <nav aria-label="Onboarding Steps" className="rounded-xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-4">
+        <nav aria-label="Onboarding Steps" className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-4">
           <ol className="grid grid-cols-5 gap-2">
             {stepsMeta.map((s) => {
               const completed = s.num < draft.step || (s.num === 1);
@@ -401,10 +403,10 @@ export const OnboardingWizard: React.FC = () => {
                   <span
                     className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold tabular-nums shrink-0 ${
                       active
-                        ? 'bg-[#245BDB] text-white'
+                        ? 'bg-[#075B78] text-white'
                         : completed
-                          ? 'bg-[#16A36A] text-white'
-                          : 'bg-[#F5F8FC] dark:bg-[#0F172A] text-[#64748B] border border-[#DCE6F5] dark:border-[#27354D]'
+                          ? 'bg-[#218653] text-white'
+                          : 'bg-[#F5F6F7] dark:bg-[#111318] text-[#68727D] border border-[#E2E5E8] dark:border-[#2A303C]'
                     }`}
                   >
                     {completed && !active ? <Check className="w-3.5 h-3.5" /> : s.num}
@@ -412,8 +414,8 @@ export const OnboardingWizard: React.FC = () => {
                   <span
                     className={`text-[11px] sm:text-xs truncate ${
                       active
-                        ? 'font-bold text-[#245BDB] dark:text-[#60A5FA]'
-                        : 'font-medium text-[#64748B] dark:text-[#94A3B8]'
+                        ? 'font-bold text-[#075B78] dark:text-[#4BA7C5]'
+                        : 'font-medium text-[#68727D] dark:text-[#9BA3AE]'
                     }`}
                   >
                     {s.title}
@@ -426,15 +428,15 @@ export const OnboardingWizard: React.FC = () => {
 
         {/* Step 2 — Personal Information */}
         {draft.step === 2 && (
-          <section className="rounded-2xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-6 sm:p-8 space-y-6">
+          <section className="rounded-2xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-6 sm:p-8 space-y-6">
             <div>
-              <p className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+              <p className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                 Step 2 of 5 · Leader Profile
               </p>
               <h1 className="font-heading text-xl font-bold mt-1">
                 Complete your personal profile
               </h1>
-              <p className="text-sm text-[#64748B] dark:text-[#94A3B8] mt-1">
+              <p className="text-sm text-[#68727D] dark:text-[#9BA3AE] mt-1">
                 Review your identity and enter your personal contact details and residential location.
               </p>
             </div>
@@ -442,7 +444,7 @@ export const OnboardingWizard: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold mb-1.5">
-                  First Name <span className="text-[#DC4545]">*</span>
+                  First Name <span className="text-[#C74343]">*</span>
                 </label>
                 <input
                   type="text"
@@ -454,16 +456,16 @@ export const OnboardingWizard: React.FC = () => {
                     }))
                   }
                   placeholder="First name"
-                  className={`${inputCls} ${fieldErrors.firstName ? 'border-[#DC4545]' : ''}`}
+                  className={`${inputCls} ${fieldErrors.firstName ? 'border-[#C74343]' : ''}`}
                 />
                 {fieldErrors.firstName && (
-                  <p className="mt-1 text-xs text-[#DC4545]">{fieldErrors.firstName}</p>
+                  <p className="mt-1 text-xs text-[#C74343]">{fieldErrors.firstName}</p>
                 )}
               </div>
 
               <div>
                 <label className="block text-xs font-semibold mb-1.5">
-                  Last Name <span className="text-[#DC4545]">*</span>
+                  Last Name <span className="text-[#C74343]">*</span>
                 </label>
                 <input
                   type="text"
@@ -475,27 +477,27 @@ export const OnboardingWizard: React.FC = () => {
                     }))
                   }
                   placeholder="Last name"
-                  className={`${inputCls} ${fieldErrors.lastName ? 'border-[#DC4545]' : ''}`}
+                  className={`${inputCls} ${fieldErrors.lastName ? 'border-[#C74343]' : ''}`}
                 />
                 {fieldErrors.lastName && (
-                  <p className="mt-1 text-xs text-[#DC4545]">{fieldErrors.lastName}</p>
+                  <p className="mt-1 text-xs text-[#C74343]">{fieldErrors.lastName}</p>
                 )}
               </div>
             </div>
 
             <div>
               <label className="block text-xs font-semibold mb-1.5">
-                Verified Email Address <span className="text-[#DC4545]">*</span>
+                Verified Email Address <span className="text-[#C74343]">*</span>
               </label>
               <input
                 type="email"
                 readOnly
                 value={draft.personal.email}
-                className={`${inputCls} bg-[#F5F8FC] dark:bg-[#0F172A]/70 text-[#64748B] cursor-not-allowed`}
+                className={`${inputCls} bg-[#F5F6F7] dark:bg-[#111318]/70 text-[#68727D] cursor-not-allowed`}
               />
             </div>
 
-            <div className="pt-2 border-t border-[#DCE6F5] dark:border-[#27354D] space-y-4">
+            <div className="pt-2 border-t border-[#E2E5E8] dark:border-[#2A303C] space-y-4">
               <h2 className="font-heading text-sm font-bold">Personal Location & Contact</h2>
 
               <CountrySubdivisionFields
@@ -553,7 +555,7 @@ export const OnboardingWizard: React.FC = () => {
                 </div>
                 <div className="sm:col-span-7">
                   <label className="block text-xs font-semibold mb-1.5">
-                    Phone Number <span className="text-[#DC4545]">*</span>
+                    Phone Number <span className="text-[#C74343]">*</span>
                   </label>
                   <input
                     type="tel"
@@ -565,16 +567,16 @@ export const OnboardingWizard: React.FC = () => {
                       }))
                     }
                     placeholder="712 345 678"
-                    className={`${inputCls} tabular-nums ${fieldErrors.phoneNumber ? 'border-[#DC4545]' : ''}`}
+                    className={`${inputCls} tabular-nums ${fieldErrors.phoneNumber ? 'border-[#C74343]' : ''}`}
                   />
                   {fieldErrors.phoneNumber && (
-                    <p className="mt-1 text-xs text-[#DC4545]">{fieldErrors.phoneNumber}</p>
+                    <p className="mt-1 text-xs text-[#C74343]">{fieldErrors.phoneNumber}</p>
                   )}
                 </div>
               </div>
             </div>
 
-            <div className="pt-2 border-t border-[#DCE6F5] dark:border-[#27354D] space-y-4">
+            <div className="pt-2 border-t border-[#E2E5E8] dark:border-[#2A303C] space-y-4">
               <h2 className="font-heading text-sm font-bold">Preferences & Optional Profile Photo</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -629,15 +631,15 @@ export const OnboardingWizard: React.FC = () => {
                       }))
                     }
                     placeholder="https://..."
-                    className={`${inputCls} ${fieldErrors.avatarUrl ? 'border-[#DC4545]' : ''}`}
+                    className={`${inputCls} ${fieldErrors.avatarUrl ? 'border-[#C74343]' : ''}`}
                   />
                   {fieldErrors.avatarUrl && (
-                    <p className="mt-1 text-xs text-[#DC4545]">{fieldErrors.avatarUrl}</p>
+                    <p className="mt-1 text-xs text-[#C74343]">{fieldErrors.avatarUrl}</p>
                   )}
                 </div>
                 <div className="sm:col-span-4">
-                  <label className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-3 py-2 text-xs font-semibold cursor-pointer hover:bg-[#EAF2FF] dark:hover:bg-white/5">
-                    <Upload className="w-3.5 h-3.5 text-[#245BDB]" />
+                  <label className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-3 py-2 text-xs font-semibold cursor-pointer hover:bg-[#EAF3F6] dark:hover:bg-white/5">
+                    <Upload className="w-3.5 h-3.5 text-[#075B78]" />
                     <span>Upload Photo</span>
                     <input
                       type="file"
@@ -666,7 +668,7 @@ export const OnboardingWizard: React.FC = () => {
               </div>
             </div>
 
-            <div className="pt-4 border-t border-[#DCE6F5] dark:border-[#27354D] flex items-center justify-end">
+            <div className="pt-4 border-t border-[#E2E5E8] dark:border-[#2A303C] flex items-center justify-end">
               <button
                 type="button"
                 onClick={() => {
@@ -675,7 +677,7 @@ export const OnboardingWizard: React.FC = () => {
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }
                 }}
-                className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#245BDB] hover:bg-[#1D4BB8] px-5 py-2.5 text-sm font-semibold text-white transition-colors"
+                className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#075B78] hover:bg-[#043B50] px-5 py-2.5 text-sm font-semibold text-white transition-colors"
               >
                 <span>Continue to Church Details</span>
                 <ArrowRight className="w-4 h-4" />
@@ -686,10 +688,10 @@ export const OnboardingWizard: React.FC = () => {
 
         {/* Step 3 — Church Information (or Restricted Existing-Church Join Request) */}
         {draft.step === 3 && (
-          <section className="rounded-2xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-6 sm:p-8 space-y-6">
+          <section className="rounded-2xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-6 sm:p-8 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                <p className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                   Step 3 of 5 · Church Workspace
                 </p>
                 <h1 className="font-heading text-xl font-bold mt-1">
@@ -697,7 +699,7 @@ export const OnboardingWizard: React.FC = () => {
                     ? 'Request membership in an existing church'
                     : 'Register your church workspace'}
                 </h1>
-                <p className="text-sm text-[#64748B] dark:text-[#94A3B8] mt-1">
+                <p className="text-sm text-[#68727D] dark:text-[#9BA3AE] mt-1">
                   {joinExistingMode
                     ? 'Submit a restricted membership request for review by that church’s Overseer.'
                     : 'Church location and contact details are stored separately from your personal residence.'}
@@ -710,7 +712,7 @@ export const OnboardingWizard: React.FC = () => {
                   setFieldErrors({});
                   setSubmitError(null);
                 }}
-                className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA] hover:underline shrink-0 text-left"
+                className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:underline shrink-0 text-left"
               >
                 {joinExistingMode
                   ? 'Register a new church workspace instead'
@@ -721,12 +723,12 @@ export const OnboardingWizard: React.FC = () => {
             {joinExistingMode ? (
               <div className="space-y-4">
                 {joinSubmittedChurchId ? (
-                  <div className="rounded-xl border border-[#16A36A]/30 bg-[#16A36A]/10 p-5 space-y-3">
-                    <div className="flex items-center gap-2 text-[#16A36A] font-semibold text-sm">
+                  <div className="rounded-xl border border-[#218653]/30 bg-[#218653]/10 p-5 space-y-3">
+                    <div className="flex items-center gap-2 text-[#218653] font-semibold text-sm">
                       <CheckCircle2 className="w-5 h-5" />
                       <span>Membership Request Submitted</span>
                     </div>
-                    <p className="text-xs text-[#26364A] dark:text-[#CBD5E1] leading-relaxed">
+                    <p className="text-xs text-[#111318] dark:text-[#CBD5E1] leading-relaxed">
                       Your pending request for workspace{' '}
                       <span className="font-mono font-semibold">{joinSubmittedChurchId}</span> has
                       been recorded. An authorized Church Overseer must approve your membership
@@ -735,7 +737,7 @@ export const OnboardingWizard: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => void refreshSession()}
-                      className="inline-flex items-center gap-2 rounded-lg bg-[#245BDB] px-4 py-2 text-xs font-semibold text-white"
+                      className="inline-flex items-center gap-2 rounded-lg bg-[#075B78] px-4 py-2 text-xs font-semibold text-white"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
                       <span>Check Approval Status</span>
@@ -745,7 +747,7 @@ export const OnboardingWizard: React.FC = () => {
                   <form onSubmit={handleJoinSubmit} className="space-y-4">
                     <div>
                       <label className="block text-xs font-semibold mb-1.5">
-                        Church Workspace ID <span className="text-[#DC4545]">*</span>
+                        Church Workspace ID <span className="text-[#C74343]">*</span>
                       </label>
                       <input
                         required
@@ -771,7 +773,7 @@ export const OnboardingWizard: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setDraft((prev) => ({ ...prev, step: 2 }))}
-                        className="min-h-[42px] inline-flex items-center gap-1.5 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-4 py-2 text-sm font-medium"
+                        className="min-h-[42px] inline-flex items-center gap-1.5 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-4 py-2 text-sm font-medium"
                       >
                         <ArrowLeft className="w-4 h-4" />
                         <span>Back</span>
@@ -779,7 +781,7 @@ export const OnboardingWizard: React.FC = () => {
                       <button
                         type="submit"
                         disabled={isBusy}
-                        className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#245BDB] hover:bg-[#1D4BB8] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+                        className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#075B78] hover:bg-[#043B50] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
                       >
                         {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserCheck className="w-4 h-4" />}
                         <span>Submit Restricted Request</span>
@@ -793,7 +795,7 @@ export const OnboardingWizard: React.FC = () => {
                 <div className="space-y-4">
                   <div>
                     <label className="block text-xs font-semibold mb-1.5">
-                      Official Church Name <span className="text-[#DC4545]">*</span>
+                      Official Church Name <span className="text-[#C74343]">*</span>
                     </label>
                     <input
                       type="text"
@@ -805,10 +807,10 @@ export const OnboardingWizard: React.FC = () => {
                         }))
                       }
                       placeholder="Saved as your official ShepherdDesk workspace name"
-                      className={`${inputCls} ${fieldErrors.churchName ? 'border-[#DC4545]' : ''}`}
+                      className={`${inputCls} ${fieldErrors.churchName ? 'border-[#C74343]' : ''}`}
                     />
                     {fieldErrors.churchName && (
-                      <p className="mt-1 text-xs text-[#DC4545]">{fieldErrors.churchName}</p>
+                      <p className="mt-1 text-xs text-[#C74343]">{fieldErrors.churchName}</p>
                     )}
                   </div>
 
@@ -862,7 +864,7 @@ export const OnboardingWizard: React.FC = () => {
                     </div>
                     <div className="sm:col-span-7">
                       <label className="block text-xs font-semibold mb-1.5">
-                        Church Contact Phone <span className="text-[#DC4545]">*</span>
+                        Church Contact Phone <span className="text-[#C74343]">*</span>
                       </label>
                       <input
                         type="tel"
@@ -874,10 +876,10 @@ export const OnboardingWizard: React.FC = () => {
                           }))
                         }
                         placeholder="Church office telephone"
-                        className={`${inputCls} tabular-nums ${fieldErrors.contactPhone ? 'border-[#DC4545]' : ''}`}
+                        className={`${inputCls} tabular-nums ${fieldErrors.contactPhone ? 'border-[#C74343]' : ''}`}
                       />
                       {fieldErrors.contactPhone && (
-                        <p className="mt-1 text-xs text-[#DC4545]">{fieldErrors.contactPhone}</p>
+                        <p className="mt-1 text-xs text-[#C74343]">{fieldErrors.contactPhone}</p>
                       )}
                     </div>
                   </div>
@@ -897,10 +899,10 @@ export const OnboardingWizard: React.FC = () => {
                           }))
                         }
                         placeholder="office@church.org"
-                        className={`${inputCls} ${fieldErrors.contactEmail ? 'border-[#DC4545]' : ''}`}
+                        className={`${inputCls} ${fieldErrors.contactEmail ? 'border-[#C74343]' : ''}`}
                       />
                       {fieldErrors.contactEmail && (
-                        <p className="mt-1 text-xs text-[#DC4545]">{fieldErrors.contactEmail}</p>
+                        <p className="mt-1 text-xs text-[#C74343]">{fieldErrors.contactEmail}</p>
                       )}
                     </div>
 
@@ -938,10 +940,10 @@ export const OnboardingWizard: React.FC = () => {
                           }))
                         }
                         placeholder="https://..."
-                        className={`${inputCls} ${fieldErrors.website ? 'border-[#DC4545]' : ''}`}
+                        className={`${inputCls} ${fieldErrors.website ? 'border-[#C74343]' : ''}`}
                       />
                       {fieldErrors.website && (
-                        <p className="mt-1 text-xs text-[#DC4545]">{fieldErrors.website}</p>
+                        <p className="mt-1 text-xs text-[#C74343]">{fieldErrors.website}</p>
                       )}
                     </div>
 
@@ -979,15 +981,15 @@ export const OnboardingWizard: React.FC = () => {
                           }))
                         }
                         placeholder="https://..."
-                        className={`${inputCls} ${fieldErrors.logoUrl ? 'border-[#DC4545]' : ''}`}
+                        className={`${inputCls} ${fieldErrors.logoUrl ? 'border-[#C74343]' : ''}`}
                       />
                       {fieldErrors.logoUrl && (
-                        <p className="mt-1 text-xs text-[#DC4545]">{fieldErrors.logoUrl}</p>
+                        <p className="mt-1 text-xs text-[#C74343]">{fieldErrors.logoUrl}</p>
                       )}
                     </div>
                     <div className="sm:col-span-4">
-                      <label className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-3 py-2 text-xs font-semibold cursor-pointer hover:bg-[#EAF2FF] dark:hover:bg-white/5">
-                        <Upload className="w-3.5 h-3.5 text-[#245BDB]" />
+                      <label className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-3 py-2 text-xs font-semibold cursor-pointer hover:bg-[#EAF3F6] dark:hover:bg-white/5">
+                        <Upload className="w-3.5 h-3.5 text-[#075B78]" />
                         <span>Upload Logo</span>
                         <input
                           type="file"
@@ -1016,14 +1018,14 @@ export const OnboardingWizard: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-[#DCE6F5] dark:border-[#27354D] flex items-center justify-between gap-3">
+                <div className="pt-4 border-t border-[#E2E5E8] dark:border-[#2A303C] flex items-center justify-between gap-3">
                   <button
                     type="button"
                     onClick={() => {
                       setFieldErrors({});
                       setDraft((prev) => ({ ...prev, step: 2 }));
                     }}
-                    className="min-h-[42px] inline-flex items-center gap-1.5 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-4 py-2 text-sm font-medium hover:bg-[#F5F8FC] dark:hover:bg-white/5"
+                    className="min-h-[42px] inline-flex items-center gap-1.5 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-4 py-2 text-sm font-medium hover:bg-[#F5F6F7] dark:hover:bg-white/5"
                   >
                     <ArrowLeft className="w-4 h-4" />
                     <span>Back</span>
@@ -1037,7 +1039,7 @@ export const OnboardingWizard: React.FC = () => {
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }
                     }}
-                    className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#245BDB] hover:bg-[#1D4BB8] px-5 py-2.5 text-sm font-semibold text-white transition-colors"
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#075B78] hover:bg-[#043B50] px-5 py-2.5 text-sm font-semibold text-white transition-colors"
                   >
                     <span>Review & Confirm</span>
                     <ArrowRight className="w-4 h-4" />
@@ -1050,15 +1052,15 @@ export const OnboardingWizard: React.FC = () => {
 
         {/* Step 4 — Review & Confirm */}
         {draft.step === 4 && (
-          <section className="rounded-2xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-6 sm:p-8 space-y-6">
+          <section className="rounded-2xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-6 sm:p-8 space-y-6">
             <div>
-              <p className="text-xs font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+              <p className="text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                 Step 4 of 5 · Review & Terms
               </p>
               <h1 className="font-heading text-xl font-bold mt-1">
                 Confirm your registration details
               </h1>
-              <p className="text-sm text-[#64748B] dark:text-[#94A3B8] mt-1">
+              <p className="text-sm text-[#68727D] dark:text-[#9BA3AE] mt-1">
                 Verify your personal information and official church workspace details before
                 initialization.
               </p>
@@ -1066,13 +1068,13 @@ export const OnboardingWizard: React.FC = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {/* Personal Summary */}
-              <div className="rounded-xl bg-[#F5F8FC] dark:bg-[#0F172A] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-3">
+              <div className="rounded-xl bg-[#F5F6F7] dark:bg-[#111318] border border-[#E2E5E8] dark:border-[#2A303C] p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-heading text-sm font-bold">Personal Profile</h2>
                   <button
                     type="button"
                     onClick={() => setDraft((prev) => ({ ...prev, step: 2 }))}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#245BDB] hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#075B78] hover:underline"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                     <span>Edit</span>
@@ -1080,17 +1082,17 @@ export const OnboardingWizard: React.FC = () => {
                 </div>
                 <dl className="space-y-2 text-xs">
                   <div>
-                    <dt className="text-[#64748B] dark:text-[#94A3B8]">Full Name</dt>
+                    <dt className="text-[#68727D] dark:text-[#9BA3AE]">Full Name</dt>
                     <dd className="font-semibold">
                       {draft.personal.firstName} {draft.personal.lastName}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[#64748B] dark:text-[#94A3B8]">Email</dt>
+                    <dt className="text-[#68727D] dark:text-[#9BA3AE]">Email</dt>
                     <dd className="font-semibold">{draft.personal.email}</dd>
                   </div>
                   <div>
-                    <dt className="text-[#64748B] dark:text-[#94A3B8]">Phone</dt>
+                    <dt className="text-[#68727D] dark:text-[#9BA3AE]">Phone</dt>
                     <dd className="font-semibold tabular-nums">
                       {combineInternationalPhone(
                         draft.personal.phoneDialCode,
@@ -1099,7 +1101,7 @@ export const OnboardingWizard: React.FC = () => {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[#64748B] dark:text-[#94A3B8]">Personal Location</dt>
+                    <dt className="text-[#68727D] dark:text-[#9BA3AE]">Personal Location</dt>
                     <dd className="font-semibold">
                       {draft.personal.addressLine}, {draft.personal.city},{' '}
                       {draft.personal.subdivisionName} ({draft.personal.subdivisionLabel}),{' '}
@@ -1107,7 +1109,7 @@ export const OnboardingWizard: React.FC = () => {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[#64748B] dark:text-[#94A3B8]">Time Zone / Language</dt>
+                    <dt className="text-[#68727D] dark:text-[#9BA3AE]">Time Zone / Language</dt>
                     <dd className="font-semibold">
                       {draft.personal.timezone} · {draft.personal.preferredLanguage}
                     </dd>
@@ -1116,13 +1118,13 @@ export const OnboardingWizard: React.FC = () => {
               </div>
 
               {/* Church Summary */}
-              <div className="rounded-xl bg-[#F5F8FC] dark:bg-[#0F172A] border border-[#DCE6F5] dark:border-[#27354D] p-5 space-y-3">
+              <div className="rounded-xl bg-[#F5F6F7] dark:bg-[#111318] border border-[#E2E5E8] dark:border-[#2A303C] p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-heading text-sm font-bold">Church Workspace</h2>
                   <button
                     type="button"
                     onClick={() => setDraft((prev) => ({ ...prev, step: 3 }))}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#245BDB] hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#075B78] hover:underline"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                     <span>Edit</span>
@@ -1130,11 +1132,11 @@ export const OnboardingWizard: React.FC = () => {
                 </div>
                 <dl className="space-y-2 text-xs">
                   <div>
-                    <dt className="text-[#64748B] dark:text-[#94A3B8]">Official Workspace Name</dt>
+                    <dt className="text-[#68727D] dark:text-[#9BA3AE]">Official Workspace Name</dt>
                     <dd className="font-semibold">{draft.church.churchName}</dd>
                   </div>
                   <div>
-                    <dt className="text-[#64748B] dark:text-[#94A3B8]">Church Contact Phone</dt>
+                    <dt className="text-[#68727D] dark:text-[#9BA3AE]">Church Contact Phone</dt>
                     <dd className="font-semibold tabular-nums">
                       {combineInternationalPhone(
                         draft.church.contactDialCode,
@@ -1144,12 +1146,12 @@ export const OnboardingWizard: React.FC = () => {
                   </div>
                   {draft.church.contactEmail && (
                     <div>
-                      <dt className="text-[#64748B] dark:text-[#94A3B8]">Church Email</dt>
+                      <dt className="text-[#68727D] dark:text-[#9BA3AE]">Church Email</dt>
                       <dd className="font-semibold">{draft.church.contactEmail}</dd>
                     </div>
                   )}
                   <div>
-                    <dt className="text-[#64748B] dark:text-[#94A3B8]">Church Location</dt>
+                    <dt className="text-[#68727D] dark:text-[#9BA3AE]">Church Location</dt>
                     <dd className="font-semibold">
                       {draft.church.addressLine}, {draft.church.city},{' '}
                       {draft.church.subdivisionName} ({draft.church.subdivisionLabel}),{' '}
@@ -1157,8 +1159,8 @@ export const OnboardingWizard: React.FC = () => {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[#64748B] dark:text-[#94A3B8]">Initial Role</dt>
-                    <dd className="font-semibold text-[#245BDB] dark:text-[#60A5FA]">
+                    <dt className="text-[#68727D] dark:text-[#9BA3AE]">Initial Role</dt>
+                    <dd className="font-semibold text-[#075B78] dark:text-[#4BA7C5]">
                       Church Overseer (assigned upon workspace setup)
                     </dd>
                   </div>
@@ -1166,7 +1168,7 @@ export const OnboardingWizard: React.FC = () => {
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#DCE6F5] dark:border-[#27354D] p-4 space-y-2">
+            <div className="rounded-xl border border-[#E2E5E8] dark:border-[#2A303C] p-4 space-y-2">
               <label className="flex items-start gap-3 cursor-pointer">
                 <input
                   type="checkbox"
@@ -1175,24 +1177,24 @@ export const OnboardingWizard: React.FC = () => {
                     setDraft((prev) => ({ ...prev, termsAccepted: e.target.checked }));
                     setFieldErrors((prev) => ({ ...prev, termsAccepted: '' }));
                   }}
-                  className="mt-0.5 rounded border-[#DCE6F5] text-[#245BDB] focus:ring-[#245BDB]"
+                  className="mt-0.5 rounded border-[#E2E5E8] text-[#075B78] focus:ring-[#075B78]"
                 />
-                <span className="text-xs text-[#26364A] dark:text-[#E2E8F0] leading-relaxed">
+                <span className="text-xs text-[#111318] dark:text-[#E2E8F0] leading-relaxed">
                   I confirm that the personal and church information provided is accurate, that I
                   am authorized to initialize this church workspace, and that I accept the
                   ShepherdDesk Terms of Service and Privacy Policy.
                 </span>
               </label>
               {fieldErrors.termsAccepted && (
-                <p className="text-xs text-[#DC4545]">{fieldErrors.termsAccepted}</p>
+                <p className="text-xs text-[#C74343]">{fieldErrors.termsAccepted}</p>
               )}
             </div>
 
-            <div className="pt-4 border-t border-[#DCE6F5] dark:border-[#27354D] flex items-center justify-between gap-3">
+            <div className="pt-4 border-t border-[#E2E5E8] dark:border-[#2A303C] flex items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={() => setDraft((prev) => ({ ...prev, step: 3 }))}
-                className="min-h-[42px] inline-flex items-center gap-1.5 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-4 py-2 text-sm font-medium hover:bg-[#F5F8FC] dark:hover:bg-white/5"
+                className="min-h-[42px] inline-flex items-center gap-1.5 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-4 py-2 text-sm font-medium hover:bg-[#F5F6F7] dark:hover:bg-white/5"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Back</span>
@@ -1202,7 +1204,7 @@ export const OnboardingWizard: React.FC = () => {
                 type="button"
                 disabled={isBusy}
                 onClick={() => void handleSubmitOnboarding()}
-                className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#245BDB] hover:bg-[#1D4BB8] px-5 py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-60"
+                className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#075B78] hover:bg-[#043B50] px-5 py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-60"
               >
                 {isBusy ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -1217,12 +1219,12 @@ export const OnboardingWizard: React.FC = () => {
 
         {/* Step 5 — Workspace Initialization & Error Recovery */}
         {draft.step === 5 && (
-          <section className="rounded-2xl bg-white dark:bg-[#182235] border border-[#DCE6F5] dark:border-[#27354D] p-8 text-center space-y-5">
-            <div className="w-12 h-12 rounded-2xl bg-[#EAF2FF] dark:bg-[#245BDB]/20 text-[#245BDB] dark:text-[#60A5FA] flex items-center justify-center mx-auto">
+          <section className="rounded-2xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-8 text-center space-y-5">
+            <div className="w-12 h-12 rounded-2xl bg-[#EAF3F6] dark:bg-[#075B78]/20 text-[#075B78] dark:text-[#4BA7C5] flex items-center justify-center mx-auto">
               {isBusy ? (
                 <Loader2 className="w-6 h-6 animate-spin" />
               ) : submitError ? (
-                <AlertCircle className="w-6 h-6 text-[#DC4545]" />
+                <AlertCircle className="w-6 h-6 text-[#C74343]" />
               ) : (
                 <Building2 className="w-6 h-6" />
               )}
@@ -1236,7 +1238,7 @@ export const OnboardingWizard: React.FC = () => {
                     ? 'Workspace setup paused'
                     : 'Ready to enter your Church Overseer workspace'}
               </h1>
-              <p className="text-sm text-[#64748B] dark:text-[#94A3B8]">
+              <p className="text-sm text-[#68727D] dark:text-[#9BA3AE]">
                 {isBusy
                   ? 'Creating your profile and preparing your church workspace. Please wait a moment.'
                   : submitError
@@ -1250,7 +1252,7 @@ export const OnboardingWizard: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setDraft((prev) => ({ ...prev, step: 4 }))}
-                  className="min-h-[42px] inline-flex items-center gap-1.5 rounded-lg border border-[#DCE6F5] dark:border-[#27354D] px-4 py-2 text-sm font-medium"
+                  className="min-h-[42px] inline-flex items-center gap-1.5 rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-4 py-2 text-sm font-medium"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span>Back to Review</span>
@@ -1258,7 +1260,7 @@ export const OnboardingWizard: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void handleSubmitOnboarding()}
-                  className="min-h-[42px] inline-flex items-center gap-2 rounded-lg bg-[#245BDB] hover:bg-[#1D4BB8] px-5 py-2 text-sm font-semibold text-white"
+                  className="min-h-[42px] inline-flex items-center gap-2 rounded-lg bg-[#075B78] hover:bg-[#043B50] px-5 py-2 text-sm font-semibold text-white"
                 >
                   <RefreshCw className="w-4 h-4" />
                   <span>Retry Workspace Initialization</span>

@@ -9,16 +9,18 @@ import {
   isValidCountryAndSubdivision,
 } from '../locations';
 import {
-  churchInfoSchema,
   combineInternationalPhone,
   evaluatePasswordStrength,
   isSafeHttpUrl,
   isSafeImageSource,
   isValidPhoneInput,
   joinChurchRequestSchema,
+} from '../validation';
+import {
+  churchInfoSchema,
   onboardingSubmissionSchema,
   personalInfoSchema,
-} from '../validation';
+} from '../onboardingValidation';
 
 describe('Global Country & Administrative Subdivision Dataset', () => {
   it('loads all countries sorted alphabetically without dummy entries', () => {

@@ -1,9 +1,8 @@
-import { doc, getDoc, writeBatch } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { handleFirestoreError, OperationType } from '../../lib/firebase';
 import { ChurchGroup, GroupMembershipRecord } from '../../types/domain';
 import { AuditContext, IGroupRepository, ListOptions, PagedResult, UnsubscribeFn } from '../interfaces';
 import {
-  appendAuditLogToBatch,
   assertChurchMatch,
   assertValidChurchId,
   assertValidRecordId,
@@ -40,21 +39,11 @@ export const firestoreGroupRepository: IGroupRepository = {
     try {
       const ref = churchDocRef(db, churchId, 'groups', group.id);
       const snap = await getDoc(ref);
-      const batch = writeBatch(db);
       if (snap.exists()) {
-        batch.update(ref, sanitizeForUpdate(group as unknown as Record<string, unknown>, audit.actorUid));
+        await updateDoc(ref, sanitizeForUpdate(group as unknown as Record<string, unknown>, audit.actorUid));
       } else {
-        batch.set(ref, sanitizeForCreate(group as unknown as Record<string, unknown>, churchId, audit.actorUid));
+        await setDoc(ref, sanitizeForCreate(group as unknown as Record<string, unknown>, churchId, audit.actorUid));
       }
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: audit.action,
-        actorUid: audit.actorUid,
-        targetCollection: 'groups',
-        targetRecordId: group.id,
-        targetUid: audit.targetUid || group.leaderUid || '',
-        summary: audit.summary,
-      });
-      await batch.commit();
       return { ...group, churchId };
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
@@ -77,24 +66,14 @@ export const firestoreGroupRepository: IGroupRepository = {
     try {
       const ref = doc(db, 'churches', churchId, 'groups', groupId, 'members', record.id);
       const snap = await getDoc(ref);
-      const batch = writeBatch(db);
       if (snap.exists()) {
-        batch.update(ref, sanitizeForUpdate(record as unknown as Record<string, unknown>, actorUid));
+        await updateDoc(ref, sanitizeForUpdate(record as unknown as Record<string, unknown>, actorUid));
       } else {
-        batch.set(
+        await setDoc(
           ref,
           sanitizeForCreate({ ...record, groupId } as unknown as Record<string, unknown>, churchId, actorUid)
         );
       }
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: 'GROUP_MEMBERSHIP_SYNCED',
-        actorUid,
-        targetCollection: 'groups/members',
-        targetRecordId: record.id,
-        targetUid: record.memberUid || '',
-        summary: `Updated membership role (${record.role}) in group ${groupId}.`,
-      });
-      await batch.commit();
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
     }
@@ -108,17 +87,7 @@ export const firestoreGroupRepository: IGroupRepository = {
     const path = `churches/${churchId}/groups/${groupId}`;
 
     try {
-      const batch = writeBatch(db);
-      batch.delete(churchDocRef(db, churchId, 'groups', groupId));
-      appendAuditLogToBatch(batch, db, churchId, {
-        action: 'GROUP_DELETED',
-        actorUid,
-        targetCollection: 'groups',
-        targetRecordId: groupId,
-        targetUid: '',
-        summary: `Deleted ministry group ${groupId}.`,
-      });
-      await batch.commit();
+      await deleteDoc(churchDocRef(db, churchId, 'groups', groupId));
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, path);
     }

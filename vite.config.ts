@@ -12,14 +12,14 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'theme-init.js'],
         manifest: {
           id: '/',
           name: 'ShepherdDesk — Church Leadership & Ministry Operations',
           short_name: 'ShepherdDesk',
           description: 'Empowering church leaders to organize, delegate and coordinate ministry activities effectively.',
-          theme_color: '#245BDB',
-          background_color: '#F5F8FC',
+          theme_color: '#075B78',
+          background_color: '#F5F6F7',
           display: 'standalone',
           orientation: 'any',
           start_url: '/',
@@ -115,6 +115,31 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            const normalized = id.replace(/\\/g, '/');
+            if (normalized.includes('country-state-city') || normalized.includes('/src/utils/locations')) {
+              return 'vendor-locations';
+            }
+            if (normalized.includes('node_modules/firebase') || normalized.includes('node_modules/@firebase')) {
+              return 'vendor-firebase';
+            }
+            if (normalized.includes('node_modules/motion') || normalized.includes('node_modules/framer-motion')) {
+              return 'vendor-motion';
+            }
+            if (normalized.includes('node_modules/lucide-react')) {
+              return 'vendor-icons';
+            }
+            if (normalized.includes('node_modules/zod')) {
+              return 'vendor-validation';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),

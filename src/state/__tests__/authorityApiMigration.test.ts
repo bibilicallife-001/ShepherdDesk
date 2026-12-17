@@ -3,6 +3,8 @@ import {
   LeaderProfile,
   MonthlyServicePlan,
   PermanentPosition,
+  TaskPriority,
+  TaskStatus,
   TemporaryAppointmentType,
   WeeklyService,
 } from '../../types/domain';
@@ -204,6 +206,13 @@ const mockDelRevoke = vi.fn<(...args: unknown[]) => Promise<void>>(async () => u
 const mockPlanUpsert = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
 const mockServiceUpsert = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
 const mockLeaderUpdate = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
+const mockTaskUpsert = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
+const mockNotifCreate = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
+const mockActivityAppend = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
+const mockAuditRecord = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
+const mockAnnouncementUpsert = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
+const mockChurchUpdateWorkspace = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
+const mockChurchUpdateSettings = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
 
 vi.mock('../AuthContext', () => ({
   useAuth: () => ({
@@ -388,14 +397,58 @@ vi.mock('../../repositories/firestore', () => ({
     revoke: (...args: unknown[]) => mockDelRevoke(...args),
   },
   firestoreCalendarRepository: { subscribeByChurch: (_c: string, d: (x: unknown[]) => void) => (d([]), () => undefined), upsert: vi.fn(async () => undefined) },
-  firestoreTaskRepository: { subscribeByChurch: (_c: string, d: (x: unknown[]) => void) => (d([]), () => undefined), upsert: vi.fn(async () => undefined) },
-  firestoreNotificationRepository: { subscribeByChurch: (_c: string, d: (x: unknown[]) => void) => (d([]), () => undefined), create: vi.fn(async () => undefined) },
-  firestoreAnnouncementRepository: { subscribeByChurch: (_c: string, d: (x: unknown[]) => void) => (d([]), () => undefined) },
+  firestoreTaskRepository: { subscribeByChurch: (_c: string, d: (x: unknown[]) => void) => (d([]), () => undefined), upsert: (...args: unknown[]) => mockTaskUpsert(...args) },
+  firestoreNotificationRepository: {
+    subscribeByChurch: (_c: string, d: (x: unknown[]) => void) => (
+      d([
+        {
+          id: 'ntf-ui-1',
+          churchId: CHURCH_ID,
+          recipientUid: OVERSEER_UID,
+          category: 'Announcements',
+          title: 'Notice',
+          message: 'Please review schedule.',
+          timestamp: 'Just now',
+          isRead: false,
+          status: 'Unread',
+          targetRoute: 'announcements',
+          createdByUid: 'uid-minister-ui',
+        },
+      ]),
+      () => undefined
+    ),
+    create: (...args: unknown[]) => mockNotifCreate(...args),
+  },
+  firestoreAnnouncementRepository: {
+    subscribeByChurch: (_c: string, d: (x: unknown[]) => void) => (
+      d([
+        {
+          id: 'ann-ui-1',
+          churchId: CHURCH_ID,
+          title: 'Leadership Briefing',
+          body: 'Sunday briefing at 8am.',
+          authorId: 'ldr-overseer',
+          authorUid: OVERSEER_UID,
+          audience: 'All Church Leadership',
+          status: 'Published',
+          publishDate: '2026-12-01',
+          isPinned: false,
+          createdAt: '2026-12-01',
+          createdByUid: OVERSEER_UID,
+        },
+      ]),
+      () => undefined
+    ),
+    upsert: (...args: unknown[]) => mockAnnouncementUpsert(...args),
+  },
   firestoreMeetingRepository: { subscribeByChurch: (_c: string, d: (x: unknown[]) => void) => (d([]), () => undefined) },
-  firestoreActivityFeedRepository: { subscribeByChurch: (_c: string, d: (x: unknown[]) => void) => (d([]), () => undefined), append: vi.fn(async () => undefined) },
+  firestoreActivityFeedRepository: { subscribeByChurch: (_c: string, d: (x: unknown[]) => void) => (d([]), () => undefined), append: (...args: unknown[]) => mockActivityAppend(...args) },
   firestoreReportRepository: { subscribeByChurch: (_c: string, d: (x: unknown[]) => void) => (d([]), () => undefined) },
-  firestoreAuditLogRepository: { subscribeByChurch: (_c: string, d: (x: unknown[]) => void) => (d([]), () => undefined), record: vi.fn(async () => undefined) },
-  firestoreChurchRepository: { updateChurchProfile: vi.fn(async () => undefined), updateChurchSettings: vi.fn(async () => undefined) },
+  firestoreAuditLogRepository: { subscribeByChurch: (_c: string, d: (x: unknown[]) => void) => (d([]), () => undefined), record: (...args: unknown[]) => mockAuditRecord(...args) },
+  firestoreChurchRepository: {
+    updateWorkspace: (...args: unknown[]) => mockChurchUpdateWorkspace(...args),
+    updateSettings: (...args: unknown[]) => mockChurchUpdateSettings(...args),
+  },
 }));
 
 import { ShepherdDeskProvider } from '../ShepherdDeskContext';
@@ -616,13 +669,60 @@ describe('Phase 7B.1 — ShepherdDeskContext Authority API Migration & Non-Fallb
     expect(latestContextValue.workspaceDataError).toContain('Server rejected authority mutation');
   });
 
-  it('strips authority fields from updateLeader, createWeeklyService, and updateService direct client writes', async () => {
-    const fetchMock = vi.fn(async () =>
-      new Response(JSON.stringify({ ok: true, leaderId: 'ldr-minister', permanentPosition: PermanentPosition.AssistantPastor }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    );
+  it('routes updateLeader, createWeeklyService, and updateService exclusively through backend API endpoints with stripped authority fields and zero direct Firestore writes', async () => {
+    const apiRequests: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+      apiRequests.push({ url, body });
+
+      if (url === '/api/authority/positions') {
+        return new Response(
+          JSON.stringify({ ok: true, leaderId: 'ldr-minister', permanentPosition: PermanentPosition.AssistantPastor }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url === '/api/leaders/ldr-minister/update') {
+        return new Response(
+          JSON.stringify({ ...seedLeaders[1], fullName: 'Minister Samuel Updated', permanentPosition: PermanentPosition.AssistantPastor }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url === '/api/services') {
+        return new Response(
+          JSON.stringify({
+            service: {
+              ...seedServices[0],
+              id: body.id || 'svc-created-1',
+              title: 'Midweek Prayer',
+              category: 'Midweek Service',
+              weeklyLeaderId: '',
+              guestLeaderIds: [],
+              appointmentStatus: 'Unassigned',
+            },
+            calendarEvent: {
+              id: 'evt-synced-1',
+              churchId: CHURCH_ID,
+              title: 'Midweek Prayer',
+              type: 'Midweek Service',
+              date: '2026-12-09',
+              startTime: '18:00',
+              endTime: '20:00',
+              venue: 'Chapel',
+              organizerId: 'ldr-minister',
+              relatedServiceId: String(body.id || 'svc-created-1'),
+              description: '',
+              status: 'Scheduled',
+            },
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({ ...seedServices[0], venue: 'Upper Hall' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     const ctx = mountProvider();
@@ -636,16 +736,18 @@ describe('Phase 7B.1 — ShepherdDeskContext Authority API Migration & Non-Fallb
       assignmentHistory: [],
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(fetchMock).toHaveBeenCalledWith(
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(apiRequests.map((r) => r.url)).toEqual([
       '/api/authority/positions',
-      expect.objectContaining({ method: 'POST' })
-    );
-    expect(mockLeaderUpdate).toHaveBeenCalledTimes(1);
-    const leaderUpdatePatch = mockLeaderUpdate.mock.calls[0][2] as Record<string, unknown>;
-    expect(leaderUpdatePatch).toEqual({ fullName: 'Minister Samuel Updated' });
+      '/api/leaders/ldr-minister/update',
+    ]);
+    expect(apiRequests[1].body).toEqual({
+      churchId: CHURCH_ID,
+      fullName: 'Minister Samuel Updated',
+    });
+    expect(mockLeaderUpdate).not.toHaveBeenCalled();
 
-    ctx.createWeeklyService({
+    const createdSvc = ctx.createWeeklyService({
       monthlyPlanId: 'plan-church-ui-01-2026-12',
       weekNumber: 2,
       title: 'Midweek Prayer',
@@ -666,12 +768,12 @@ describe('Phase 7B.1 — ShepherdDeskContext Authority API Migration & Non-Fallb
       appointmentStatus: 'Confirmed',
     });
 
-    expect(mockServiceUpsert).toHaveBeenCalledTimes(1);
-    const createdSvc = mockServiceUpsert.mock.calls[0][1] as WeeklyService;
-    expect(createdSvc.monthlyLeaderId).toBe('ldr-minister');
-    expect(createdSvc.weeklyLeaderId).toBe('');
-    expect(createdSvc.guestLeaderIds).toEqual([]);
-    expect(createdSvc.appointmentStatus).toBe('Unassigned');
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(createdSvc?.monthlyLeaderId).toBe('ldr-minister');
+    expect(createdSvc?.weeklyLeaderId).toBe('');
+    expect(createdSvc?.guestLeaderIds).toEqual([]);
+    expect(createdSvc?.appointmentStatus).toBe('Unassigned');
+    expect(mockServiceUpsert).not.toHaveBeenCalled();
 
     ctx.updateService('svc-ui-1', {
       venue: 'Upper Hall',
@@ -679,11 +781,163 @@ describe('Phase 7B.1 — ShepherdDeskContext Authority API Migration & Non-Fallb
       guestLeaderIds: ['spoofed-guest'],
       appointmentStatus: 'Pending Confirmation',
     });
-    expect(mockServiceUpsert).toHaveBeenCalledTimes(2);
-    const updatedSvc = mockServiceUpsert.mock.calls[1][1] as WeeklyService;
-    expect(updatedSvc.venue).toBe('Upper Hall');
-    expect(updatedSvc.weeklyLeaderId).toBe('ldr-minister');
-    expect(updatedSvc.guestLeaderIds).toEqual(['ldr-guest']);
-    expect(updatedSvc.appointmentStatus).toBe('Confirmed');
+
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(apiRequests.map((r) => r.url)).toEqual([
+      '/api/authority/positions',
+      '/api/leaders/ldr-minister/update',
+      '/api/services',
+      '/api/services/svc-ui-1/update',
+    ]);
+    expect(apiRequests[2].body).not.toHaveProperty('weeklyLeaderId');
+    expect(apiRequests[2].body).not.toHaveProperty('guestLeaderIds');
+    expect(apiRequests[2].body).not.toHaveProperty('appointmentStatus');
+    expect(apiRequests[3].body).toEqual({
+      churchId: CHURCH_ID,
+      venue: 'Upper Hall',
+    });
+    expect(mockServiceUpsert).not.toHaveBeenCalled();
+  });
+
+  it('routes Phase 7B.2 operational mutations (announcements, tasks, notification reads, denied audits) exclusively through backend endpoints with rollback on 403', async () => {
+    const fetchCalls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL, init?: RequestInit) => {
+        fetchCalls.push({
+          url: String(input),
+          body: init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {},
+        });
+        return new Response(
+          JSON.stringify({ code: 'OPERATION_DENIED', error: 'Server rejected operation.' }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } }
+        );
+      })
+    );
+
+    const ctx = mountProvider();
+
+    ctx.createAnnouncement({
+      title: 'Sunday Rehearsal',
+      body: 'All teams arrive 30 mins early.',
+      authorId: 'ldr-overseer',
+      audience: 'All Church Leadership',
+      status: 'Published',
+      publishDate: '2026-12-01',
+      isPinned: false,
+    });
+
+    ctx.toggleAnnouncementPin('ann-ui-1');
+
+    ctx.createTask({
+      title: 'Check Livestream Audio',
+      description: 'Verify XLR channels before service',
+      assigneeId: 'ldr-minister',
+      assigningLeaderId: 'ldr-overseer',
+      deadline: '2026-12-10',
+      priority: TaskPriority.High,
+      status: TaskStatus.AcknowledgementPending,
+      notes: '',
+    });
+
+    ctx.markNotificationRead('ntf-ui-1');
+    ctx.recordDeniedAuthorityAction('announcements', 'ann-ui-1', 'Denied test action');
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    renderProviderPass();
+
+    expect(fetchCalls.map((c) => c.url)).toEqual([
+      '/api/announcements',
+      '/api/announcements/ann-ui-1/pin',
+      '/api/tasks',
+      '/api/notifications/mark-read',
+      '/api/audit/denied',
+    ]);
+
+    expect(mockAnnouncementUpsert).not.toHaveBeenCalled();
+    expect(mockTaskUpsert).not.toHaveBeenCalled();
+    expect(mockNotifCreate).not.toHaveBeenCalled();
+    expect(mockActivityAppend).not.toHaveBeenCalled();
+    expect(mockAuditRecord).not.toHaveBeenCalled();
+
+    // Verify optimistic announcements/tasks/notifications rolled back cleanly on 403
+    expect(latestContextValue.announcements).toHaveLength(1);
+    expect(latestContextValue.announcements[0].isPinned).toBe(false);
+    expect(latestContextValue.tasks).toHaveLength(0);
+    expect(latestContextValue.notifications[0].isRead).toBe(false);
+  });
+
+  it('automatically refreshes the Firebase ID token once and retries on HTTP 401 inside callAuthorityEndpoint', async () => {
+    let attempt = 0;
+    const fetchMock = vi.fn(async (_input: string | URL, init?: RequestInit) => {
+      attempt += 1;
+      if (attempt === 1) {
+        return new Response(
+          JSON.stringify({ code: 'AUTH_INVALID', error: 'Token expired' }),
+          { status: 401, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          id: 'rpt-server-1',
+          churchId: CHURCH_ID,
+          title: 'Monthly Snapshot',
+          periodLabel: '2026-12',
+          status: 'Generated',
+          summaryMetrics: {
+            totalLeaders: 4,
+            activeGroups: 0,
+            totalServices: 1,
+            servicesWithWeeklyLead: 1,
+            serviceReadinessPct: 0,
+            totalTasks: 0,
+            completedTasks: 0,
+            overdueTasks: 0,
+            ackPendingTasks: 0,
+            upcomingEvents: 0,
+            meetingsCount: 0,
+          },
+          createdAt: '2026-12-15T00:00:00Z',
+          updatedAt: '2026-12-15T00:00:00Z',
+          createdByUid: OVERSEER_UID,
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const ctx = mountProvider();
+    ctx.saveOperationalReportSnapshot('Monthly Snapshot', '2026-12');
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    renderProviderPass();
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(latestContextValue.reports).toHaveLength(1);
+    expect(latestContextValue.reports[0].id).toBe('rpt-server-1');
+    expect(latestContextValue.workspaceDataError).toBeNull();
+  });
+
+  it('rolls back updateChurchProfile and updateChurchSettings optimistic state when Firestore persistence fails', async () => {
+    mockChurchUpdateWorkspace.mockRejectedValueOnce(new Error('Missing or insufficient permissions'));
+    mockChurchUpdateSettings.mockRejectedValueOnce(new Error('Missing or insufficient permissions'));
+
+    const ctx = mountProvider();
+    expect(ctx.activeChurch.name).toBe('Grace Chapel');
+    expect(ctx.activeChurch.settings.defaultServiceDurationMins).toBe(120);
+
+    ctx.updateChurchProfile({ name: 'Hijacked Name', shortName: 'Hijacked' });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    renderProviderPass();
+
+    expect(mockChurchUpdateWorkspace).toHaveBeenCalledTimes(1);
+    expect(latestContextValue.activeChurch.name).toBe('Grace Chapel');
+
+    latestContextValue.updateChurchSettings({ defaultServiceDurationMins: 180 });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    renderProviderPass();
+
+    expect(mockChurchUpdateSettings).toHaveBeenCalledTimes(1);
+    expect(latestContextValue.activeChurch.settings.defaultServiceDurationMins).toBe(120);
   });
 });

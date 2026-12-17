@@ -7,23 +7,29 @@ export const EXPECTED_FIRESTORE_DATABASE_ID = '(default)';
 
 const VALID_FIRESTORE_DB_ID_REGEX = /^(\(default\)|[a-z][a-z0-9-]{2,61}[a-z0-9])$/;
 
-function readFirebaseConfigProjectId(): string {
+function readFirebaseConfigObject(): { projectId: string; malformed: boolean } {
   const raw = process.env.FIREBASE_CONFIG?.trim();
-  if (!raw || !raw.startsWith('{')) return '';
+  if (!raw) return { projectId: '', malformed: false };
+  if (!raw.startsWith('{') && raw.endsWith('.json')) {
+    return { projectId: '', malformed: false };
+  }
   try {
     const parsed = JSON.parse(raw) as { projectId?: unknown };
-    return typeof parsed.projectId === 'string' ? parsed.projectId.trim() : '';
+    return {
+      projectId: typeof parsed.projectId === 'string' ? parsed.projectId.trim() : '',
+      malformed: false,
+    };
   } catch {
-    return '';
+    return { projectId: '', malformed: true };
   }
 }
 
+function isCloudFunctionRuntime(): boolean {
+  return Boolean(process.env.FUNCTION_TARGET);
+}
+
 function isProductionRuntime(): boolean {
-  return (
-    process.env.NODE_ENV === 'production' ||
-    Boolean(process.env.FUNCTION_TARGET) ||
-    Boolean(process.env.K_SERVICE)
-  );
+  return process.env.NODE_ENV === 'production' || isCloudFunctionRuntime();
 }
 
 /**
@@ -34,9 +40,10 @@ function isProductionRuntime(): boolean {
  * Local development may fall back to `VITE_FIREBASE_PROJECT_ID` or the canonical project ID.
  */
 export function getFirebaseProjectId(): string {
+  const firebaseConfig = readFirebaseConfigObject();
   const serverProjectId =
     process.env.FIREBASE_PROJECT_ID?.trim() ||
-    readFirebaseConfigProjectId() ||
+    firebaseConfig.projectId ||
     process.env.GCLOUD_PROJECT?.trim() ||
     process.env.GOOGLE_CLOUD_PROJECT?.trim();
 
@@ -65,7 +72,7 @@ export function getFirestoreDatabaseId(): string {
 
   if (!isProductionRuntime()) {
     const localViteDb = process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID?.trim();
-    if (localViteDb && VALID_FIRESTORE_DB_ID_REGEX.test(localViteDb)) {
+    if (localViteDb) {
       return localViteDb;
     }
   }
@@ -79,16 +86,39 @@ export function validateServerFirebaseProjectConfig(): {
   databaseId: string;
   error?: string;
 } {
-  const rawFirebaseConfig = process.env.FIREBASE_CONFIG?.trim();
-  if (rawFirebaseConfig && rawFirebaseConfig.startsWith('{')) {
-    try {
-      JSON.parse(rawFirebaseConfig);
-    } catch {
+  const firebaseConfig = readFirebaseConfigObject();
+  if (firebaseConfig.malformed) {
+    return {
+      valid: false,
+      projectId: '',
+      databaseId: EXPECTED_FIRESTORE_DATABASE_ID,
+      error: 'Malformed FIREBASE_CONFIG JSON in server environment.',
+    };
+  }
+
+  const candidateProjectSources = [
+    process.env.FIREBASE_PROJECT_ID?.trim(),
+    firebaseConfig.projectId,
+    process.env.GCLOUD_PROJECT?.trim(),
+    process.env.GOOGLE_CLOUD_PROJECT?.trim(),
+  ].filter((value): value is string => Boolean(value));
+
+  if (isCloudFunctionRuntime() && candidateProjectSources.length === 0) {
+    return {
+      valid: false,
+      projectId: '',
+      databaseId: EXPECTED_FIRESTORE_DATABASE_ID,
+      error: 'Missing server Firebase project environment configuration in Cloud Functions runtime.',
+    };
+  }
+
+  for (const candidate of candidateProjectSources) {
+    if (candidate !== EXPECTED_FIREBASE_PROJECT_ID) {
       return {
         valid: false,
-        projectId: '',
+        projectId: candidate,
         databaseId: EXPECTED_FIRESTORE_DATABASE_ID,
-        error: 'Malformed FIREBASE_CONFIG JSON in server environment.',
+        error: `Firebase project mismatch: expected ${EXPECTED_FIREBASE_PROJECT_ID} but server resolved ${candidate}.`,
       };
     }
   }
@@ -105,7 +135,7 @@ export function validateServerFirebaseProjectConfig(): {
     };
   }
 
-  if (databaseId !== EXPECTED_FIRESTORE_DATABASE_ID) {
+  if (databaseId !== EXPECTED_FIRESTORE_DATABASE_ID || !VALID_FIRESTORE_DB_ID_REGEX.test(databaseId)) {
     return {
       valid: false,
       projectId,
@@ -142,10 +172,10 @@ export function getAdminApp(): App {
 
   if (getApps().length > 0) {
     const existing = getApp();
-    const existingProjectId = existing.options.projectId;
-    if (existingProjectId && existingProjectId !== EXPECTED_FIREBASE_PROJECT_ID) {
+    const existingProjectId = existing.options.projectId?.trim();
+    if (existingProjectId !== EXPECTED_FIREBASE_PROJECT_ID) {
       throw new Error(
-        `Existing Firebase Admin app targets ${existingProjectId} instead of ${EXPECTED_FIREBASE_PROJECT_ID}.`
+        `Existing Firebase Admin app targets ${existingProjectId || '(unset)'} instead of ${EXPECTED_FIREBASE_PROJECT_ID}.`
       );
     }
     cachedAdminApp = existing;
@@ -169,9 +199,11 @@ export function getAdminAuth(): Auth {
 export function getAdminFirestore(): Firestore {
   const app = getAdminApp();
   const databaseId = getFirestoreDatabaseId();
+  if (databaseId !== EXPECTED_FIRESTORE_DATABASE_ID) {
+    throw new Error(`Invalid Firestore database target: ${databaseId}.`);
+  }
   if (!cachedAdminDb) {
-    cachedAdminDb =
-      databaseId === EXPECTED_FIRESTORE_DATABASE_ID ? getFirestore(app) : getFirestore(app, databaseId);
+    cachedAdminDb = getFirestore(app);
   }
   return cachedAdminDb;
 }

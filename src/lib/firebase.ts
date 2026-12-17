@@ -1,6 +1,7 @@
 import { FirebaseApp, FirebaseOptions, getApp, getApps, initializeApp } from 'firebase/app';
 import { Auth, getAuth } from 'firebase/auth';
 import {
+  clearIndexedDbPersistence,
   doc,
   Firestore,
   getDocFromServer,
@@ -8,6 +9,7 @@ import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
+  terminate,
 } from 'firebase/firestore';
 
 export enum OperationType {
@@ -325,6 +327,22 @@ export function getFirebaseAuthInstance(): Auth | null {
 
 export function getFirestoreInstance(): Firestore | null {
   return ensureInitialized().db;
+}
+
+export async function resetClientFirestoreCache(): Promise<void> {
+  const db = cachedDb;
+  cachedDb = null;
+  if (!db) return;
+  try {
+    await terminate(db);
+  } catch {
+    // Ignore if already terminated or mocked in test environments
+  }
+  try {
+    await clearIndexedDbPersistence(db);
+  } catch {
+    // Ignore when persistence is disabled or another tab keeps IndexedDB open
+  }
 }
 
 export function handleFirestoreError(
