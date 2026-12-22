@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CalendarClock,
@@ -53,6 +53,15 @@ export const MonthlyLeaderWorkspacePage: React.FC = () => {
   const [selectedGuestId, setSelectedGuestId] = useState('');
   const [guestDuties, setGuestDuties] = useState('');
   const [guestModalError, setGuestModalError] = useState('');
+
+  useEffect(() => {
+    setSelectedPlanId('');
+    setQuickAction(null);
+    setGuestModalServiceId(null);
+    setSelectedGuestId('');
+    setGuestDuties('');
+    setGuestModalError('');
+  }, [activeChurch.id]);
 
   const activePlan = useMemo(
     () => monthlyPlans.find((p) => p.id === selectedPlanId) || monthlyPlans[0],

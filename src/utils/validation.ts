@@ -120,6 +120,70 @@ export const joinChurchRequestSchema = z.object({
   note: z.string().trim().max(300).optional().default(''),
 });
 
+/**
+ * Permanent positions that a Church Overseer may assign when approving a join request.
+ * Church Overseer is strictly excluded — a join request may never create, replace, or
+ * assign another Church Overseer.
+ */
+export const ALLOWED_JOIN_APPROVAL_POSITIONS = [
+  PermanentPosition.AssistantPastor,
+  PermanentPosition.Minister,
+  PermanentPosition.GroupLeader,
+  PermanentPosition.TeamLeader,
+  PermanentPosition.TeamMember,
+  PermanentPosition.Guest,
+] as const;
+
+export const joinRequestsListQuerySchema = z.object({
+  churchId: z
+    .string()
+    .trim()
+    .min(4, 'Church Workspace ID is required.')
+    .max(128)
+    .regex(/^[a-zA-Z0-9_-]+$/, 'Invalid Church Workspace ID.'),
+  status: z.enum(['Pending', 'Approved', 'Declined', 'All']).optional().default('Pending'),
+});
+
+export const joinRequestDecisionSchema = z
+  .object({
+    churchId: z
+      .string()
+      .trim()
+      .min(4, 'Church Workspace ID is required.')
+      .max(128)
+      .regex(/^[a-zA-Z0-9_-]+$/, 'Invalid Church Workspace ID.'),
+    requestUid: z
+      .string()
+      .trim()
+      .min(1, 'Applicant user ID is required.')
+      .max(128)
+      .regex(/^[a-zA-Z0-9_-]+$/, 'Invalid applicant user ID.'),
+    decision: z.enum(['Approved', 'Declined']),
+    permanentPosition: z.nativeEnum(PermanentPosition).optional(),
+    reason: z.string().trim().max(240).optional().default(''),
+  })
+  .superRefine((data, ctx) => {
+    if (data.decision === 'Approved') {
+      const targetPosition = data.permanentPosition ?? PermanentPosition.TeamMember;
+      if (targetPosition === PermanentPosition.ChurchOverseer) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['permanentPosition'],
+          message: 'A join request can never create, replace, or assign a Church Overseer.',
+        });
+      } else if (
+        !(ALLOWED_JOIN_APPROVAL_POSITIONS as readonly PermanentPosition[]).includes(targetPosition)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['permanentPosition'],
+          message: 'Select a valid non-Overseer permanent position.',
+        });
+      }
+    }
+  });
+
+
 // ── Phase 4: Leadership, Appointments & Delegation Validation ───────────────
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;

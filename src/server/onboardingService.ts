@@ -3,6 +3,8 @@ import { FieldValue } from 'firebase-admin/firestore';
 import type { Request } from 'express';
 import {
   ChurchWorkspace,
+  JoinRequestRecord,
+  JoinRequestStatus,
   PermanentPosition,
   SessionRecoveryDiagnostics,
   ShepherdDeskUserProfile,
@@ -10,8 +12,11 @@ import {
 } from '../types/domain';
 import { getCountryByIsoCode, getSuggestedTimezoneForCountry } from '../utils/locations';
 import {
+  ALLOWED_JOIN_APPROVAL_POSITIONS,
   combineInternationalPhone,
   joinChurchRequestSchema,
+  joinRequestDecisionSchema,
+  joinRequestsListQuerySchema,
   VALID_ID_REGEX,
 } from '../utils/validation';
 import { onboardingSubmissionSchema } from '../utils/onboardingValidation';
@@ -545,15 +550,19 @@ async function restGetDocument(
       true
     );
     if (res.status === 403) {
-      console.warn('[onboardingService] Firestore REST 403 on GET', {
-        pathPattern,
-        runQueryAttempted: diagnostics.runQueryAttempted,
-        runQueryStatus: diagnostics.runQueryStatus,
-        directMembershipFallbackAttempted: diagnostics.directMembershipFallbackAttempted,
-        directMembershipFallbackStatus: diagnostics.directMembershipFallbackStatus,
-      });
+      console.warn(
+        `[onboardingService] Firestore REST 403 on GET ${JSON.stringify({
+          pathPattern,
+          runQueryAttempted: diagnostics.runQueryAttempted,
+          runQueryStatus: diagnostics.runQueryStatus,
+          directMembershipFallbackAttempted: diagnostics.directMembershipFallbackAttempted,
+          directMembershipFallbackStatus: diagnostics.directMembershipFallbackStatus,
+        })}`
+      );
     } else {
-      console.error('[onboardingService] Firestore REST GET error', { status: res.status, pathPattern });
+      console.error(
+        `[onboardingService] Firestore REST GET error ${JSON.stringify({ status: res.status, pathPattern })}`
+      );
     }
     throw new OnboardingApiError(
       res.status === 403 ? 403 : 502,
@@ -690,10 +699,12 @@ async function restQueryUserMemberships(
       },
       true
     );
-    console.warn('[onboardingService] Firestore REST 403 on :runQuery', {
-      hasActiveChurchHint: hasHint,
-      directMembershipFallbackAttempted: hasHint,
-    });
+    console.warn(
+      `[onboardingService] Firestore REST 403 on :runQuery ${JSON.stringify({
+        hasActiveChurchHint: hasHint,
+        directMembershipFallbackAttempted: hasHint,
+      })}`
+    );
 
     // Fallback to direct document GET on activeChurchId when collection query is restricted
     if (hasHint && activeChurchIdHint) {
@@ -718,7 +729,7 @@ async function restQueryUserMemberships(
   }
 
   if (!res.ok) {
-    console.error('[onboardingService] Firestore REST :runQuery error', { status: res.status });
+    console.error(`[onboardingService] Firestore REST :runQuery error ${JSON.stringify({ status: res.status })}`);
     throw new OnboardingApiError(
       502,
       'FIRESTORE_LIST_FAILED',
@@ -772,6 +783,7 @@ async function restCommitWrites(
     relativePath: string;
     data: Record<string, unknown>;
     timestampFields: string[];
+    rawTimestampFields?: Record<string, string>;
     preconditionExists?: boolean;
   }>,
   idToken: string
@@ -782,6 +794,13 @@ async function restCommitWrites(
     for (const [k, v] of Object.entries(w.data)) {
       if (v !== undefined) {
         fields[k] = toFirestoreValue(v);
+      }
+    }
+    if (w.rawTimestampFields) {
+      for (const [k, isoTs] of Object.entries(w.rawTimestampFields)) {
+        if (isoTs) {
+          fields[k] = { timestampValue: isoTs };
+        }
       }
     }
     const updateWrite: Record<string, unknown> = {
@@ -1206,11 +1225,14 @@ export async function completeOnboarding(
           [
             {
               relativePath: `users/${caller.uid}`,
-              data: {
-                ...userAccountData,
-                ...(existingUser?.createdAt ? { createdAt: existingUser.createdAt } : {}),
-              },
-              timestampFields: existingUser?.createdAt ? ['updatedAt'] : ['createdAt', 'updatedAt'],
+              data: userAccountData,
+              ...(typeof existingUser?.createdAt === 'string' && existingUser.createdAt
+                ? { rawTimestampFields: { createdAt: existingUser.createdAt } }
+                : {}),
+              timestampFields:
+                typeof existingUser?.createdAt === 'string' && existingUser.createdAt
+                  ? ['updatedAt']
+                  : ['createdAt', 'updatedAt'],
             },
             {
               relativePath: `users/${caller.uid}/private/profile`,
@@ -1751,3 +1773,406 @@ export async function submitJoinChurchRequest(
 
   return { status: 'Pending', churchId };
 }
+
+function serializeTimestampToIso(value: unknown): string {
+  if (!value) return '';
+  if (typeof value === 'string') return value;
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'object' && value !== null && 'toDate' in value) {
+    const toDateFn = (value as { toDate?: unknown }).toDate;
+    if (typeof toDateFn === 'function') {
+      const dt = toDateFn.call(value);
+      if (dt instanceof Date) return dt.toISOString();
+    }
+  }
+  return '';
+}
+
+function clampString(raw: unknown, minLen: number, maxLen: number, fallback: string): string {
+  const cleaned = typeof raw === 'string' ? raw.trim() : '';
+  if (cleaned.length >= minLen) {
+    return cleaned.slice(0, maxLen);
+  }
+  return fallback.slice(0, maxLen);
+}
+
+function deriveMemberNames(
+  userData: Record<string, unknown> | undefined,
+  requestFullName: string
+): { firstName: string; lastName: string; displayName: string } {
+  const rawDisplay = clampString(userData?.displayName || requestFullName, 1, 120, 'Member');
+  const rawFirst = typeof userData?.firstName === 'string' ? userData.firstName.trim() : '';
+  const rawLast = typeof userData?.lastName === 'string' ? userData.lastName.trim() : '';
+  if (rawFirst && rawLast) {
+    return {
+      firstName: rawFirst.slice(0, 60),
+      lastName: rawLast.slice(0, 60),
+      displayName: rawDisplay,
+    };
+  }
+  const parts = rawDisplay.split(/\s+/).filter(Boolean);
+  const firstName = (rawFirst || parts[0] || 'Member').slice(0, 60);
+  const lastName = (rawLast || parts.slice(1).join(' ') || 'Member').slice(0, 60);
+  return { firstName, lastName, displayName: rawDisplay };
+}
+
+function handleJoinGovernanceFailure(err: unknown): never {
+  if (err instanceof OnboardingApiError) throw err;
+  if (isAdminIamUnavailable(err) || isTransientDatabaseError(err)) {
+    console.warn('[onboardingService] Join-request governance backend unavailable');
+    throw new OnboardingApiError(
+      503,
+      'SERVICE_UNAVAILABLE',
+      'Join-request governance service is temporarily unavailable. Please try again shortly.'
+    );
+  }
+  throw err;
+}
+
+function assertActiveChurchOverseer(
+  callerUid: string,
+  churchId: string,
+  memberData: Record<string, unknown> | undefined
+): void {
+  if (
+    !memberData ||
+    memberData.churchId !== churchId ||
+    memberData.uid !== callerUid ||
+    memberData.status !== 'Active' ||
+    memberData.permanentPosition !== PermanentPosition.ChurchOverseer
+  ) {
+    throw new OnboardingApiError(
+      403,
+      'OVERSEER_ONLY',
+      'Only the active Church Overseer of this workspace may review join requests.'
+    );
+  }
+}
+
+export async function listJoinRequestsOnServer(
+  caller: VerifiedCaller,
+  rawQuery: unknown
+): Promise<{ requests: JoinRequestRecord[] }> {
+  assertExpectedServerProject();
+
+  if (!caller.emailVerified) {
+    throw new OnboardingApiError(
+      403,
+      'EMAIL_NOT_VERIFIED',
+      'Verify your email address before reviewing church join requests.'
+    );
+  }
+
+  const parsed = joinRequestsListQuerySchema.safeParse(rawQuery);
+  if (!parsed.success) {
+    throw new OnboardingApiError(
+      400,
+      'VALIDATION_ERROR',
+      parsed.error.issues[0]?.message || 'Invalid join-request query.'
+    );
+  }
+
+  const { churchId, status } = parsed.data;
+
+  try {
+    const adminDb = getAdminFirestore();
+    const callerMemberSnap = await adminDb.doc(`churches/${churchId}/members/${caller.uid}`).get();
+    assertActiveChurchOverseer(
+      caller.uid,
+      churchId,
+      callerMemberSnap.exists ? (callerMemberSnap.data() as Record<string, unknown>) : undefined
+    );
+
+    const collectionRef = adminDb.collection(`churches/${churchId}/joinRequests`);
+    const snap =
+      status === 'All'
+        ? await collectionRef.limit(100).get()
+        : await collectionRef.where('status', '==', status).limit(100).get();
+
+    const requests: JoinRequestRecord[] = snap.docs
+      .map((docSnap) => {
+        const d = docSnap.data() as Record<string, unknown>;
+        if (d.churchId !== churchId) return null;
+        const rawStatus = d.status;
+        if (rawStatus !== 'Pending' && rawStatus !== 'Approved' && rawStatus !== 'Declined') {
+          return null;
+        }
+        const normalizedStatus: JoinRequestStatus = rawStatus;
+        return {
+          uid: String(d.uid || docSnap.id),
+          churchId,
+          fullName: String(d.fullName || 'Applicant'),
+          requestedPosition: PermanentPosition.TeamMember,
+          note: typeof d.note === 'string' ? d.note : '',
+          status: normalizedStatus,
+          createdAt: serializeTimestampToIso(d.createdAt),
+          updatedAt: serializeTimestampToIso(d.updatedAt),
+        };
+      })
+      .filter((item): item is JoinRequestRecord => item !== null)
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+    return { requests };
+  } catch (err) {
+    handleJoinGovernanceFailure(err);
+  }
+}
+
+export interface DecideJoinRequestResult {
+  status: 'Approved' | 'Declined';
+  churchId: string;
+  requestUid: string;
+  permanentPosition?: PermanentPosition;
+  leaderId?: string;
+  auditLogId: string;
+}
+
+export async function decideJoinRequestOnServer(
+  caller: VerifiedCaller,
+  rawBody: unknown
+): Promise<DecideJoinRequestResult> {
+  assertExpectedServerProject();
+
+  if (!caller.emailVerified) {
+    throw new OnboardingApiError(
+      403,
+      'EMAIL_NOT_VERIFIED',
+      'Verify your email address before deciding church join requests.'
+    );
+  }
+
+  const parsed = joinRequestDecisionSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0]?.message || 'Invalid join-request decision.';
+    const isOverseerAttempt = firstIssue.toLowerCase().includes('church overseer');
+    throw new OnboardingApiError(
+      400,
+      isOverseerAttempt ? 'OVERSEER_ASSIGNMENT_FORBIDDEN' : 'VALIDATION_ERROR',
+      firstIssue
+    );
+  }
+
+  const { churchId, requestUid, decision, reason } = parsed.data;
+  const assignedPosition: PermanentPosition | undefined =
+    decision === 'Approved'
+      ? parsed.data.permanentPosition ?? PermanentPosition.TeamMember
+      : undefined;
+
+  // Defense-in-depth: never allow a join request to create, replace, or assign a Church Overseer.
+  if (
+    decision === 'Approved' &&
+    (!assignedPosition ||
+      assignedPosition === PermanentPosition.ChurchOverseer ||
+      !(ALLOWED_JOIN_APPROVAL_POSITIONS as readonly PermanentPosition[]).includes(assignedPosition))
+  ) {
+    throw new OnboardingApiError(
+      400,
+      'OVERSEER_ASSIGNMENT_FORBIDDEN',
+      'A join request can never create, replace, or assign a Church Overseer.'
+    );
+  }
+
+  const auditLogId = `aud-join-${crypto
+    .createHash('sha256')
+    .update(`${churchId}:${requestUid}:${decision}`)
+    .digest('hex')
+    .slice(0, 20)}`;
+  const leaderId = `ldr-join-${crypto
+    .createHash('sha256')
+    .update(`${churchId}:${requestUid}`)
+    .digest('hex')
+    .slice(0, 20)}`;
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  try {
+    const adminDb = getAdminFirestore();
+
+    await adminDb.runTransaction(async (tx) => {
+      const callerMemberRef = adminDb.doc(`churches/${churchId}/members/${caller.uid}`);
+      const churchRef = adminDb.doc(`churches/${churchId}`);
+      const requestRef = adminDb.doc(`churches/${churchId}/joinRequests/${requestUid}`);
+      const applicantMemberRef = adminDb.doc(`churches/${churchId}/members/${requestUid}`);
+      const applicantUserRef = adminDb.doc(`users/${requestUid}`);
+      const applicantMembershipIndexRef = adminDb.doc(
+        `users/${requestUid}/memberships/${churchId}`
+      );
+      const leaderRef = adminDb.doc(`churches/${churchId}/leaders/${leaderId}`);
+      const auditRef = adminDb.doc(`churches/${churchId}/auditLogs/${auditLogId}`);
+
+      // Execute all reads strictly before any writes inside the transaction.
+      const [
+        callerMemberSnap,
+        churchSnap,
+        requestSnap,
+        applicantMemberSnap,
+        applicantUserSnap,
+        leaderSnap,
+      ] = await Promise.all([
+        tx.get(callerMemberRef),
+        tx.get(churchRef),
+        tx.get(requestRef),
+        tx.get(applicantMemberRef),
+        tx.get(applicantUserRef),
+        tx.get(leaderRef),
+      ]);
+
+      assertActiveChurchOverseer(
+        caller.uid,
+        churchId,
+        callerMemberSnap.exists ? (callerMemberSnap.data() as Record<string, unknown>) : undefined
+      );
+
+      if (!churchSnap.exists) {
+        throw new OnboardingApiError(404, 'CHURCH_NOT_FOUND', 'Church workspace was not found.');
+      }
+
+      if (!requestSnap.exists) {
+        throw new OnboardingApiError(404, 'JOIN_REQUEST_NOT_FOUND', 'Join request was not found.');
+      }
+
+      const requestData = requestSnap.data() as Record<string, unknown>;
+      if (requestData.churchId !== churchId || requestData.uid !== requestUid) {
+        throw new OnboardingApiError(
+          403,
+          'TENANT_MISMATCH',
+          'Join request does not belong to this church workspace.'
+        );
+      }
+
+      if (requestData.status !== 'Pending') {
+        throw new OnboardingApiError(
+          409,
+          'REQUEST_ALREADY_DECIDED',
+          `This join request has already been ${String(requestData.status).toLowerCase()}.`
+        );
+      }
+
+      const nowTs = FieldValue.serverTimestamp();
+      const requestFullName = clampString(requestData.fullName, 2, 120, 'Applicant');
+
+      if (decision === 'Declined') {
+        tx.update(requestRef, {
+          status: 'Declined',
+          updatedAt: nowTs,
+        });
+
+        const summaryBase = reason
+          ? `Declined join request for "${requestFullName}". Reason: ${reason}`
+          : `Declined join request for "${requestFullName}".`;
+        tx.set(auditRef, {
+          id: auditLogId,
+          churchId,
+          action: 'JOIN_REQUEST_DECLINED',
+          actorUid: caller.uid,
+          targetCollection: 'joinRequests',
+          targetRecordId: requestUid,
+          targetUid: requestUid,
+          summary: summaryBase.slice(0, 280),
+          createdAt: nowTs,
+        });
+        return;
+      }
+
+      if (applicantMemberSnap.exists) {
+        throw new OnboardingApiError(
+          409,
+          'ALREADY_MEMBER',
+          'This user already has a membership record in this church workspace.'
+        );
+      }
+
+      const churchData = (churchSnap.data() || {}) as Record<string, unknown>;
+      const userData = applicantUserSnap.exists
+        ? (applicantUserSnap.data() as Record<string, unknown>)
+        : undefined;
+      const { firstName, lastName, displayName } = deriveMemberNames(userData, requestFullName);
+      const email =
+        typeof userData?.email === 'string' ? userData.email.trim().slice(0, 254) : '';
+      const phone =
+        typeof userData?.fullPhone === 'string'
+          ? userData.fullPhone.trim().slice(0, 40)
+          : typeof userData?.phoneNumber === 'string'
+          ? userData.phoneNumber.trim().slice(0, 40)
+          : '';
+      const finalPosition = assignedPosition as PermanentPosition;
+      const isGuest = finalPosition === PermanentPosition.Guest;
+
+      tx.update(requestRef, {
+        status: 'Approved',
+        updatedAt: nowTs,
+      });
+
+      tx.set(applicantMemberRef, {
+        uid: requestUid,
+        churchId,
+        firstName,
+        lastName,
+        displayName,
+        permanentPosition: finalPosition,
+        status: 'Active',
+        appointedByUid: caller.uid,
+        joinedAt: nowTs,
+        updatedAt: nowTs,
+      });
+
+      tx.set(applicantMembershipIndexRef, {
+        uid: requestUid,
+        churchId,
+        churchName: clampString(churchData.name, 2, 120, 'Church Workspace'),
+        churchShortName: clampString(churchData.shortName, 1, 40, 'CW'),
+        churchCity: clampString(churchData.city, 1, 100, 'Unknown'),
+        churchCountry: clampString(churchData.countryName, 2, 100, 'Unknown'),
+        permanentPosition: finalPosition,
+        status: 'Active',
+        joinedAt: nowTs,
+        updatedAt: nowTs,
+      });
+
+      if (!leaderSnap.exists) {
+        tx.set(leaderRef, {
+          id: leaderId,
+          churchId,
+          linkedUid: requestUid,
+          fullName: displayName.length >= 2 ? displayName : requestFullName,
+          email,
+          phone,
+          permanentPosition: finalPosition,
+          isGuest,
+          groupIds: [],
+          responsibilities: [],
+          bio: '',
+          joinedDate: todayIso,
+          activeStatus: isGuest ? 'Visiting' : 'Active',
+          assignmentHistory: [],
+          createdAt: nowTs,
+          updatedAt: nowTs,
+          createdByUid: caller.uid,
+        });
+      }
+
+      const summaryBase = `Approved join request for "${displayName}" as ${finalPosition}.`;
+      tx.set(auditRef, {
+        id: auditLogId,
+        churchId,
+        action: 'JOIN_REQUEST_APPROVED',
+        actorUid: caller.uid,
+        targetCollection: 'joinRequests',
+        targetRecordId: requestUid,
+        targetUid: requestUid,
+        summary: summaryBase.slice(0, 280),
+        createdAt: nowTs,
+      });
+    });
+
+    return {
+      status: decision,
+      churchId,
+      requestUid,
+      ...(decision === 'Approved' ? { permanentPosition: assignedPosition, leaderId } : {}),
+      auditLogId,
+    };
+  } catch (err) {
+    handleJoinGovernanceFailure(err);
+  }
+}
+

@@ -52,13 +52,8 @@ export default defineConfig(() => {
           importScripts: ['/sw-push.js'],
           runtimeCaching: [
             {
-              urlPattern: ({ url }) =>
-                url.pathname.startsWith('/api/') ||
-                url.pathname.startsWith('/__/') ||
-                url.hostname === 'identitytoolkit.googleapis.com' ||
-                url.hostname === 'securetoken.googleapis.com' ||
-                url.hostname === 'firestore.googleapis.com' ||
-                url.hostname === 'fcmregistrations.googleapis.com',
+              urlPattern: ({ url, sameOrigin }) =>
+                sameOrigin && (url.pathname.startsWith('/api/') || url.pathname.startsWith('/__/')),
               handler: 'NetworkOnly',
             },
             {

@@ -749,3 +749,15 @@ export interface AuditLogEntry {
   createdAt: string;
 }
 
+export type JoinRequestStatus = 'Pending' | 'Approved' | 'Declined';
+
+export interface JoinRequestRecord {
+  uid: string;
+  churchId: string;
+  fullName: string;
+  requestedPosition: PermanentPosition;
+  note: string;
+  status: JoinRequestStatus;
+  createdAt: string;
+  updatedAt: string;
+}

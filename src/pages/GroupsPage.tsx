@@ -56,6 +56,21 @@ export const GroupsPage: React.FC = () => {
   const [actNotes, setActNotes] = useState('');
 
   useEffect(() => {
+    setSearch('');
+    setCatFilter('ALL');
+    setSelectedGroup(null);
+    setQuickAction(null);
+    setEditOpen(false);
+    setEditLeaderId('');
+    setEditAsstId('');
+    setEditSchedule('');
+    setAddMemberId('');
+    setActTitle('');
+    setActVenue('');
+    setActNotes('');
+  }, [activeChurch.id]);
+
+  useEffect(() => {
     if (selectedRecordId) {
       const found = groups.find((g) => g.id === selectedRecordId);
       if (found) setSelectedGroup(found);

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   BarChart3,
@@ -81,7 +81,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     navigate,
     theme,
     toggleTheme,
-    demoRole,
+    effectivePermanentPosition,
     capabilities,
     currentDemoLeader,
     isGuestUser,
@@ -104,6 +104,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    setMobileDrawerOpen(false);
+    setSearchOpen(false);
+    setSearchQuery('');
+  }, [activeChurch.id]);
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const visibleNavItems = useMemo(
@@ -332,7 +338,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               {profile?.displayName || currentDemoLeader?.fullName || firebaseUser?.email}
             </p>
             <p className="text-[11px] font-semibold text-[#075B78] dark:text-[#E5C158] truncate">
-              {demoRole}
+              {effectivePermanentPosition}
             </p>
           </div>
         </div>
@@ -354,14 +360,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   return (
     <div className="min-h-screen flex bg-[#F5F6F7] text-[#111318] dark:bg-[#111318] dark:text-[#FFFFFF]">
       {/* Desktop Fixed Sidebar */}
-      <aside className="hidden lg:block w-[264px] shrink-0 sticky top-0 h-screen border-r border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23]">
+      <aside className="hidden lg:block print:hidden w-[264px] shrink-0 sticky top-0 h-screen border-r border-[#E2E5E8] dark:border-[#2A303C] bg-white dark:bg-[#181C23]">
         {renderSidebarContent()}
       </aside>
 
       {/* Mobile Slide-Over Navigation Drawer */}
       {mobileDrawerOpen && (
         <div
-          className="fixed inset-0 z-50 lg:hidden flex"
+          className="fixed inset-0 z-50 lg:hidden print:hidden flex"
           role="dialog"
           aria-modal="true"
           aria-label="Mobile Navigation"
@@ -387,7 +393,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 h-14 sm:h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 bg-white/95 dark:bg-[#181C23]/95 backdrop-blur-md border-b border-[#E2E5E8] dark:border-[#2A303C]">
+        <header className="print:hidden sticky top-0 z-30 h-14 sm:h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 bg-white/95 dark:bg-[#181C23]/95 backdrop-blur-md border-b border-[#E2E5E8] dark:border-[#2A303C]">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -473,7 +479,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {/* Mobile Compact Bottom Tab Bar */}
       <nav
         aria-label="Mobile Quick Navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#181C23]/95 backdrop-blur-md border-t border-[#E2E5E8] dark:border-[#2A303C] pb-safe"
+        className="lg:hidden print:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#181C23]/95 backdrop-blur-md border-t border-[#E2E5E8] dark:border-[#2A303C] pb-safe"
       >
         <div className="grid grid-cols-5 h-14 items-center">
           {(isGuestUser

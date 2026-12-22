@@ -16,6 +16,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import { JoinRequestsPanel } from '../components/leadership/JoinRequestsPanel';
 import { QuickActionModals, QuickActionType } from '../components/modals/QuickActionModals';
 import { Avatar } from '../components/ui/Avatar';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -28,7 +29,6 @@ import {
   DelegatedAuthority,
   DelegationRecord,
   DelegationScopeType,
-  DemoRole,
   LeaderProfile,
   LeadershipAppointment,
   PERMANENT_HIERARCHY_TIERS,
@@ -56,7 +56,7 @@ export const LeadershipPage: React.FC = () => {
     appointments,
     delegations,
     capabilities,
-    demoRole,
+    effectivePermanentPosition,
     currentDemoLeader,
     getLeaderById,
     getGroupById,
@@ -70,9 +70,17 @@ export const LeadershipPage: React.FC = () => {
     navigate,
   } = useShepherdDesk();
 
+  const isOverseer = effectivePermanentPosition === PermanentPosition.ChurchOverseer;
+
   const [tab, setTab] = useState<
-    'directory' | 'hierarchy' | 'delegations' | 'appointments' | 'positions'
+    'directory' | 'hierarchy' | 'delegations' | 'appointments' | 'positions' | 'requests'
   >('directory');
+
+  useEffect(() => {
+    if (!isOverseer && tab === 'requests') {
+      setTab('directory');
+    }
+  }, [isOverseer, tab]);
   const [search, setSearch] = useState('');
   const [posFilter, setPosFilter] = useState<string>('ALL');
   const [selectedLeader, setSelectedLeader] = useState<LeaderProfile | null>(null);
@@ -113,6 +121,31 @@ export const LeadershipPage: React.FC = () => {
   const [apptStatusFilter, setApptStatusFilter] = useState<string>('ALL');
   const [revokingAppt, setRevokingAppt] = useState<LeadershipAppointment | null>(null);
   const [apptCancelReason, setApptCancelReason] = useState('');
+
+  useEffect(() => {
+    setSearch('');
+    setPosFilter('ALL');
+    setSelectedLeader(null);
+    setQuickAction(null);
+    setEditPosValue(PermanentPosition.TeamMember);
+    setEditTitleValue('');
+    setEditReportsToValue('');
+    setEditPosError('');
+    setConfirmPosChangeOpen(false);
+    setDelegateModalOpen(false);
+    setDelegateeId('');
+    setScopeId('');
+    setScopeLabel('');
+    setDelegationNotes('');
+    setAllowSubdelegate(false);
+    setDelegationError('');
+    setRevokingDelegation(null);
+    setRevokeReason('');
+    setApptTypeFilter('ALL');
+    setApptStatusFilter('ALL');
+    setRevokingAppt(null);
+    setApptCancelReason('');
+  }, [activeChurch.id]);
 
   useEffect(() => {
     if (selectedRecordId) {
@@ -174,7 +207,7 @@ export const LeadershipPage: React.FC = () => {
   const canCreateDelegationsHere =
     capabilities.canEditChurchSettings ||
     capabilities.canRevokeDelegations ||
-    demoRole === DemoRole.AssistantPastor;
+    effectivePermanentPosition === PermanentPosition.AssistantPastor;
 
   const getLeaderActiveAppointments = (leaderId: string) => {
     const items: Array<{ label: string; period: string }> = [];
@@ -245,6 +278,7 @@ export const LeadershipPage: React.FC = () => {
               { id: 'delegations', label: 'Delegations & Authority' },
               { id: 'appointments', label: 'Appointment History' },
               { id: 'positions', label: 'Authority Matrix' },
+              ...(isOverseer ? ([{ id: 'requests', label: 'Join Requests' }] as const) : []),
             ] as const
           ).map((t) => (
             <button
@@ -953,7 +987,7 @@ export const LeadershipPage: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="rounded-xl bg-white dark:bg-[#181C23] border border-[#E2E5E8] dark:border-[#2A303C] p-5 space-y-3">
               <h3 className="font-heading text-sm font-bold text-[#111318] dark:text-[#FFFFFF]">
-                Your Current Effective Workspace Authority ({demoRole})
+                Your Current Effective Workspace Authority ({effectivePermanentPosition})
               </h3>
               <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                 {capabilities.roleSummary}
@@ -1010,6 +1044,8 @@ export const LeadershipPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {tab === 'requests' && isOverseer && <JoinRequestsPanel />}
 
       {/* Leader Profile Detail Modal */}
       <Modal

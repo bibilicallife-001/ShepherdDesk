@@ -238,8 +238,22 @@ export class FirestoreRateLimitStore implements RateLimitStore {
       }
       // Safe fallback when a test harness mocks runTransaction as a no-op stub
       return this.fallback.consume(bucketKey, maxRequests, windowMs, nowMs);
-    } catch {
-      if (options?.failClosedOnStoreError) {
+    } catch (err) {
+      const isProd =
+        process.env.NODE_ENV === 'production' || Boolean(process.env.FUNCTION_TARGET);
+      const errMsg = err instanceof Error ? err.message : String(err);
+      const errCode =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      const isAdminCredsUnavailable =
+        errCode === '7' ||
+        errCode === 'permission-denied' ||
+        errMsg.includes('PERMISSION_DENIED') ||
+        errMsg.includes('Could not load the default credentials') ||
+        errMsg.includes('Unable to detect a Project Id');
+
+      if (options?.failClosedOnStoreError && (isProd || !isAdminCredsUnavailable)) {
         throw new RateLimitStorageUnavailableError();
       }
       if (!this.warnedFallback) {

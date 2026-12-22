@@ -965,8 +965,9 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!taskTitle.trim() || !taskAssigneeId) {
-                setError('Task title and assignee are required.');
+              const trimmedTitle = taskTitle.trim();
+              if (trimmedTitle.length < 2 || !taskAssigneeId) {
+                setError('Task title (at least 2 characters) and assignee are required.');
                 return;
               }
               createTask({

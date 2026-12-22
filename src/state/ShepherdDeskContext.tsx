@@ -19,8 +19,17 @@ import {
   firestoreTaskRepository,
   mapSnapshotDoc,
 } from '../repositories/firestore';
+import { DEFAULT_PAGE_SIZE } from '../repositories/firestore/firestoreHelpers';
+import { appendUniquePage, mergeUniqueById } from '../utils/pagination';
 import {
-  createBlankWorkspace,
+  chunkItems,
+  removeCreatedItem,
+  restoreDeletedItem,
+  restoreUpdatedItem,
+  restoreUpdatedItems,
+  rollbackIdsBySnapshot,
+} from '../utils/optimisticRollback';
+import {
   INITIAL_ACTIVITY_FEED,
   INITIAL_ANNOUNCEMENTS,
   INITIAL_CALENDAR_EVENTS,
@@ -125,12 +134,6 @@ interface ShepherdDeskContextValue {
   workspaces: ChurchWorkspace[];
   activeChurch: ChurchWorkspace;
   switchChurch: (churchId: string) => void;
-  createWorkspace: (input: {
-    name: string;
-    city?: string;
-    country?: string;
-    primaryVenue?: string;
-  }) => ChurchWorkspace;
   updateChurchProfile: (updates: Partial<ChurchWorkspace>) => void;
   updateChurchSettings: (updates: Partial<ChurchSettings>) => void;
 
@@ -149,6 +152,12 @@ interface ShepherdDeskContextValue {
   activityFeed: ActivityFeedItem[];
   reports: OperationalReportRecord[];
   auditLogs: AuditLogEntry[];
+  hasMoreReports: boolean;
+  isLoadingMoreReports: boolean;
+  loadMoreReports: () => Promise<void>;
+  hasMoreAuditLogs: boolean;
+  isLoadingMoreAuditLogs: boolean;
+  loadMoreAuditLogs: () => Promise<void>;
 
   // Lookup Helpers
   getLeaderById: (id?: string) => LeaderProfile | undefined;
@@ -264,6 +273,7 @@ interface ShepherdDeskContextValue {
   updateTaskStatus: (taskId: string, status: TaskStatus, note?: string) => void;
   acknowledgeTask: (taskId: string) => void;
   updateTask: (taskId: string, updates: Partial<MinistryTask>) => void;
+  deleteTask: (taskId: string, reason?: string) => Promise<boolean>;
 
   markNotificationRead: (notificationId: string) => void;
   markAllNotificationsRead: () => void;
@@ -486,8 +496,23 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
   const [allMeetings, setAllMeetings] = useState<Meeting[]>(INITIAL_MEETINGS);
   const [allActivity, setAllActivity] = useState<ActivityFeedItem[]>(INITIAL_ACTIVITY_FEED);
   const [allReports, setAllReports] = useState<OperationalReportRecord[]>([]);
+  const [extraReports, setExtraReports] = useState<OperationalReportRecord[]>([]);
+  const [hasMoreReports, setHasMoreReports] = useState(false);
+  const [isLoadingMoreReports, setIsLoadingMoreReports] = useState(false);
+  const reportCursorRef = React.useRef<unknown>(null);
+  const activeChurchIdRef = React.useRef<string>(activeChurchId);
+  const paginationEpochRef = React.useRef<number>(0);
+
   const [allAuditLogs, setAllAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [extraAuditLogs, setExtraAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [hasMoreAuditLogs, setHasMoreAuditLogs] = useState(false);
+  const [isLoadingMoreAuditLogs, setIsLoadingMoreAuditLogs] = useState(false);
+  const auditLogCursorRef = React.useRef<unknown>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  useEffect(() => {
+    activeChurchIdRef.current = activeChurchId;
+  }, [activeChurchId]);
 
   const pushToast = useCallback(
     (title: string, description?: string, variant: ToastMessage['variant'] = 'success') => {
@@ -530,6 +555,8 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
   // Tenant-isolated live Firestore subscriptions with Guest isolation & clean teardown
   useEffect(() => {
     seenNotificationIdsRef.current = null;
+    paginationEpochRef.current += 1;
+    activeChurchIdRef.current = activeChurchId;
     if (!persistenceEnabled || !activeChurchId) {
       setIsLoadingWorkspaceData(false);
       return;
@@ -556,7 +583,15 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     setAllMeetings([]);
     setAllActivity([]);
     setAllReports([]);
+    setExtraReports([]);
+    setHasMoreReports(false);
+    setIsLoadingMoreReports(false);
+    reportCursorRef.current = null;
     setAllAuditLogs([]);
+    setExtraAuditLogs([]);
+    setHasMoreAuditLogs(false);
+    setIsLoadingMoreAuditLogs(false);
+    auditLogCursorRef.current = null;
     setWorkspaceDataError(null);
     setIsLoadingWorkspaceData(true);
 
@@ -798,6 +833,9 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
               (items) => {
                 markSettled();
                 setAllReports(items);
+                if (reportCursorRef.current === null) {
+                  setHasMoreReports(items.length >= DEFAULT_PAGE_SIZE);
+                }
               },
               handleSubError
             )
@@ -811,6 +849,9 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
               (items) => {
                 markSettled();
                 setAllAuditLogs(items);
+                if (auditLogCursorRef.current === null) {
+                  setHasMoreAuditLogs(items.length >= DEFAULT_PAGE_SIZE);
+                }
               },
               handleSubError
             )
@@ -1073,12 +1114,24 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     [isGuestUser, allActivity, activeChurch.id]
   );
   const reports = useMemo(
-    () => (isGuestUser ? [] : allReports.filter((r) => r.churchId === activeChurch.id)),
-    [isGuestUser, allReports, activeChurch.id]
+    () =>
+      isGuestUser
+        ? []
+        : mergeUniqueById(
+            allReports.filter((r) => r.churchId === activeChurch.id),
+            extraReports.filter((r) => r.churchId === activeChurch.id)
+          ),
+    [isGuestUser, allReports, extraReports, activeChurch.id]
   );
   const auditLogs = useMemo(
-    () => (isGuestUser ? [] : allAuditLogs.filter((log) => log.churchId === activeChurch.id)),
-    [isGuestUser, allAuditLogs, activeChurch.id]
+    () =>
+      isGuestUser
+        ? []
+        : mergeUniqueById(
+            allAuditLogs.filter((log) => log.churchId === activeChurch.id),
+            extraAuditLogs.filter((log) => log.churchId === activeChurch.id)
+          ),
+    [isGuestUser, allAuditLogs, extraAuditLogs, activeChurch.id]
   );
 
   const capabilities = useMemo(
@@ -1152,6 +1205,21 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
   }, [navigate]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPwaUpdateAvailable = () => {
+      pushToast(
+        'New version available',
+        'Refresh the app to load the latest ShepherdDesk release.',
+        'info'
+      );
+    };
+    window.addEventListener('shepherddesk:pwa-update-available', onPwaUpdateAvailable);
+    return () => {
+      window.removeEventListener('shepherddesk:pwa-update-available', onPwaUpdateAvailable);
+    };
+  }, [pushToast]);
+
+  useEffect(() => {
     const ids = new Set(notifications.map((n) => n.id));
     if (seenNotificationIdsRef.current === null) {
       seenNotificationIdsRef.current = ids;
@@ -1181,7 +1249,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
   }, [notifications, actorUid, activeChurch.settings.notificationPreferences]);
 
   const actorDisplayName =
-    userProfile?.displayName || currentDemoLeader?.fullName || demoRole;
+    userProfile?.displayName || currentDemoLeader?.fullName || effectivePermanentPosition;
 
   const persistAsync = useCallback(
     (operation: () => Promise<unknown>, errorPrefix: string): Promise<boolean> => {
@@ -1208,7 +1276,12 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       body: Record<string, unknown>,
       errorPrefix: string
     ): Promise<{ ok: true; data?: T } | { ok: false }> => {
-      if (!persistenceEnabled || !actorUid) return { ok: true };
+      if (!persistenceEnabled || !actorUid) {
+        const msg = 'Authentication session is required before saving workspace changes.';
+        setWorkspaceDataError(msg);
+        pushToast(errorPrefix, msg, 'warning');
+        return { ok: false };
+      }
       try {
         const auth = getFirebaseAuthInstance();
         const token = await auth?.currentUser?.getIdToken();
@@ -1340,25 +1413,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     [workspaces, pushToast]
   );
 
-  const createWorkspace = useCallback(
-    (input: { name: string; city?: string; country?: string; primaryVenue?: string }) => {
-      const created = createBlankWorkspace({
-        name: input.name,
-        shortName: input.name.trim().slice(0, 20),
-        city: input.city,
-        country: input.country,
-        primaryVenue: input.primaryVenue,
-      });
-      setWorkspaces((prev) => [...prev, created]);
-      setActiveChurchId(created.id);
-      setSelectedRecordId(null);
-      setActiveRoute('dashboard');
-      pushToast('New church workspace created', created.name);
-      return created;
-    },
-    [pushToast]
-  );
-
   const getLeaderById = useCallback(
     (id?: string) => (id ? leaders.find((l) => l.id === id) : undefined),
     [leaders]
@@ -1419,17 +1473,41 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         pushToast('Permission denied', 'Only the Church Overseer can update workspace profile settings.', 'warning');
         return;
       }
-      const prevWorkspaces = workspaces;
+      const sanitized: Partial<ChurchWorkspace> = { ...updates };
+      if (sanitized.name !== undefined) {
+        const trimmedName = sanitized.name.trim();
+        if (trimmedName.length < 2 || trimmedName.length > 120) {
+          pushToast('Invalid church name', 'Church name must be between 2 and 120 characters.', 'warning');
+          return;
+        }
+        sanitized.name = trimmedName;
+      }
+      if (sanitized.shortName !== undefined) {
+        const trimmedShort = sanitized.shortName.trim();
+        if (trimmedShort.length > 40) {
+          pushToast('Invalid short name', 'Short name must be 40 characters or fewer.', 'warning');
+          return;
+        }
+        sanitized.shortName = trimmedShort;
+      }
+      if (sanitized.city !== undefined) sanitized.city = sanitized.city.trim().slice(0, 120);
+      if (sanitized.country !== undefined) sanitized.country = sanitized.country.trim().slice(0, 120);
+      if (sanitized.primaryVenue !== undefined) sanitized.primaryVenue = sanitized.primaryVenue.trim().slice(0, 160);
+
+      const targetChurchId = activeChurch.id;
+      const prevWorkspace = workspaces.find((w) => w.id === targetChurchId);
       setWorkspaces((prev) =>
-        prev.map((w) => (w.id === activeChurch.id ? { ...w, ...updates } : w))
+        prev.map((w) => (w.id === targetChurchId ? { ...w, ...sanitized } : w))
       );
       if (persistenceEnabled && actorUid) {
         void persistAsync(
-          () => firestoreChurchRepository.updateWorkspace(activeChurch.id, updates, actorUid),
+          () => firestoreChurchRepository.updateWorkspace(targetChurchId, sanitized, actorUid),
           'Failed to update church profile'
         ).then((ok) => {
           if (!ok) {
-            setWorkspaces(prevWorkspaces);
+            if (prevWorkspace) {
+              setWorkspaces((prev) => restoreUpdatedItem(prev, prevWorkspace));
+            }
             return;
           }
           pushToast('Church workspace profile updated');
@@ -1459,36 +1537,66 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         return;
       }
 
-      if (notificationPreferences) {
-        saveUserNotificationPreferences(actorUid || 'guest', activeChurch.id, notificationPreferences);
+      const sanitizedGovernance: Partial<Omit<ChurchSettings, 'notificationPreferences'>> = {
+        ...governanceUpdates,
+      };
+      if (sanitizedGovernance.serviceCategories) {
+        sanitizedGovernance.serviceCategories = Array.from(
+          new Set(
+            sanitizedGovernance.serviceCategories
+              .map((c) => c.trim().slice(0, 60))
+              .filter(Boolean)
+          )
+        );
+      }
+      if (sanitizedGovernance.groupCategories) {
+        sanitizedGovernance.groupCategories = Array.from(
+          new Set(
+            sanitizedGovernance.groupCategories
+              .map((c) => c.trim().slice(0, 60))
+              .filter(Boolean)
+          )
+        );
       }
 
-      const prevWorkspaces = workspaces;
+      const targetChurchId = activeChurch.id;
+      if (notificationPreferences) {
+        saveUserNotificationPreferences(actorUid || 'guest', targetChurchId, notificationPreferences);
+      }
+
+      const prevWorkspace = workspaces.find((w) => w.id === targetChurchId);
+      const mergedUpdates: Partial<ChurchSettings> = {
+        ...sanitizedGovernance,
+        ...(notificationPreferences ? { notificationPreferences } : {}),
+      };
       setWorkspaces((prev) =>
         prev.map((w) =>
-          w.id === activeChurch.id ? { ...w, settings: { ...w.settings, ...updates } } : w
+          w.id === targetChurchId ? { ...w, settings: { ...w.settings, ...mergedUpdates } } : w
         )
       );
 
       if (hasGovernanceUpdates && persistenceEnabled && actorUid) {
         void persistAsync(
-          () => firestoreChurchRepository.updateSettings(activeChurch.id, governanceUpdates, actorUid),
+          () => firestoreChurchRepository.updateSettings(targetChurchId, sanitizedGovernance, actorUid),
           'Failed to save workspace preferences'
         ).then((ok) => {
           if (!ok) {
-            setWorkspaces(
-              prevWorkspaces.map((w) =>
-                w.id === activeChurch.id && notificationPreferences
-                  ? {
-                      ...w,
-                      settings: {
-                        ...w.settings,
-                        notificationPreferences,
-                      },
-                    }
-                  : w
-              )
-            );
+            if (prevWorkspace) {
+              setWorkspaces((prev) =>
+                prev.map((w) => {
+                  if (w.id !== targetChurchId) return w;
+                  return notificationPreferences
+                    ? {
+                        ...prevWorkspace,
+                        settings: {
+                          ...prevWorkspace.settings,
+                          notificationPreferences,
+                        },
+                      }
+                    : prevWorkspace;
+                })
+              );
+            }
             return;
           }
           pushToast('Workspace preferences saved');
@@ -1534,7 +1642,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         ],
       };
 
-      const prevLeadersSnapshot = allLeaders;
       setAllLeaders((prev) => [...prev, created]);
 
       const finalizeAddLeaderEffects = (savedLeader: LeaderProfile) => {
@@ -1583,7 +1690,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to save leader profile'
         ).then((res) => {
           if (!res.ok) {
-            setAllLeaders(prevLeadersSnapshot);
+            setAllLeaders((prev) => removeCreatedItem(prev, tempLeaderId));
             return;
           }
           if (res.data) {
@@ -1601,7 +1708,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       activeChurch.shortName,
       actorDisplayName,
       actorUid,
-      allLeaders,
       appendActivityAndNotification,
       callAuthorityEndpoint,
       persistenceEnabled,
@@ -1774,7 +1880,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         : directoryUpdates;
 
       if (Object.keys(remainingDirectoryUpdates).length > 0) {
-        const prevLeadersSnapshot = allLeaders;
         setAllLeaders((prev) =>
           prev.map((l) => (l.id === leaderId ? { ...l, ...remainingDirectoryUpdates } : l))
         );
@@ -1789,7 +1894,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
             'Failed to update leader profile'
           ).then((res) => {
             if (!res.ok) {
-              setAllLeaders(prevLeadersSnapshot);
+              setAllLeaders((prev) => restoreUpdatedItem(prev, target));
               return;
             }
             if (res.data) {
@@ -1806,7 +1911,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     },
     [
       rawLeaders,
-      allLeaders,
       updateLeaderPermanentPosition,
       persistenceEnabled,
       actorUid,
@@ -1830,8 +1934,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         createdAt: new Date().toISOString().slice(0, 10),
         createdByUid: actorUid || undefined,
       };
-      const prevGroupsSnapshot = allGroups;
-      const prevLeadersSnapshot = allLeaders;
       setAllGroups((prev) => [...prev, created]);
 
       const memberSet = new Set([
@@ -1839,9 +1941,13 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         ...(created.assistantLeaderId ? [created.assistantLeaderId] : []),
         ...created.memberIds,
       ]);
-      const affectedLeaderPatches = rawLeaders
-        .filter((l) => memberSet.has(l.id) && !l.groupIds.includes(created.id))
-        .map((l) => ({ id: l.id, groupIds: [...l.groupIds, created.id] }));
+      const prevAffectedLeaders = rawLeaders.filter(
+        (l) => memberSet.has(l.id) && !l.groupIds.includes(created.id)
+      );
+      const affectedLeaderPatches = prevAffectedLeaders.map((l) => ({
+        id: l.id,
+        groupIds: [...l.groupIds, created.id],
+      }));
 
       if (affectedLeaderPatches.length > 0) {
         const patchMap = new Map(affectedLeaderPatches.map((p) => [p.id, p.groupIds]));
@@ -1867,8 +1973,10 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to save ministry group'
         ).then((res) => {
           if (!res.ok) {
-            setAllGroups(prevGroupsSnapshot);
-            setAllLeaders(prevLeadersSnapshot);
+            setAllGroups((prev) => removeCreatedItem(prev, tempGroupId));
+            if (prevAffectedLeaders.length > 0) {
+              setAllLeaders((prev) => restoreUpdatedItems(prev, prevAffectedLeaders));
+            }
             return;
           }
           if (res.data) {
@@ -1893,8 +2001,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       activeChurch.id,
       actorDisplayName,
       actorUid,
-      allGroups,
-      allLeaders,
       appendActivityAndNotification,
       callAuthorityEndpoint,
       getLeaderById,
@@ -1920,7 +2026,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       } = updates;
       if (Object.keys(groupPatch).length === 0) return;
 
-      const prevGroupsSnapshot = allGroups;
       const snapshot: ChurchGroup = { ...currentGroup, ...groupPatch };
       setAllGroups((prev) => prev.map((g) => (g.id === groupId ? snapshot : g)));
 
@@ -1935,7 +2040,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to update group'
         ).then((res) => {
           if (!res.ok) {
-            setAllGroups(prevGroupsSnapshot);
+            setAllGroups((prev) => restoreUpdatedItem(prev, currentGroup));
             return;
           }
           if (res.data) {
@@ -1960,8 +2065,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         churchId: activeChurch.id,
         groupId,
       };
-      const prevGroupsSnapshot = allGroups;
-      const prevEventsSnapshot = allEvents;
       const snapshot: ChurchGroup = { ...currentGroup, activities: [created, ...currentGroup.activities] };
       setAllGroups((prev) => prev.map((g) => (g.id === groupId ? snapshot : g)));
 
@@ -2004,8 +2107,8 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to save group activity'
         ).then((res) => {
           if (!res.ok) {
-            setAllGroups(prevGroupsSnapshot);
-            setAllEvents(prevEventsSnapshot);
+            setAllGroups((prev) => restoreUpdatedItem(prev, currentGroup));
+            setAllEvents((prev) => removeCreatedItem(prev, tempEvtId));
             return;
           }
           if (res.data?.group) {
@@ -2025,7 +2128,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     [
       activeChurch.id,
       actorUid,
-      allEvents,
       allGroups,
       callAuthorityEndpoint,
       getLeaderById,
@@ -2060,7 +2162,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         history: [],
         createdByUid: actorUid || undefined,
       };
-      const prevPlansSnapshot = allMonthlyPlans;
       setAllMonthlyPlans((prev) => [...prev, created]);
       if (!options?.deferPersist && persistenceEnabled && actorUid) {
         const ensurePromise = callAuthorityEndpoint<MonthlyServicePlan>(
@@ -2075,7 +2176,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         )
           .then((res) => {
             if (!res.ok) {
-              setAllMonthlyPlans(prevPlansSnapshot);
+              setAllMonthlyPlans((prev) => removeCreatedItem(prev, planId));
               return;
             }
             if (res.data) {
@@ -2157,10 +2258,13 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       const validFrom = options?.validFrom || monthStart || todayIso;
       const validUntil = options?.validUntil || monthEnd;
 
-      const prevPlansSnapshot = allMonthlyPlans;
-      const prevAppointmentsSnapshot = allAppointments;
-      const prevServicesSnapshot = allServices;
-      const prevLeadersSnapshot = allLeaders;
+      const replacedMonthlyAppts = rawAppointments.filter(
+        (a) =>
+          a.planId === planId &&
+          a.appointmentType === TemporaryAppointmentType.MonthlyServiceLeader &&
+          a.status === 'Active'
+      );
+      const previousMonthlyServices = rawServices.filter((s) => s.monthlyPlanId === planId);
 
       const planSnap: MonthlyServicePlan | undefined = currentPlan
         ? {
@@ -2314,10 +2418,16 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
             'Failed to save Monthly Leader appointment'
           );
           if (!res.ok) {
-            setAllMonthlyPlans(prevPlansSnapshot);
-            setAllAppointments(prevAppointmentsSnapshot);
-            setAllServices(prevServicesSnapshot);
-            setAllLeaders(prevLeadersSnapshot);
+            if (currentPlan) {
+              setAllMonthlyPlans((prev) => restoreUpdatedItem(prev, currentPlan));
+            }
+            setAllAppointments((prev) =>
+              restoreUpdatedItems(removeCreatedItem(prev, tempApptId), replacedMonthlyAppts)
+            );
+            if (previousMonthlyServices.length > 0) {
+              setAllServices((prev) => restoreUpdatedItems(prev, previousMonthlyServices));
+            }
+            setAllLeaders((prev) => restoreUpdatedItem(prev, targetLeader));
             return;
           }
           if (res.data) {
@@ -2341,10 +2451,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       actorUid,
       activeChurch.id,
       activeChurch.overseerId,
-      allMonthlyPlans,
-      allAppointments,
-      allServices,
-      allLeaders,
+      rawAppointments,
       rawMonthlyPlans,
       rawServices,
       persistenceEnabled,
@@ -2369,12 +2476,19 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         return;
       }
 
-      const prevPlansSnapshot = allMonthlyPlans;
-      const prevAppointmentsSnapshot = allAppointments;
-      const prevServicesSnapshot = allServices;
-
       const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
       const currentPlan = rawMonthlyPlans.find((p) => p.id === planId);
+      const toRevoke = options.clearMonthlyLeader
+        ? rawAppointments.filter(
+            (a) =>
+              a.planId === planId &&
+              a.appointmentType === TemporaryAppointmentType.MonthlyServiceLeader &&
+              a.status === 'Active'
+          )
+        : [];
+      const affectedServices = options.clearMonthlyLeader
+        ? rawServices.filter((s) => s.monthlyPlanId === planId && s.churchId === activeChurch.id)
+        : [];
       if (currentPlan) {
         const prevLead = getLeaderById(currentPlan.monthlyLeaderId)?.fullName || 'Monthly Leader';
         const planSnap: MonthlyServicePlan = {
@@ -2408,12 +2522,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       }
 
       if (options.clearMonthlyLeader) {
-        const toRevoke = rawAppointments.filter(
-          (a) =>
-            a.planId === planId &&
-            a.appointmentType === TemporaryAppointmentType.MonthlyServiceLeader &&
-            a.status === 'Active'
-        );
         if (toRevoke.length > 0) {
           const revokeIds = new Set(toRevoke.map((a) => a.id));
           const revokedAt = new Date().toISOString().slice(0, 10);
@@ -2474,9 +2582,15 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to revoke monthly delegation'
         ).then((res) => {
           if (!res.ok) {
-            setAllMonthlyPlans(prevPlansSnapshot);
-            setAllAppointments(prevAppointmentsSnapshot);
-            setAllServices(prevServicesSnapshot);
+            if (currentPlan) {
+              setAllMonthlyPlans((prev) => restoreUpdatedItem(prev, currentPlan));
+            }
+            if (toRevoke.length > 0) {
+              setAllAppointments((prev) => restoreUpdatedItems(prev, toRevoke));
+            }
+            if (affectedServices.length > 0) {
+              setAllServices((prev) => restoreUpdatedItems(prev, affectedServices));
+            }
             return;
           }
           finalizeRevokeEffects();
@@ -2488,15 +2602,13 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     [
       capabilities.canRevokeDelegations,
       capabilities.canAppointMonthlyLeader,
-      allMonthlyPlans,
-      allAppointments,
-      allServices,
       getLeaderById,
       actorDisplayName,
       actorUid,
       activeChurch.id,
       rawMonthlyPlans,
       rawAppointments,
+      rawServices,
       persistenceEnabled,
       callAuthorityEndpoint,
       appendActivityAndNotification,
@@ -2512,7 +2624,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       }
       const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
       const currentPlan = rawMonthlyPlans.find((p) => p.id === planId);
-      const prevPlansSnapshot = allMonthlyPlans;
       if (currentPlan) {
         const planSnap: MonthlyServicePlan = {
           ...currentPlan,
@@ -2545,7 +2656,9 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
             'Failed to publish monthly plan'
           );
           if (!res.ok) {
-            setAllMonthlyPlans(prevPlansSnapshot);
+            if (currentPlan) {
+              setAllMonthlyPlans((prev) => restoreUpdatedItem(prev, currentPlan));
+            }
             return;
           }
           if (res.data) {
@@ -2579,7 +2692,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       actorDisplayName,
       actorUid,
       activeChurch.id,
-      allMonthlyPlans,
       rawMonthlyPlans,
       persistenceEnabled,
       callAuthorityEndpoint,
@@ -2642,8 +2754,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         status: 'Scheduled',
       };
 
-      const prevServicesSnapshot = allServices;
-      const prevEventsSnapshot = allEvents;
       setAllServices((prev) => [...prev, created]);
       setAllEvents((prev) => [...prev, calEvt]);
 
@@ -2675,8 +2785,8 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
             'Failed to save weekly service'
           );
           if (!res.ok) {
-            setAllServices(prevServicesSnapshot);
-            setAllEvents(prevEventsSnapshot);
+            setAllServices((prev) => removeCreatedItem(prev, tempServiceId));
+            setAllEvents((prev) => removeCreatedItem(prev, tempEvtId));
             return;
           }
           if (res.data?.service) {
@@ -2707,8 +2817,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     [
       isGuestUser,
       rawMonthlyPlans,
-      allServices,
-      allEvents,
       recordDeniedAuthorityAction,
       activeChurch.id,
       actorUid,
@@ -2790,9 +2898,12 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         return { ok: false, error: msg };
       }
 
-      const prevServicesSnapshot = allServices;
-      const prevAppointmentsSnapshot = allAppointments;
-      const prevLeadersSnapshot = allLeaders;
+      const replacedWeeklyAppts = rawAppointments.filter(
+        (a) =>
+          a.serviceId === serviceId &&
+          a.appointmentType === TemporaryAppointmentType.WeeklyServiceLeader &&
+          a.status === 'Active'
+      );
 
       const todayIso = new Date().toISOString().slice(0, 10);
       const updatedSvc: WeeklyService = {
@@ -2901,9 +3012,11 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to save Weekly Service Leader appointment'
         ).then((res) => {
           if (!res.ok) {
-            setAllServices(prevServicesSnapshot);
-            setAllAppointments(prevAppointmentsSnapshot);
-            setAllLeaders(prevLeadersSnapshot);
+            setAllServices((prev) => restoreUpdatedItem(prev, targetSvc));
+            setAllAppointments((prev) =>
+              restoreUpdatedItems(removeCreatedItem(prev, tempApptId), replacedWeeklyAppts)
+            );
+            setAllLeaders((prev) => restoreUpdatedItem(prev, targetLeader));
             return;
           }
           if (res.data) {
@@ -2922,9 +3035,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     [
       rawServices,
       rawMonthlyPlans,
-      allServices,
-      allAppointments,
-      allLeaders,
       effectivePermanentPosition,
       actorUid,
       currentDemoLeader?.id,
@@ -2981,9 +3091,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       if (targetSvc.guestLeaderIds.includes(guestLeaderId)) {
         return { ok: false, error: 'Guest leader is already assigned to this service.' };
       }
-
-      const prevServicesSnapshot = allServices;
-      const prevAppointmentsSnapshot = allAppointments;
 
       const updatedSvc: WeeklyService = {
         ...targetSvc,
@@ -3043,8 +3150,8 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to assign guest leader'
         ).then((res) => {
           if (!res.ok) {
-            setAllServices(prevServicesSnapshot);
-            setAllAppointments(prevAppointmentsSnapshot);
+            setAllServices((prev) => restoreUpdatedItem(prev, targetSvc));
+            setAllAppointments((prev) => removeCreatedItem(prev, tempApptId));
             return;
           }
           if (res.data) {
@@ -3063,8 +3170,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     [
       rawServices,
       rawMonthlyPlans,
-      allServices,
-      allAppointments,
       effectivePermanentPosition,
       actorUid,
       currentDemoLeader?.id,
@@ -3116,9 +3221,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         pushToast('Permission denied', msg, 'warning');
         return;
       }
-
-      const prevServicesSnapshot = allServices;
-      const prevAppointmentsSnapshot = allAppointments;
 
       const removedGuest = guestLeaderId ? getLeaderById(guestLeaderId) : undefined;
       const matchingGuestApptUids = new Set(
@@ -3197,8 +3299,10 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to revoke service appointment'
         ).then((res) => {
           if (!res.ok) {
-            setAllServices(prevServicesSnapshot);
-            setAllAppointments(prevAppointmentsSnapshot);
+            setAllServices((prev) => restoreUpdatedItem(prev, targetSvc));
+            if (matchingApptsToRevoke.length > 0) {
+              setAllAppointments((prev) => restoreUpdatedItems(prev, matchingApptsToRevoke));
+            }
             return;
           }
           pushToast(
@@ -3218,8 +3322,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     [
       rawServices,
       rawMonthlyPlans,
-      allServices,
-      allAppointments,
       capabilities.canRevokeDelegations,
       effectivePermanentPosition,
       actorUid,
@@ -3274,9 +3376,8 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         return;
       }
 
-      const prevAppointmentsSnapshot = allAppointments;
-      const prevPlansSnapshot = allMonthlyPlans;
-      const prevServicesSnapshot = allServices;
+      let prevPlanToRestore: MonthlyServicePlan | undefined;
+      let prevSvcToRestore: WeeklyService | undefined;
 
       const todayIso = new Date().toISOString().slice(0, 10);
       setAllAppointments((prev) =>
@@ -3316,6 +3417,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
             (p) => p.id === targetAppt.planId && p.monthlyLeaderId === targetAppt.targetLeaderId
           );
           if (currentPlan) {
+            prevPlanToRestore = currentPlan;
             const planSnap: MonthlyServicePlan = {
               ...currentPlan,
               monthlyLeaderId: '',
@@ -3333,6 +3435,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
             (s) => s.id === targetAppt.serviceId && s.weeklyLeaderId === targetAppt.targetLeaderId
           );
           if (currentSvc) {
+            prevSvcToRestore = currentSvc;
             const svcSnap: WeeklyService = {
               ...currentSvc,
               weeklyLeaderId: '',
@@ -3351,6 +3454,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           );
           const currentSvc = rawServices.find((s) => s.id === targetAppt.serviceId);
           if (currentSvc) {
+            prevSvcToRestore = currentSvc;
             const svcSnap: WeeklyService = {
               ...currentSvc,
               guestLeaderIds: currentSvc.guestLeaderIds.filter(
@@ -3376,9 +3480,15 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           `Failed to ${status.toLowerCase()} appointment`
         ).then((res) => {
           if (!res.ok) {
-            setAllAppointments(prevAppointmentsSnapshot);
-            setAllMonthlyPlans(prevPlansSnapshot);
-            setAllServices(prevServicesSnapshot);
+            setAllAppointments((prev) => restoreUpdatedItem(prev, targetAppt));
+            if (prevPlanToRestore) {
+              const planSnapshot = prevPlanToRestore;
+              setAllMonthlyPlans((prev) => restoreUpdatedItem(prev, planSnapshot));
+            }
+            if (prevSvcToRestore) {
+              const svcSnapshot = prevSvcToRestore;
+              setAllServices((prev) => restoreUpdatedItem(prev, svcSnapshot));
+            }
             return;
           }
           pushToast(`Appointment ${status.toLowerCase()}`, targetAppt.targetLeaderName, 'info');
@@ -3391,9 +3501,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       rawAppointments,
       rawMonthlyPlans,
       rawServices,
-      allAppointments,
-      allMonthlyPlans,
-      allServices,
       effectivePermanentPosition,
       actorUid,
       currentDemoLeader?.id,
@@ -3483,7 +3590,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         }
       }
 
-      const prevDelegationsSnapshot = allDelegations;
       const nowIso = new Date().toISOString();
       const tempDelegationId = makeId('del');
       const record: DelegationRecord = {
@@ -3544,7 +3650,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to save delegation record'
         ).then((res) => {
           if (!res.ok) {
-            setAllDelegations(prevDelegationsSnapshot);
+            setAllDelegations((prev) => removeCreatedItem(prev, tempDelegationId));
             return;
           }
           const saved = res.data || record;
@@ -3563,7 +3669,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     },
     [
       activeChurch.id,
-      allDelegations,
       getLeaderById,
       recordDeniedAuthorityAction,
       pushToast,
@@ -3597,7 +3702,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         return;
       }
 
-      const prevDelegationsSnapshot = allDelegations;
       const todayIso = new Date().toISOString().slice(0, 10);
       setAllDelegations((prev) =>
         prev.map((d) =>
@@ -3635,7 +3739,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to revoke delegation'
         ).then((res) => {
           if (!res.ok) {
-            setAllDelegations(prevDelegationsSnapshot);
+            setAllDelegations((prev) => restoreUpdatedItem(prev, target));
             return;
           }
           finalizeRevokeDelegation();
@@ -3646,7 +3750,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     },
     [
       rawDelegations,
-      allDelegations,
       effectivePermanentPosition,
       actorUid,
       currentDemoLeader?.id,
@@ -3682,7 +3785,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       } = updates;
       if (Object.keys(nonAuthorityUpdates).length === 0) return;
 
-      const prevServicesSnapshot = allServices;
       const svcSnap: WeeklyService = { ...currentSvc, ...nonAuthorityUpdates };
       setAllServices((prev) => prev.map((s) => (s.id === serviceId ? svcSnap : s)));
 
@@ -3697,7 +3799,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to save service update'
         ).then((res) => {
           if (!res.ok) {
-            setAllServices(prevServicesSnapshot);
+            setAllServices((prev) => restoreUpdatedItem(prev, currentSvc));
             return;
           }
           if (res.data) {
@@ -3712,7 +3814,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     [
       activeChurch.id,
       actorUid,
-      allServices,
       callAuthorityEndpoint,
       persistenceEnabled,
       pushToast,
@@ -3724,7 +3825,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     (serviceId: string, itemId: string) => {
       const currentSvc = rawServices.find((s) => s.id === serviceId);
       if (!currentSvc) return;
-      const prevServicesSnapshot = allServices;
       const svcSnap: WeeklyService = {
         ...currentSvc,
         checklist: currentSvc.checklist.map((item) =>
@@ -3744,7 +3844,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to save checklist update'
         ).then((res) => {
           if (!res.ok) {
-            setAllServices(prevServicesSnapshot);
+            setAllServices((prev) => restoreUpdatedItem(prev, currentSvc));
             return;
           }
           if (res.data) {
@@ -3753,14 +3853,13 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         });
       }
     },
-    [activeChurch.id, actorUid, allServices, callAuthorityEndpoint, persistenceEnabled, rawServices]
+    [activeChurch.id, actorUid, callAuthorityEndpoint, persistenceEnabled, rawServices]
   );
 
   const addServiceChecklistItem = useCallback(
     (serviceId: string, label: string, assignedGroupId?: string) => {
       const currentSvc = rawServices.find((s) => s.id === serviceId);
       if (!currentSvc) return;
-      const prevServicesSnapshot = allServices;
       const svcSnap: WeeklyService = {
         ...currentSvc,
         checklist: [
@@ -3782,7 +3881,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to save checklist item'
         ).then((res) => {
           if (!res.ok) {
-            setAllServices(prevServicesSnapshot);
+            setAllServices((prev) => restoreUpdatedItem(prev, currentSvc));
             return;
           }
           if (res.data) {
@@ -3797,7 +3896,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     [
       activeChurch.id,
       actorUid,
-      allServices,
       callAuthorityEndpoint,
       persistenceEnabled,
       pushToast,
@@ -3817,7 +3915,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         status: input.status || 'Scheduled',
         createdByUid: actorUid || undefined,
       };
-      const prevEventsSnapshot = allEvents;
       setAllEvents((prev) => [...prev, created]);
 
       if (persistenceEnabled && actorUid) {
@@ -3842,7 +3939,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to save calendar event'
         ).then((res) => {
           if (!res.ok) {
-            setAllEvents(prevEventsSnapshot);
+            setAllEvents((prev) => removeCreatedItem(prev, tempEventId));
             return;
           }
           if (res.data) {
@@ -3876,7 +3973,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       activeChurch.id,
       actorDisplayName,
       actorUid,
-      allEvents,
       appendActivityAndNotification,
       callAuthorityEndpoint,
       getLeaderById,
@@ -3900,7 +3996,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       } = updates;
       if (Object.keys(eventPatch).length === 0) return;
 
-      const prevEventsSnapshot = allEvents;
       const evtSnap: CalendarEvent = { ...currentEvt, ...eventPatch };
       setAllEvents((prev) => prev.map((e) => (e.id === eventId ? evtSnap : e)));
 
@@ -3915,7 +4010,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to update calendar event'
         ).then((res) => {
           if (!res.ok) {
-            setAllEvents(prevEventsSnapshot);
+            setAllEvents((prev) => restoreUpdatedItem(prev, currentEvt));
             return;
           }
           if (res.data) {
@@ -3954,7 +4049,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         ],
       };
 
-      const prevTasksSnapshot = allTasks;
       setAllTasks((prev) => [created, ...prev]);
 
       const finalizeTaskCreateEffects = (savedTask: MinistryTask) => {
@@ -3999,7 +4093,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to save task assignment'
         ).then((res) => {
           if (!res.ok) {
-            setAllTasks(prevTasksSnapshot);
+            setAllTasks((prev) => removeCreatedItem(prev, tempTaskId));
             return;
           }
           const saved = res.data || created;
@@ -4033,7 +4127,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       if (!currentTask) return;
       const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
       const taskTitle = currentTask.title;
-      const prevTasksSnapshot = allTasks;
       const snap: MinistryTask = {
         ...currentTask,
         status,
@@ -4086,7 +4179,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to update task status'
         ).then((res) => {
           if (!res.ok) {
-            setAllTasks(prevTasksSnapshot);
+            setAllTasks((prev) => restoreUpdatedItem(prev, currentTask));
             return;
           }
           if (res.data) {
@@ -4116,7 +4209,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       if (!currentTask) return;
       const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
       const taskTitle = currentTask.title;
-      const prevTasksSnapshot = allTasks;
       const snap: MinistryTask = {
         ...currentTask,
         status:
@@ -4168,7 +4260,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to save task acknowledgement'
         ).then((res) => {
           if (!res.ok) {
-            setAllTasks(prevTasksSnapshot);
+            setAllTasks((prev) => restoreUpdatedItem(prev, currentTask));
             return;
           }
           if (res.data) {
@@ -4205,11 +4297,9 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         return;
       }
 
-      const prevTasksSnapshot = allTasks;
-      const snap: MinistryTask = { ...currentTask, ...updates };
-      setAllTasks((prev) => prev.map((t) => (t.id === taskId ? snap : t)));
-
       if (persistenceEnabled && actorUid && isProgressNoteOnly) {
+        const snap: MinistryTask = { ...currentTask, notes: updates.notes ?? '' };
+        setAllTasks((prev) => prev.map((t) => (t.id === taskId ? snap : t)));
         void callAuthorityEndpoint<MinistryTask>(
           `/api/tasks/${encodeURIComponent(taskId)}/progress`,
           {
@@ -4221,7 +4311,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to update task'
         ).then((res) => {
           if (!res.ok) {
-            setAllTasks(prevTasksSnapshot);
+            setAllTasks((prev) => restoreUpdatedItem(prev, currentTask));
             return;
           }
           if (res.data) {
@@ -4248,6 +4338,8 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
 
       if (persistenceEnabled && actorUid) {
         if (Object.keys(taskPatch).length === 0) return;
+        const snap: MinistryTask = { ...currentTask, ...taskPatch };
+        setAllTasks((prev) => prev.map((t) => (t.id === taskId ? snap : t)));
         void callAuthorityEndpoint<MinistryTask>(
           `/api/tasks/${encodeURIComponent(taskId)}/update`,
           {
@@ -4258,7 +4350,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to update task'
         ).then((res) => {
           if (!res.ok) {
-            setAllTasks(prevTasksSnapshot);
+            setAllTasks((prev) => restoreUpdatedItem(prev, currentTask));
             return;
           }
           if (res.data) {
@@ -4267,6 +4359,8 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           pushToast('Task updated');
         });
       } else {
+        const snap: MinistryTask = { ...currentTask, ...updates };
+        setAllTasks((prev) => prev.map((t) => (t.id === taskId ? snap : t)));
         pushToast('Task updated');
       }
     },
@@ -4282,9 +4376,63 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     ]
   );
 
+  const deleteTask = useCallback(
+    async (taskId: string, reason = ''): Promise<boolean> => {
+      const currentTask = allTasks.find((t) => t.id === taskId && t.churchId === activeChurch.id);
+      if (!currentTask) return false;
+      if (isGuestUser) {
+        const msg = 'Guest Leaders are not permitted to delete ministry tasks.';
+        recordDeniedAuthorityAction('tasks', taskId, msg);
+        pushToast('Permission denied', msg, 'warning');
+        return false;
+      }
+
+      if (!persistenceEnabled || !actorUid) {
+        const msg = 'Authentication session is required before deleting a task.';
+        setWorkspaceDataError(msg);
+        pushToast('Failed to delete task', msg, 'warning');
+        return false;
+      }
+
+      const previousIndex = allTasks.findIndex((t) => t.id === taskId);
+      setAllTasks((prev) => prev.filter((t) => t.id !== taskId));
+
+      const res = await callAuthorityEndpoint<{ taskId: string; deleted: true }>(
+        `/api/tasks/${encodeURIComponent(taskId)}/delete`,
+        {
+          churchId: activeChurch.id,
+          ...(reason.trim() ? { reason: reason.trim().slice(0, 200) } : {}),
+          ...(currentTask.updatedAt ? { expectedUpdatedAt: currentTask.updatedAt } : {}),
+        },
+        'Failed to delete task'
+      );
+
+      if (!res.ok) {
+        setAllTasks((prev) => restoreDeletedItem(prev, currentTask, previousIndex));
+        return false;
+      }
+
+      pushToast('Task removed', currentTask.title);
+      return true;
+    },
+    [
+      activeChurch.id,
+      actorUid,
+      allTasks,
+      callAuthorityEndpoint,
+      isGuestUser,
+      persistenceEnabled,
+      pushToast,
+      recordDeniedAuthorityAction,
+    ]
+  );
+
   const markNotificationRead = useCallback(
     (notificationId: string) => {
-      const prevSnapshot = allNotifications;
+      const targetNotif = allNotifications.find(
+        (n) => n.id === notificationId && n.churchId === activeChurch.id
+      );
+      if (!targetNotif || targetNotif.isRead) return;
       setAllNotifications((prev) =>
         prev.map((n) => (n.id === notificationId ? { ...n, isRead: true, status: 'Read' } : n))
       );
@@ -4298,7 +4446,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to mark notification read'
         ).then((res) => {
           if (!res.ok) {
-            setAllNotifications(prevSnapshot);
+            setAllNotifications((prev) => restoreUpdatedItem(prev, targetNotif));
           }
         });
       }
@@ -4307,33 +4455,62 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
   );
 
   const markAllNotificationsRead = useCallback(() => {
-    const unreadIds = notifications.filter((n) => !n.isRead).map((n) => n.id);
-    const prevSnapshot = allNotifications;
+    const unreadNotifications = notifications.filter((n) => !n.isRead);
+    if (unreadNotifications.length === 0) {
+      pushToast('All notifications marked as read');
+      return;
+    }
+    const unreadIds = unreadNotifications.map((n) => n.id);
+    const unreadIdSet = new Set(unreadIds);
+    const previousById = new Map(unreadNotifications.map((n) => [n.id, n]));
+    const targetChurchId = activeChurch.id;
+
     setAllNotifications((prev) =>
-      prev.map((n) => (n.churchId === activeChurch.id ? { ...n, isRead: true, status: 'Read' } : n))
+      prev.map((n) =>
+        n.churchId === targetChurchId && unreadIdSet.has(n.id)
+          ? { ...n, isRead: true, status: 'Read' }
+          : n
+      )
     );
-    if (unreadIds.length > 0 && persistenceEnabled && actorUid) {
-      void callAuthorityEndpoint(
-        '/api/notifications/mark-read',
-        {
-          churchId: activeChurch.id,
-          notificationIds: unreadIds.slice(0, 100),
-        },
-        'Failed to mark notifications read'
-      ).then((res) => {
-        if (!res.ok) {
-          setAllNotifications(prevSnapshot);
+    if (persistenceEnabled && actorUid) {
+      const chunks = chunkItems(unreadIds, 100);
+      void (async () => {
+        const failedIds: string[] = [];
+        let succeededCount = 0;
+        for (const chunk of chunks) {
+          const res = await callAuthorityEndpoint(
+            '/api/notifications/mark-read',
+            {
+              churchId: targetChurchId,
+              notificationIds: chunk,
+            },
+            'Failed to mark notifications read'
+          );
+          if (!res.ok) {
+            failedIds.push(...chunk);
+          } else {
+            succeededCount += chunk.length;
+          }
+        }
+        if (failedIds.length > 0) {
+          setAllNotifications((prev) => rollbackIdsBySnapshot(prev, previousById, failedIds));
+          if (succeededCount > 0) {
+            pushToast(
+              'Some notifications could not be marked read',
+              `Marked ${succeededCount} as read; ${failedIds.length} remain unread.`,
+              'warning'
+            );
+          }
           return;
         }
         pushToast('All notifications marked as read');
-      });
+      })();
       return;
     }
     pushToast('All notifications marked as read');
   }, [
     activeChurch.id,
     actorUid,
-    allNotifications,
     callAuthorityEndpoint,
     notifications,
     persistenceEnabled,
@@ -4380,7 +4557,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         createdAt: new Date().toISOString().slice(0, 10),
         createdByUid: actorUid || undefined,
       };
-      const prevAnnouncementsSnapshot = allAnnouncements;
       setAllAnnouncements((prev) => [created, ...prev]);
 
       const finalizeAnnCreateEffects = (savedAnn: Announcement) => {
@@ -4427,7 +4603,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to save announcement'
         ).then((res) => {
           if (!res.ok) {
-            setAllAnnouncements(prevAnnouncementsSnapshot);
+            setAllAnnouncements((prev) => removeCreatedItem(prev, tempAnnId));
             return;
           }
           const saved = res.data || created;
@@ -4448,7 +4624,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       activeChurch.id,
       actorDisplayName,
       actorUid,
-      allAnnouncements,
       appendActivityAndNotification,
       callAuthorityEndpoint,
       currentDemoLeader?.id,
@@ -4484,7 +4659,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         return;
       }
 
-      const prevAnnouncementsSnapshot = allAnnouncements;
       const snap: Announcement = { ...currentAnn, isPinned: !currentAnn.isPinned };
       setAllAnnouncements((prev) => prev.map((a) => (a.id === announcementId ? snap : a)));
 
@@ -4498,7 +4672,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to update announcement pin'
         ).then((res) => {
           if (!res.ok) {
-            setAllAnnouncements(prevAnnouncementsSnapshot);
+            setAllAnnouncements((prev) => restoreUpdatedItem(prev, currentAnn));
           }
         });
       }
@@ -4546,8 +4720,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         status: 'Scheduled',
       };
 
-      const prevMeetingsSnapshot = allMeetings;
-      const prevEventsSnapshot = allEvents;
       setAllMeetings((prev) => [created, ...prev]);
       setAllEvents((prev) => [...prev, calEvt]);
 
@@ -4576,8 +4748,8 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to save meeting'
         ).then((res) => {
           if (!res.ok) {
-            setAllMeetings(prevMeetingsSnapshot);
-            setAllEvents(prevEventsSnapshot);
+            setAllMeetings((prev) => removeCreatedItem(prev, tempMeetingId));
+            setAllEvents((prev) => removeCreatedItem(prev, tempEvtId));
             return;
           }
           if (res.data?.meeting) {
@@ -4618,8 +4790,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       activeChurch.id,
       actorDisplayName,
       actorUid,
-      allEvents,
-      allMeetings,
       appendActivityAndNotification,
       callAuthorityEndpoint,
       getLeaderById,
@@ -4645,7 +4815,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
       } = updates;
       if (Object.keys(meetingPatch).length === 0) return;
 
-      const prevMeetingsSnapshot = allMeetings;
       const snap: Meeting = { ...currentMeeting, ...meetingPatch };
       setAllMeetings((prev) => prev.map((m) => (m.id === meetingId ? snap : m)));
 
@@ -4660,7 +4829,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to update meeting'
         ).then((res) => {
           if (!res.ok) {
-            setAllMeetings(prevMeetingsSnapshot);
+            setAllMeetings((prev) => restoreUpdatedItem(prev, currentMeeting));
             return;
           }
           if (res.data) {
@@ -4714,7 +4883,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
         createdByUid: actorUid || 'leader',
       };
 
-      const prevReportsSnapshot = allReports;
       setAllReports((prev) => [snapshot, ...prev]);
 
       if (persistenceEnabled && actorUid) {
@@ -4728,7 +4896,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
           'Failed to save operational report'
         ).then((res) => {
           if (!res.ok) {
-            setAllReports(prevReportsSnapshot);
+            setAllReports((prev) => removeCreatedItem(prev, tempReportId));
             return;
           }
           if (res.data) {
@@ -4759,6 +4927,114 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     ]
   );
 
+  const loadMoreReports = useCallback(async () => {
+    if (!persistenceEnabled || !actorUid || isGuestUser || isLoadingMoreReports) return;
+    if (!activeChurchId || !hasMoreReports) return;
+
+    const targetChurchId = activeChurchId;
+    const reqEpoch = paginationEpochRef.current;
+    const isStale = () =>
+      paginationEpochRef.current !== reqEpoch || activeChurchIdRef.current !== targetChurchId;
+
+    setIsLoadingMoreReports(true);
+    try {
+      let cursor = reportCursorRef.current;
+      let page = await firestoreReportRepository.listByChurch(targetChurchId, {
+        pageSize: DEFAULT_PAGE_SIZE,
+        cursor,
+      });
+      if (isStale()) return;
+
+      if (cursor === null) {
+        // Seed cursor at the end of the live first page and immediately fetch the next page
+        // while deduplicating by ID so zero records are skipped or duplicated.
+        setExtraReports((prev) => appendUniquePage(prev, page.items).items);
+        cursor = page.nextCursor;
+        if (page.hasMore && cursor) {
+          page = await firestoreReportRepository.listByChurch(targetChurchId, {
+            pageSize: DEFAULT_PAGE_SIZE,
+            cursor,
+          });
+          if (isStale()) return;
+        } else {
+          reportCursorRef.current = cursor;
+          setHasMoreReports(false);
+          return;
+        }
+      }
+
+      reportCursorRef.current = page.nextCursor;
+      setHasMoreReports(page.hasMore && Boolean(page.nextCursor));
+      setExtraReports((prev) => appendUniquePage(prev, page.items).items);
+    } catch (err) {
+      if (isStale()) return;
+      const parsed = formatSyncError(err);
+      pushToast('Could not load older reports', parsed.message, parsed.isOfflineError ? 'info' : 'warning');
+    } finally {
+      if (!isStale()) {
+        setIsLoadingMoreReports(false);
+      }
+    }
+  }, [activeChurchId, actorUid, hasMoreReports, isGuestUser, isLoadingMoreReports, persistenceEnabled, pushToast]);
+
+  const loadMoreAuditLogs = useCallback(async () => {
+    if (!persistenceEnabled || !actorUid || isGuestUser || isLoadingMoreAuditLogs) return;
+    if (!activeChurchId || !hasMoreAuditLogs) return;
+    if (currentPermanentPosition !== PermanentPosition.ChurchOverseer) return;
+
+    const targetChurchId = activeChurchId;
+    const reqEpoch = paginationEpochRef.current;
+    const isStale = () =>
+      paginationEpochRef.current !== reqEpoch || activeChurchIdRef.current !== targetChurchId;
+
+    setIsLoadingMoreAuditLogs(true);
+    try {
+      let cursor = auditLogCursorRef.current;
+      let page = await firestoreAuditLogRepository.listByChurch(targetChurchId, {
+        pageSize: DEFAULT_PAGE_SIZE,
+        cursor,
+      });
+      if (isStale()) return;
+
+      if (cursor === null) {
+        setExtraAuditLogs((prev) => appendUniquePage(prev, page.items).items);
+        cursor = page.nextCursor;
+        if (page.hasMore && cursor) {
+          page = await firestoreAuditLogRepository.listByChurch(targetChurchId, {
+            pageSize: DEFAULT_PAGE_SIZE,
+            cursor,
+          });
+          if (isStale()) return;
+        } else {
+          auditLogCursorRef.current = cursor;
+          setHasMoreAuditLogs(false);
+          return;
+        }
+      }
+
+      auditLogCursorRef.current = page.nextCursor;
+      setHasMoreAuditLogs(page.hasMore && Boolean(page.nextCursor));
+      setExtraAuditLogs((prev) => appendUniquePage(prev, page.items).items);
+    } catch (err) {
+      if (isStale()) return;
+      const parsed = formatSyncError(err);
+      pushToast('Could not load older audit entries', parsed.message, parsed.isOfflineError ? 'info' : 'warning');
+    } finally {
+      if (!isStale()) {
+        setIsLoadingMoreAuditLogs(false);
+      }
+    }
+  }, [
+    activeChurchId,
+    actorUid,
+    currentPermanentPosition,
+    hasMoreAuditLogs,
+    isGuestUser,
+    isLoadingMoreAuditLogs,
+    persistenceEnabled,
+    pushToast,
+  ]);
+
   const value: ShepherdDeskContextValue = {
     activeRoute,
     navigate,
@@ -4781,7 +5057,6 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     workspaces,
     activeChurch,
     switchChurch,
-    createWorkspace,
     updateChurchProfile,
     updateChurchSettings,
     leaders,
@@ -4798,6 +5073,12 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     activityFeed,
     reports,
     auditLogs,
+    hasMoreReports,
+    isLoadingMoreReports,
+    loadMoreReports,
+    hasMoreAuditLogs,
+    isLoadingMoreAuditLogs,
+    loadMoreAuditLogs,
     getLeaderById,
     getGroupById,
     addLeader,
@@ -4827,6 +5108,7 @@ export const ShepherdDeskProvider: React.FC<ShepherdDeskProviderProps> = ({
     updateTaskStatus,
     acknowledgeTask,
     updateTask,
+    deleteTask,
     markNotificationRead,
     markAllNotificationsRead,
     createAnnouncement,

@@ -4,7 +4,9 @@ import { validateServerFirebaseProjectConfig } from './firebaseAdmin';
 import {
   authenticateRequest,
   completeOnboarding,
+  decideJoinRequestOnServer,
   fetchSessionSnapshot,
+  listJoinRequestsOnServer,
   OnboardingApiError,
   submitJoinChurchRequest,
   VerifiedCaller,
@@ -312,6 +314,48 @@ export function createApiApp(): Express {
     }
   });
   app.all('/api/membership/join-request', methodNotAllowedHandler('POST, OPTIONS'));
+
+  app.get('/api/membership/join-requests', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const auth = await authenticateAndRateLimit(req, res, RATE_LIMIT_POLICIES.sessionRead);
+      if (!auth) return;
+      const result = await listJoinRequestsOnServer(auth.caller, {
+        churchId: typeof req.query.churchId === 'string' ? req.query.churchId : '',
+        status: typeof req.query.status === 'string' ? req.query.status : 'Pending',
+      });
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+  app.all('/api/membership/join-requests', methodNotAllowedHandler('GET, OPTIONS'));
+
+  app.post(
+    '/api/membership/join-requests/:requestUid/decision',
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const auth = await authenticateAndRateLimit(req, res, RATE_LIMIT_POLICIES.authorityMutation);
+        if (!auth) return;
+        const requestUid = Array.isArray(req.params.requestUid)
+          ? req.params.requestUid[0]
+          : req.params.requestUid;
+        const result = await decideJoinRequestOnServer(auth.caller, {
+          churchId: String(req.body?.churchId || ''),
+          requestUid,
+          decision: req.body?.decision,
+          permanentPosition: req.body?.permanentPosition,
+          reason: req.body?.reason,
+        });
+        res.json(result);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+  app.all(
+    '/api/membership/join-requests/:requestUid/decision',
+    methodNotAllowedHandler('POST, OPTIONS')
+  );
 
   app.post('/api/authority/positions', async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -860,7 +904,7 @@ export function createApiApp(): Express {
     }
 
     if (err instanceof OnboardingApiError) {
-      console.warn('[API Error]', {
+      const errorLog = {
         method: req.method,
         path: req.path,
         status: err.status,
@@ -872,7 +916,8 @@ export function createApiApp(): Express {
               firestorePathPattern: err.diagnostics.firestorePathPattern,
             }
           : {}),
-      });
+      };
+      console.warn(`[API Error] ${JSON.stringify(errorLog)}`);
 
       const exposeAuthenticatedDiagnostics =
         res.locals.authenticated === true && err.status === 403 && Boolean(err.diagnostics);
@@ -918,7 +963,7 @@ export function createApiApp(): Express {
       typeof err === 'object' && err !== null && 'code' in err
         ? String((err as { code?: unknown }).code)
         : 'UNKNOWN';
-    console.error('[API Internal Error]', { method: req.method, path: req.path, errorCode });
+    console.error(`[API Internal Error] ${JSON.stringify({ method: req.method, path: req.path, errorCode })}`);
     res.status(500).json({
       error: 'An unexpected server error occurred. Please try again.',
       code: 'INTERNAL_ERROR',

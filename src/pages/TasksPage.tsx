@@ -5,14 +5,16 @@ import {
   History,
   Plus,
   Search,
+  Trash2,
 } from 'lucide-react';
 import { QuickActionModals, QuickActionType } from '../components/modals/QuickActionModals';
 import { Avatar } from '../components/ui/Avatar';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useShepherdDesk } from '../state/ShepherdDeskContext';
-import { MinistryTask, TaskPriority, TaskStatus } from '../types/domain';
+import { MinistryTask, PermanentPosition, TaskPriority, TaskStatus } from '../types/domain';
 import { canUpdateTaskInScope, formatDayMonth } from '../utils/permissions';
 
 const BOARD_STATUSES: TaskStatus[] = [
@@ -38,6 +40,7 @@ export const TasksPage: React.FC = () => {
     acknowledgeTask,
     updateTaskStatus,
     updateTask,
+    deleteTask,
     selectedRecordId,
     clearSelectedRecord,
   } = useShepherdDesk();
@@ -49,6 +52,13 @@ export const TasksPage: React.FC = () => {
   const [selectedTask, setSelectedTask] = useState<MinistryTask | null>(null);
   const [noteInput, setNoteInput] = useState('');
   const [quickAction, setQuickAction] = useState<QuickActionType>(null);
+  const [taskPendingDelete, setTaskPendingDelete] = useState<MinistryTask | null>(null);
+
+  useEffect(() => {
+    setSelectedTask(null);
+    setTaskPendingDelete(null);
+    setNoteInput('');
+  }, [activeChurch.id]);
 
   useEffect(() => {
     if (selectedRecordId) {
@@ -75,6 +85,22 @@ export const TasksPage: React.FC = () => {
     });
 
   const canUpdateCurrentTask = currentTask ? canUpdateTask(currentTask) : false;
+
+  const canDeleteTask = (task: MinistryTask) => {
+    if (isGuestUser) return false;
+    const isSenior =
+      effectivePermanentPosition === PermanentPosition.ChurchOverseer ||
+      effectivePermanentPosition === PermanentPosition.AssistantPastor ||
+      effectivePermanentPosition === PermanentPosition.Minister;
+    return (
+      isSenior ||
+      Boolean(actorUid && task.createdByUid === actorUid) ||
+      Boolean(actorUid && task.assigningLeaderUid === actorUid) ||
+      Boolean(currentDemoLeader?.id && task.assigningLeaderId === currentDemoLeader.id)
+    );
+  };
+
+  const canDeleteCurrentTask = currentTask ? canDeleteTask(currentTask) : false;
 
   const filteredTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -583,9 +609,46 @@ export const TasksPage: React.FC = () => {
                 </ul>
               )}
             </div>
+            {canDeleteCurrentTask && (
+              <div className="pt-3 border-t border-[#E2E5E8] dark:border-[#2A303C] flex items-center justify-between gap-3">
+                <p className="text-[11px] text-[#68727D] dark:text-[#9BA3AE]">
+                  Removing a task records an audit entry and requires confirmation.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setTaskPendingDelete(currentTask)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#C74343]/40 px-3 py-1.5 text-xs font-semibold text-[#C74343] hover:bg-[#C74343]/10 whitespace-nowrap"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete Task
+                </button>
+              </div>
+            )}
           </div>
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(taskPendingDelete)}
+        title="Delete Ministry Task"
+        description={
+          taskPendingDelete
+            ? `Are you sure you want to permanently remove "${taskPendingDelete.title}"? If the server rejects or fails to persist this action, the task will be restored automatically.`
+            : ''
+        }
+        confirmLabel="Delete Task"
+        variant="danger"
+        onCancel={() => setTaskPendingDelete(null)}
+        onConfirm={() => {
+          const target = taskPendingDelete;
+          setTaskPendingDelete(null);
+          if (!target) return;
+          if (selectedTask?.id === target.id) {
+            setSelectedTask(null);
+          }
+          void deleteTask(target.id);
+        }}
+      />
 
       <QuickActionModals
         activeAction={quickAction}

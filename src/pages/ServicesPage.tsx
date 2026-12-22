@@ -18,7 +18,6 @@ import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useShepherdDesk } from '../state/ShepherdDeskContext';
 import {
-  DemoRole,
   PermanentPosition,
   SERVICE_TYPE_PRESETS,
   WeeklyService,
@@ -42,7 +41,6 @@ export const ServicesPage: React.FC = () => {
     groups,
     tasks,
     capabilities,
-    demoRole,
     actorUid,
     currentDemoLeader,
     effectivePermanentPosition,
@@ -81,6 +79,21 @@ export const ServicesPage: React.FC = () => {
   const [svcStart, setSvcStart] = useState('09:30');
   const [svcEnd, setSvcEnd] = useState('11:30');
   const [svcVenue, setSvcVenue] = useState(activeChurch.primaryVenue || '');
+
+  useEffect(() => {
+    setSelectedServiceId('');
+    setStatusFilter('ALL');
+    setNewCheckLabel('');
+    setNewCheckGroupId('');
+    setGuestToAddId('');
+    setQuickAction(null);
+    setCreateServiceOpen(false);
+    setCreateServiceError('');
+    setSvcTitle('');
+    setSvcCategory(activeChurch.settings.serviceCategories[0] || SERVICE_TYPE_PRESETS[0]);
+    setSvcVenue(activeChurch.primaryVenue || '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeChurch.id]);
 
   useEffect(() => {
     if (selectedRecordId) {

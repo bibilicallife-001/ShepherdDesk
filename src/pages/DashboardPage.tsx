@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -24,7 +24,6 @@ import { canUpdateTaskInScope, formatDayMonth, getMonthName } from '../utils/per
 export const DashboardPage: React.FC = () => {
   const {
     activeChurch,
-    demoRole,
     actorUid,
     capabilities,
     currentDemoLeader,
@@ -44,6 +43,10 @@ export const DashboardPage: React.FC = () => {
   } = useShepherdDesk();
 
   const [quickAction, setQuickAction] = useState<QuickActionType>(null);
+
+  useEffect(() => {
+    setQuickAction(null);
+  }, [activeChurch.id]);
 
   const now = new Date();
   const currentMonth = now.getMonth() + 1;
@@ -270,11 +273,11 @@ export const DashboardPage: React.FC = () => {
   return (
     <div className="space-y-7">
       <PageHeader
-        contextLabel={`${activeChurch.name} · ${demoRole} View`}
+        contextLabel={`${activeChurch.name} · ${effectivePermanentPosition}`}
         title={
-          demoRole === 'Church Overseer'
+          effectivePermanentPosition === PermanentPosition.ChurchOverseer
             ? 'Church Overseer Command Desk'
-            : `${demoRole} Workspace Overview`
+            : `${effectivePermanentPosition} Workspace Overview`
         }
         description={capabilities.roleSummary}
         actions={

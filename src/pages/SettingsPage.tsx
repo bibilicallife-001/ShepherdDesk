@@ -19,12 +19,15 @@ export const SettingsPage: React.FC = () => {
     updateChurchSettings,
     theme,
     toggleTheme,
-    demoRole,
+    effectivePermanentPosition,
     actorUid,
     currentDemoLeader,
     isGuestUser,
     capabilities,
     auditLogs,
+    hasMoreAuditLogs,
+    isLoadingMoreAuditLogs,
+    loadMoreAuditLogs,
     pushToast,
   } = useShepherdDesk();
 
@@ -77,6 +80,8 @@ export const SettingsPage: React.FC = () => {
     });
     setPrimaryVenue(activeChurch.primaryVenue);
     setMotto(activeChurch.motto);
+    setNewServiceCat('');
+    setNewGroupCat('');
   }, [
     activeChurch.id,
     activeChurch.name,
@@ -334,8 +339,12 @@ export const SettingsPage: React.FC = () => {
                 const cleanCountry = location.countryName.trim();
                 const cleanCity = location.city.trim();
                 const cleanAddress = (location.addressLine || '').trim();
-                if (!cleanName || cleanName.length < 2) {
-                  pushToast('Church name required', 'Enter a valid church or workspace name.', 'warning');
+                if (!cleanName || cleanName.length < 2 || cleanName.length > 120) {
+                  pushToast(
+                    'Church name required',
+                    'Enter a valid church or workspace name (2–120 characters).',
+                    'warning'
+                  );
                   return;
                 }
                 if (!location.countryCode || !cleanCountry || !cleanCity || cleanAddress.length < 3) {
@@ -560,7 +569,7 @@ export const SettingsPage: React.FC = () => {
                     {currentDemoLeader.fullName}
                   </p>
                   <p className="text-xs text-[#075B78] dark:text-[#4BA7C5] font-semibold">
-                    Active View: {demoRole}
+                    Position: {effectivePermanentPosition}
                   </p>
                   <p className="text-xs text-[#68727D] dark:text-[#9BA3AE]">
                     {currentDemoLeader.email}
@@ -717,21 +726,33 @@ export const SettingsPage: React.FC = () => {
                   No operational audit events recorded yet for this workspace.
                 </p>
               ) : (
-                <div className="divide-y divide-[#E2E5E8] dark:divide-[#2A303C] max-h-72 overflow-y-auto">
-                  {auditLogs.slice(0, 20).map((entry) => (
-                    <div key={entry.id} className="py-2.5 text-xs space-y-0.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[#111318] dark:text-[#FFFFFF]">
-                          {entry.action}
-                        </span>
-                        <span className="text-[11px] text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
-                          {String(entry.createdAt || '').slice(0, 16).replace('T', ' ')}
-                        </span>
+                <>
+                  <div className="divide-y divide-[#E2E5E8] dark:divide-[#2A303C] max-h-80 overflow-y-auto">
+                    {auditLogs.map((entry) => (
+                      <div key={entry.id} className="py-2.5 text-xs space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-[#111318] dark:text-[#FFFFFF]">
+                            {entry.action}
+                          </span>
+                          <span className="text-[11px] text-[#68727D] dark:text-[#9BA3AE] tabular-nums">
+                            {String(entry.createdAt || '').slice(0, 16).replace('T', ' ')}
+                          </span>
+                        </div>
+                        <p className="text-[#68727D] dark:text-[#9BA3AE]">{entry.summary}</p>
                       </div>
-                      <p className="text-[#68727D] dark:text-[#9BA3AE]">{entry.summary}</p>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                  {hasMoreAuditLogs && (
+                    <button
+                      type="button"
+                      disabled={isLoadingMoreAuditLogs}
+                      onClick={() => void loadMoreAuditLogs()}
+                      className="w-full rounded-lg border border-[#E2E5E8] dark:border-[#2A303C] px-3 py-2 text-xs font-semibold text-[#075B78] dark:text-[#4BA7C5] hover:bg-[#EAF3F6] dark:hover:bg-[#075B78]/20 disabled:opacity-60"
+                    >
+                      {isLoadingMoreAuditLogs ? 'Loading older entries...' : 'Load More Audit Entries'}
+                    </button>
+                  )}
+                </>
               )}
             </section>
           )}

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Bell, BellRing, CheckCheck } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -41,6 +41,11 @@ export const NotificationsPage: React.FC = () => {
 
   const [readFilter, setReadFilter] = useState<'ALL' | 'UNREAD'>('ALL');
   const [catFilter, setCatFilter] = useState<string>('ALL');
+
+  useEffect(() => {
+    setReadFilter('ALL');
+    setCatFilter('ALL');
+  }, [activeChurch.id]);
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 

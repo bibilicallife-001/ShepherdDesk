@@ -264,4 +264,48 @@ describe('Backend Onboarding Authentication & Authorization Security', () => {
       )
     ).rejects.toThrowError(OnboardingApiError);
   });
+
+  it('preserves existing users/{uid}.createdAt as a Firestore timestampValue in caller-REST onboarding fallback', async () => {
+    mockRunTransaction.mockRejectedValueOnce(new Error('Could not load the default credentials.'));
+
+    const existingCreatedAt = '2026-12-01T10:00:00.000Z';
+    let capturedWrites: Array<{
+      update?: { name?: string; fields?: Record<string, unknown> };
+      updateTransforms?: Array<{ fieldPath?: string }>;
+    }> = [];
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/documents/onboardingIdempotency/')) {
+        return new Response(JSON.stringify({ error: { status: 'NOT_FOUND' } }), { status: 404 });
+      }
+      if (url.includes(`/documents/users/${verifiedCaller.uid}`)) {
+        return new Response(
+          JSON.stringify({
+            fields: {
+              createdAt: { timestampValue: existingCreatedAt },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/documents:commit')) {
+        const parsed = JSON.parse(String(init?.body || '{}')) as {
+          writes?: typeof capturedWrites;
+        };
+        capturedWrites = parsed.writes || [];
+        return new Response(JSON.stringify({ writeResults: [] }), { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    try {
+      const result = await completeOnboarding(verifiedCaller, validSubmission, 'raw_token');
+      expect(result.alreadyExisted).toBe(false);
+      const userWrite = capturedWrites.find((w) => w.update?.name?.endsWith(`/users/${verifiedCaller.uid}`));
+      expect(userWrite?.update?.fields?.createdAt).toEqual({ timestampValue: existingCreatedAt });
+      expect(userWrite?.updateTransforms?.map((t) => t.fieldPath)).toEqual(['updatedAt']);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });

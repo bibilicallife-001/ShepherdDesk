@@ -7,7 +7,19 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   registerSW({
     immediate: true,
     onOfflineReady() {
-      // Offline app shell cached
+      // Offline app shell cached and ready for offline navigation
+      window.dispatchEvent(new CustomEvent('shepherddesk:pwa-offline-ready'));
+    },
+    onNeedRefresh() {
+      // Notify active UI that a newer ShepherdDesk release has been installed
+      window.dispatchEvent(new CustomEvent('shepherddesk:pwa-update-available'));
+    },
+    onRegisterError(error) {
+      console.warn(
+        `[PWA] Service worker registration skipped: ${JSON.stringify({
+          name: error instanceof Error ? error.name : 'RegistrationError',
+        })}`
+      );
     },
   });
 }

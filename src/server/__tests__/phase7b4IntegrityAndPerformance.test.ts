@@ -979,6 +979,43 @@ describe('Phase 7B.4 — Operational Data Integrity, Rate-Limit Fail-Closed, & S
         expect(await res.json()).toMatchObject({ code: 'RATE_LIMIT_UNAVAILABLE' });
       });
     });
+
+    it('falls back to bounded in-memory limiter in non-production when Admin ADC is unavailable, while failing closed in production', async () => {
+      const firestoreStore = new FirestoreRateLimitStore();
+      const prevNodeEnv = process.env.NODE_ENV;
+      const prevFnTarget = process.env.FUNCTION_TARGET;
+
+      try {
+        process.env.NODE_ENV = 'development';
+        delete process.env.FUNCTION_TARGET;
+        mockRunTransaction.mockRejectedValueOnce(new Error('Could not load the default credentials.'));
+
+        const devDecision = await firestoreStore.consume(
+          'rl-dev-adc-missing',
+          RATE_LIMIT_POLICIES.onboardingComplete.maxRequests,
+          RATE_LIMIT_POLICIES.onboardingComplete.windowMs,
+          Date.now(),
+          { failClosedOnStoreError: true }
+        );
+        expect(devDecision.allowed).toBe(true);
+
+        process.env.NODE_ENV = 'production';
+        mockRunTransaction.mockRejectedValueOnce(new Error('Could not load the default credentials.'));
+        await expect(
+          firestoreStore.consume(
+            'rl-prod-adc-missing',
+            RATE_LIMIT_POLICIES.onboardingComplete.maxRequests,
+            RATE_LIMIT_POLICIES.onboardingComplete.windowMs,
+            Date.now(),
+            { failClosedOnStoreError: true }
+          )
+        ).rejects.toBeInstanceOf(RateLimitStorageUnavailableError);
+      } finally {
+        process.env.NODE_ENV = prevNodeEnv;
+        if (prevFnTarget === undefined) delete process.env.FUNCTION_TARGET;
+        else process.env.FUNCTION_TARGET = prevFnTarget;
+      }
+    });
   });
 
   describe('6. Firestore Rules & CSP Externalization Static Verification', () => {

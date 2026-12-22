@@ -3,6 +3,7 @@ import { AlertCircle, Loader2, LogOut, RefreshCw } from 'lucide-react';
 import { AuthPortal } from './components/auth/AuthPortal';
 import { ShepherdDeskLogo } from './components/brand/ShepherdDeskLogo';
 import { AppShell } from './components/layout/AppShell';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { testFirebaseConnection } from './lib/firebase';
 import { AuthProvider, useAuth } from './state/AuthContext';
 import { ShepherdDeskProvider, useShepherdDesk } from './state/ShepherdDeskContext';
@@ -65,38 +66,63 @@ const LazyFallback: React.FC<{ fullScreen?: boolean }> = ({ fullScreen }) => (
 );
 
 const ActiveRouteView: React.FC = () => {
-  const { activeRoute } = useShepherdDesk();
+  const { activeRoute, activeChurch, navigate } = useShepherdDesk();
 
+  let view: React.ReactNode;
   switch (activeRoute) {
     case 'dashboard':
-      return <DashboardPage />;
+      view = <DashboardPage />;
+      break;
     case 'leadership':
-      return <LeadershipPage />;
+      view = <LeadershipPage />;
+      break;
     case 'monthly-planning':
-      return <MonthlyPlanningPage />;
+      view = <MonthlyPlanningPage />;
+      break;
     case 'monthly-workspace':
-      return <MonthlyLeaderWorkspacePage />;
+      view = <MonthlyLeaderWorkspacePage />;
+      break;
     case 'services':
-      return <ServicesPage />;
+      view = <ServicesPage />;
+      break;
     case 'groups':
-      return <GroupsPage />;
+      view = <GroupsPage />;
+      break;
     case 'calendar':
-      return <CalendarPage />;
+      view = <CalendarPage />;
+      break;
     case 'tasks':
-      return <TasksPage />;
+      view = <TasksPage />;
+      break;
     case 'notifications':
-      return <NotificationsPage />;
+      view = <NotificationsPage />;
+      break;
     case 'announcements':
-      return <AnnouncementsPage />;
+      view = <AnnouncementsPage />;
+      break;
     case 'meetings':
-      return <MeetingsPage />;
+      view = <MeetingsPage />;
+      break;
     case 'reports':
-      return <ReportsPage />;
+      view = <ReportsPage />;
+      break;
     case 'settings':
-      return <SettingsPage />;
+      view = <SettingsPage />;
+      break;
     default:
-      return <DashboardPage />;
+      view = <DashboardPage />;
+      break;
   }
+
+  return (
+    <ErrorBoundary
+      scope="route"
+      resetKey={`${activeChurch.id}:${activeRoute}`}
+      onReturnHome={() => navigate('dashboard')}
+    >
+      <Suspense fallback={<LazyFallback />}>{view}</Suspense>
+    </ErrorBoundary>
+  );
 };
 
 const ShepherdDeskGate: React.FC = () => {
@@ -195,9 +221,11 @@ const ShepherdDeskGate: React.FC = () => {
 
   if (status === 'onboarding-required') {
     return (
-      <Suspense fallback={<LazyFallback fullScreen />}>
-        <OnboardingWizard />
-      </Suspense>
+      <ErrorBoundary scope="app">
+        <Suspense fallback={<LazyFallback fullScreen />}>
+          <OnboardingWizard />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
@@ -209,9 +237,7 @@ const ShepherdDeskGate: React.FC = () => {
       actorUid={firebaseUser?.uid}
     >
       <AppShell>
-        <Suspense fallback={<LazyFallback />}>
-          <ActiveRouteView />
-        </Suspense>
+        <ActiveRouteView />
       </AppShell>
     </ShepherdDeskProvider>
   );
@@ -231,8 +257,10 @@ export default function App() {
   }, []);
 
   return (
-    <AuthProvider>
-      <ShepherdDeskGate />
-    </AuthProvider>
+    <ErrorBoundary scope="app">
+      <AuthProvider>
+        <ShepherdDeskGate />
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

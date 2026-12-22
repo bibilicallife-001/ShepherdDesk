@@ -15,7 +15,9 @@
     "preview": "vite preview",
     "clean": "rm -rf dist dist-functions server.js",
     "lint": "tsc --noEmit",
+    "lint:rules": "eslint firestore.rules",
     "test": "vitest run --exclude firestore.rules.emulator.test.ts",
+    "test:rules:static": "vitest run firestore.rules.test.ts",
     "test:rules:emulator": "firebase emulators:exec --project demo-shepherddesk-rules --only firestore \"vitest run firestore.rules.emulator.test.ts\""
   },
   "dependencies": {

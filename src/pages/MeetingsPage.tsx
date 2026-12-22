@@ -55,6 +55,20 @@ export const MeetingsPage: React.FC = () => {
   const [newActionDue, setNewActionDue] = useState(todayStr);
 
   useEffect(() => {
+    setSelectedMeetingId('');
+    setCreateOpen(false);
+    setTitle('');
+    setDesc('');
+    setVenue(activeChurch.primaryVenue || '');
+    setAgendaInput('');
+    setMinutesDraft('');
+    setNewAgendaItem('');
+    setNewActionTitle('');
+    setNewActionOwner('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeChurch.id]);
+
+  useEffect(() => {
     if (!newActionOwner && leaders[0]?.id) {
       setNewActionOwner(leaders[0].id);
     }

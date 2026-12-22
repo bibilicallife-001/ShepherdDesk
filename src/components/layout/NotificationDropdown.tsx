@@ -4,6 +4,7 @@ import { useShepherdDesk } from '../../state/ShepherdDeskContext';
 
 export const NotificationDropdown: React.FC = () => {
   const {
+    activeChurch,
     notifications,
     markNotificationRead,
     markAllNotificationsRead,
@@ -12,6 +13,10 @@ export const NotificationDropdown: React.FC = () => {
 
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setOpen(false);
+  }, [activeChurch.id]);
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 

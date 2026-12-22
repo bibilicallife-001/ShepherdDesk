@@ -238,6 +238,7 @@ export function verifyWebPushVapidKey(
 let cachedApp: FirebaseApp | null = null;
 let cachedAuth: Auth | null = null;
 let cachedDb: Firestore | null = null;
+let resetInFlightPromise: Promise<void> | null = null;
 
 function ensureInitialized(): {
   app: FirebaseApp | null;
@@ -281,8 +282,7 @@ function ensureInitialized(): {
           localCache: persistentLocalCache({
             tabManager: persistentMultipleTabManager(),
           }),
-          experimentalForceLongPolling: true,
-          experimentalLongPollingOptions: { timeoutSeconds: 10 },
+          experimentalAutoDetectLongPolling: true,
         },
         config.firestoreDatabaseId
       );
@@ -292,8 +292,7 @@ function ensureInitialized(): {
           cachedApp,
           {
             localCache: persistentLocalCache({}),
-            experimentalForceLongPolling: true,
-            experimentalLongPollingOptions: { timeoutSeconds: 10 },
+            experimentalAutoDetectLongPolling: true,
           },
           config.firestoreDatabaseId
         );
@@ -302,8 +301,7 @@ function ensureInitialized(): {
           cachedDb = initializeFirestore(
             cachedApp,
             {
-              experimentalForceLongPolling: true,
-              experimentalLongPollingOptions: { timeoutSeconds: 10 },
+              experimentalAutoDetectLongPolling: true,
             },
             config.firestoreDatabaseId
           );
@@ -330,18 +328,33 @@ export function getFirestoreInstance(): Firestore | null {
 }
 
 export async function resetClientFirestoreCache(): Promise<void> {
-  const db = cachedDb;
-  cachedDb = null;
-  if (!db) return;
-  try {
-    await terminate(db);
-  } catch {
-    // Ignore if already terminated or mocked in test environments
+  if (resetInFlightPromise) {
+    return resetInFlightPromise;
   }
+
+  const run = (async () => {
+    const db = cachedDb;
+    cachedDb = null;
+    if (!db) return;
+    try {
+      await terminate(db);
+    } catch {
+      // Ignore if already terminated or mocked in test environments
+    }
+    try {
+      await clearIndexedDbPersistence(db);
+    } catch {
+      // Ignore when persistence is disabled or another tab keeps IndexedDB open
+    }
+  })();
+
+  resetInFlightPromise = run;
   try {
-    await clearIndexedDbPersistence(db);
-  } catch {
-    // Ignore when persistence is disabled or another tab keeps IndexedDB open
+    await run;
+  } finally {
+    if (resetInFlightPromise === run) {
+      resetInFlightPromise = null;
+    }
   }
 }
 
@@ -374,7 +387,44 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+async function probeFirestoreRestEndpoint(
+  projectId: string,
+  firestoreDatabaseId: string,
+  apiKey: string,
+  timeoutMs = 4500
+): Promise<'reachable' | 'reachable-rules-protected' | 'unreachable'> {
+  if (typeof fetch !== 'function' || !projectId || !apiKey) {
+    return 'unreachable';
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const restUrl =
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}` +
+      `/databases/${encodeURIComponent(firestoreDatabaseId)}/documents/test/connection` +
+      `?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(restUrl, { method: 'GET', signal: controller.signal });
+    if (res.status === 200 || res.status === 404) {
+      return 'reachable';
+    }
+    if (res.status === 403) {
+      return 'reachable-rules-protected';
+    }
+    return 'unreachable';
+  } catch {
+    return 'unreachable';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function testFirebaseConnection(): Promise<FirebaseConnectionCheckResult> {
+  if (resetInFlightPromise) {
+    await resetInFlightPromise;
+  }
+
+  const envConfig = getFirebaseEnvironmentConfig();
   const { db, verification } = ensureInitialized();
 
   if (!verification.isComplete || !verification.isConsistent || !db) {
@@ -401,6 +451,25 @@ export async function testFirebaseConnection(): Promise<FirebaseConnectionCheckR
       status: 'offline',
       message: 'Browser reports offline network status.',
     };
+  }
+
+  // Fast REST pre-check prevents opening a Firestore Watch stream that stalls for 10s
+  // and logs an OnlineStateTracker timeout error when the network or endpoint is unreachable.
+  if (verification.projectId && envConfig.apiKey && typeof fetch === 'function') {
+    const restStatus = await probeFirestoreRestEndpoint(
+      verification.projectId,
+      verification.firestoreDatabaseId,
+      envConfig.apiKey
+    );
+    if (restStatus === 'unreachable') {
+      return {
+        connected: false,
+        projectId: verification.projectId,
+        firestoreDatabaseId: verification.firestoreDatabaseId,
+        status: 'offline',
+        message: 'Firestore client is offline or unable to reach the configured project.',
+      };
+    }
   }
 
   try {
@@ -430,29 +499,20 @@ export async function testFirebaseConnection(): Promise<FirebaseConnectionCheckR
     }
 
     if (msg.toLowerCase().includes('the client is offline') || code === 'unavailable') {
-      // Fallback HTTPS REST reachability check in case WebChannel stream was stalled by a proxy
-      const envConfig = getFirebaseEnvironmentConfig();
       if (verification.projectId && envConfig.apiKey && typeof fetch === 'function') {
-        try {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 5000);
-          const restUrl =
-            `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(verification.projectId)}` +
-            `/databases/${encodeURIComponent(verification.firestoreDatabaseId)}/documents/test/connection` +
-            `?key=${encodeURIComponent(envConfig.apiKey)}`;
-          const res = await fetch(restUrl, { method: 'GET', signal: controller.signal });
-          clearTimeout(timer);
-          if (res.status === 200 || res.status === 403 || res.status === 404) {
-            return {
-              connected: true,
-              projectId: verification.projectId,
-              firestoreDatabaseId: verification.firestoreDatabaseId,
-              status: res.status === 403 ? 'reachable-rules-protected' : 'reachable',
-              message: 'Cloud Firestore HTTPS endpoint reached cleanly.',
-            };
-          }
-        } catch {
-          // Fall through to offline status when REST probe is also unreachable
+        const restStatus = await probeFirestoreRestEndpoint(
+          verification.projectId,
+          verification.firestoreDatabaseId,
+          envConfig.apiKey
+        );
+        if (restStatus !== 'unreachable') {
+          return {
+            connected: true,
+            projectId: verification.projectId,
+            firestoreDatabaseId: verification.firestoreDatabaseId,
+            status: restStatus,
+            message: 'Cloud Firestore HTTPS endpoint reached cleanly.',
+          };
         }
       }
 

@@ -171,24 +171,47 @@ export async function fetchAuthorizedSessionState(
       },
     });
 
-    if (res.status === 401 && !forceRefreshToken) {
-      const refreshedToken = await user.getIdToken(true);
-      if (refreshedToken) {
-        idToken = refreshedToken;
-        res = await fetcher('/api/onboarding/session', {
-          headers: {
-            Authorization: `Bearer ${idToken}`,
-          },
-        });
-      }
-    }
+    let parsedBody: {
+      error?: string;
+      code?: string;
+      diagnostics?: SessionRecoveryDiagnostics;
+    } | null = null;
 
     if (!res.ok) {
-      const parsedBody = (await res.json().catch(() => null)) as {
+      parsedBody = (await res.json().catch(() => null)) as {
         error?: string;
         code?: string;
         diagnostics?: SessionRecoveryDiagnostics;
       } | null;
+
+      const shouldRetryWithFreshToken =
+        !forceRefreshToken &&
+        (res.status === 401 ||
+          (res.status === 403 &&
+            parsedBody?.code === 'EMAIL_NOT_VERIFIED' &&
+            user.emailVerified === true));
+
+      if (shouldRetryWithFreshToken) {
+        const refreshedToken = await user.getIdToken(true);
+        if (refreshedToken) {
+          idToken = refreshedToken;
+          res = await fetcher('/api/onboarding/session', {
+            headers: {
+              Authorization: `Bearer ${idToken}`,
+            },
+          });
+          parsedBody = !res.ok
+            ? ((await res.json().catch(() => null)) as {
+                error?: string;
+                code?: string;
+                diagnostics?: SessionRecoveryDiagnostics;
+              } | null)
+            : null;
+        }
+      }
+    }
+
+    if (!res.ok) {
       const body = parsedBody || {};
       const mapped = mapOnboardingSessionError(res.status, body.code, body.error);
       const diagnostics: SessionRecoveryDiagnostics = body.diagnostics ?? {
@@ -262,6 +285,73 @@ export async function fetchAuthorizedSessionState(
       },
     };
   }
+}
+
+export async function verifyEmailAndLoadSession<TUser extends Pick<User, 'uid' | 'emailVerified'>>(
+  user: TUser,
+  deps: {
+    reloadUser: (target: TUser) => Promise<void>;
+    getCurrentUser: () => TUser | null;
+    onVerifiedUser: (resolved: TUser) => void;
+    loadSession: (
+      resolved: TUser,
+      options: { forceRefreshToken: boolean; isExplicitRecheck: boolean }
+    ) => Promise<void>;
+  }
+): Promise<boolean> {
+  await deps.reloadUser(user);
+  const current = deps.getCurrentUser();
+  const refreshed = current && current.uid === user.uid ? current : user;
+  if (refreshed.emailVerified) {
+    deps.onVerifiedUser(refreshed);
+    await deps.loadSession(refreshed, {
+      forceRefreshToken: true,
+      isExplicitRecheck: true,
+    });
+    return true;
+  }
+  return false;
+}
+
+export async function reconcileAuthStateUser<TUser extends Pick<User, 'uid' | 'emailVerified'>>(
+  user: TUser,
+  deps: {
+    reloadUser: (target: TUser) => Promise<void>;
+    getCurrentUser: () => TUser | null;
+    loadSession: (
+      resolved: TUser,
+      options?: { forceRefreshToken?: boolean; isExplicitRecheck?: boolean }
+    ) => Promise<void>;
+    onUserResolved?: (resolved: TUser) => void;
+    isMounted?: () => boolean;
+  }
+): Promise<void> {
+  const wasVerified = Boolean(user.emailVerified);
+  let resolvedUser = user;
+
+  if (!wasVerified) {
+    try {
+      await deps.reloadUser(user);
+      const current = deps.getCurrentUser();
+      if (current && current.uid === user.uid) {
+        resolvedUser = current;
+      }
+    } catch {
+      // Fall back to existing user snapshot if reload fails transiently
+    }
+  }
+
+  if (deps.isMounted && !deps.isMounted()) return;
+
+  deps.onUserResolved?.(resolvedUser);
+
+  const becameVerified = !wasVerified && Boolean(resolvedUser.emailVerified);
+  await deps.loadSession(
+    resolvedUser,
+    becameVerified
+      ? { forceRefreshToken: true, isExplicitRecheck: true }
+      : undefined
+  );
 }
 
 interface AuthContextValue {
@@ -482,8 +572,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
           return;
         }
-        setFirebaseUser(user);
-        await loadAuthorizedSession(user);
+        await reconcileAuthStateUser(user, {
+          reloadUser: (target) => reload(target),
+          getCurrentUser: () => auth.currentUser,
+          loadSession: (resolved, options) => loadAuthorizedSession(resolved, options),
+          onUserResolved: (resolved) => {
+            if (isMounted) setFirebaseUser(resolved);
+          },
+          isMounted: () => isMounted,
+        });
       });
     };
 
@@ -608,14 +705,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsBusy(true);
     setSessionError(null);
     try {
-      await reload(user);
-      const refreshed = auth.currentUser;
-      if (refreshed && refreshed.emailVerified) {
-        setFirebaseUser(refreshed);
-        await loadAuthorizedSession(refreshed);
-        return true;
-      }
-      return false;
+      return await verifyEmailAndLoadSession(user, {
+        reloadUser: (target) => reload(target),
+        getCurrentUser: () => auth.currentUser,
+        onVerifiedUser: (refreshed) => setFirebaseUser(refreshed),
+        loadSession: (refreshed, options) => loadAuthorizedSession(refreshed, options),
+      });
     } catch (err) {
       const mapped = mapFirebaseAuthError(err);
       setSessionError(mapped);
@@ -624,6 +719,58 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsBusy(false);
     }
   }, [loadAuthorizedSession]);
+
+  const crossTabCheckRef = React.useRef<{ inFlight: boolean; lastCheckedAt: number }>({
+    inFlight: false,
+    lastCheckedAt: 0,
+  });
+
+  useEffect(() => {
+    if (status !== 'email-unverified' || typeof window === 'undefined') {
+      return;
+    }
+
+    let cancelled = false;
+    const checkOnReturn = async () => {
+      if (cancelled || crossTabCheckRef.current.inFlight) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - crossTabCheckRef.current.lastCheckedAt < 2000) return;
+
+      const auth = getFirebaseAuthInstance();
+      const user = auth?.currentUser;
+      if (!user) return;
+
+      crossTabCheckRef.current.inFlight = true;
+      crossTabCheckRef.current.lastCheckedAt = now;
+      try {
+        await verifyEmailAndLoadSession(user, {
+          reloadUser: (target) => reload(target),
+          getCurrentUser: () => auth.currentUser,
+          onVerifiedUser: (refreshed) => {
+            if (!cancelled) setFirebaseUser(refreshed);
+          },
+          loadSession: (refreshed, options) => loadAuthorizedSession(refreshed, options),
+        });
+      } catch {
+        // Keep current email-unverified gate without noisy alerts on background tab focus
+      } finally {
+        crossTabCheckRef.current.inFlight = false;
+      }
+    };
+
+    const onVisibilityOrFocus = () => {
+      void checkOnReturn();
+    };
+
+    window.addEventListener('focus', onVisibilityOrFocus);
+    document.addEventListener('visibilitychange', onVisibilityOrFocus);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', onVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+    };
+  }, [status, loadAuthorizedSession]);
 
   const sendPasswordReset = useCallback(async (email: string) => {
     const auth = getFirebaseAuthInstance();

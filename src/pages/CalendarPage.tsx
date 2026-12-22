@@ -59,6 +59,16 @@ export const CalendarPage: React.FC = () => {
   const [quickAction, setQuickAction] = useState<QuickActionType>(null);
 
   useEffect(() => {
+    setTypeFilter('ALL');
+    setSelectedEvent(null);
+    setEditing(false);
+    setEditTitle('');
+    setEditVenue('');
+    setEditDesc('');
+    setQuickAction(null);
+  }, [activeChurch.id]);
+
+  useEffect(() => {
     if (selectedRecordId) {
       const found = calendarEvents.find((e) => e.id === selectedRecordId);
       if (found) {

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CalendarClock,
   CheckCircle2,
@@ -72,6 +72,22 @@ export const MonthlyPlanningPage: React.FC = () => {
   const [svcStart, setSvcStart] = useState('09:30');
   const [svcEnd, setSvcEnd] = useState('11:30');
   const [svcVenue, setSvcVenue] = useState(activeChurch.primaryVenue);
+
+  useEffect(() => {
+    setQuickAction(null);
+    setConfirmPublishOpen(false);
+    setRevokeModalOpen(false);
+    setRevokeReason('');
+    setAddServiceOpen(false);
+    setAddServiceError('');
+    setEditingServiceId(null);
+    setWeeklyAssignError('');
+    setChosenWeeklyLeaderId('');
+    setSvcTitle('');
+    setSvcCategory(activeChurch.settings.serviceCategories[0] || SERVICE_TYPE_PRESETS[0]);
+    setSvcVenue(activeChurch.primaryVenue);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeChurch.id]);
 
   const activePlan = useMemo(
     () =>

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Megaphone, Pin, Plus } from 'lucide-react';
 import { QuickActionModals, QuickActionType } from '../components/modals/QuickActionModals';
 import { Avatar } from '../components/ui/Avatar';
@@ -24,6 +24,12 @@ export const AnnouncementsPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'Published' | 'Scheduled'>('ALL');
   const [audienceFilter, setAudienceFilter] = useState<string>('ALL');
   const [quickAction, setQuickAction] = useState<QuickActionType>(null);
+
+  useEffect(() => {
+    setStatusFilter('ALL');
+    setAudienceFilter('ALL');
+    setQuickAction(null);
+  }, [activeChurch.id]);
 
   const sortedAndFiltered = useMemo(() => {
     return [...announcements]
