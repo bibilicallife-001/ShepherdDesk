@@ -265,18 +265,21 @@ describe('Backend Onboarding Authentication & Authorization Security', () => {
     ).rejects.toThrowError(OnboardingApiError);
   });
 
-  it('preserves existing users/{uid}.createdAt as a Firestore timestampValue in caller-REST onboarding fallback', async () => {
+  it('preserves existing users/{uid}.createdAt as a Firestore timestampValue in caller-REST onboarding fallback without pre-GETting onboardingIdempotency', async () => {
     mockRunTransaction.mockRejectedValueOnce(new Error('Could not load the default credentials.'));
 
     const existingCreatedAt = '2026-12-01T10:00:00.000Z';
+    const requestedUrls: string[] = [];
     let capturedWrites: Array<{
       update?: { name?: string; fields?: Record<string, unknown> };
       updateTransforms?: Array<{ fieldPath?: string }>;
     }> = [];
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input.toString();
+      requestedUrls.push(url);
       if (url.includes('/documents/onboardingIdempotency/')) {
-        return new Response(JSON.stringify({ error: { status: 'NOT_FOUND' } }), { status: 404 });
+        // Simulates published rule returning 403 when doc does not exist yet
+        return new Response(JSON.stringify({ error: { status: 'PERMISSION_DENIED' } }), { status: 403 });
       }
       if (url.includes(`/documents/users/${verifiedCaller.uid}`)) {
         return new Response(
@@ -301,9 +304,142 @@ describe('Backend Onboarding Authentication & Authorization Security', () => {
     try {
       const result = await completeOnboarding(verifiedCaller, validSubmission, 'raw_token');
       expect(result.alreadyExisted).toBe(false);
+      expect(requestedUrls.some((u) => u.includes('/documents/onboardingIdempotency/'))).toBe(false);
       const userWrite = capturedWrites.find((w) => w.update?.name?.endsWith(`/users/${verifiedCaller.uid}`));
       expect(userWrite?.update?.fields?.createdAt).toEqual({ timestampValue: existingCreatedAt });
       expect(userWrite?.updateTransforms?.map((t) => t.fieldPath)).toEqual(['updatedAt']);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('verifies idempotency record ownership after ALREADY_EXISTS in caller-REST onboarding fallback', async () => {
+    mockRunTransaction.mockRejectedValueOnce(new Error('Could not load the default credentials.'));
+
+    let expectedChurchId = '';
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes(`/documents/users/${verifiedCaller.uid}`)) {
+        return new Response(JSON.stringify({ error: { status: 'NOT_FOUND' } }), { status: 404 });
+      }
+      if (url.includes('/documents:commit')) {
+        const parsed = JSON.parse(String(init?.body || '{}')) as {
+          writes?: Array<{ update?: { name?: string; fields?: Record<string, { stringValue?: string }> } }>;
+        };
+        const idempWrite = parsed.writes?.find((w) =>
+          w.update?.name?.includes('/documents/onboardingIdempotency/')
+        );
+        expectedChurchId = idempWrite?.update?.fields?.churchId?.stringValue || '';
+        return new Response(JSON.stringify({ error: { status: 'ALREADY_EXISTS' } }), { status: 409 });
+      }
+      if (url.includes('/documents/onboardingIdempotency/')) {
+        return new Response(
+          JSON.stringify({
+            fields: {
+              uid: { stringValue: verifiedCaller.uid },
+              submissionKey: { stringValue: validSubmission.idempotencyKey },
+              churchId: { stringValue: expectedChurchId },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    try {
+      const result = await completeOnboarding(verifiedCaller, validSubmission, 'raw_token');
+      expect(result.alreadyExisted).toBe(true);
+      expect(result.churchId).toBe(expectedChurchId);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('does not misclassify FAILED_PRECONDITION as 409 ALREADY_EXISTS and sanitizes logged diagnostics', async () => {
+    mockRunTransaction.mockRejectedValueOnce(new Error('Could not load the default credentials.'));
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes(`/documents/users/${verifiedCaller.uid}`)) {
+        return new Response(JSON.stringify({ error: { status: 'NOT_FOUND' } }), { status: 404 });
+      }
+      if (url.includes('/documents:commit')) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 400,
+              status: 'FAILED_PRECONDITION',
+              message: `Precondition failed for projects/shepherddesk-ae14a/databases/(default)/documents/churches/church-secret123456789/members/${verifiedCaller.uid} email=${verifiedCaller.email}`,
+            },
+          }),
+          { status: 400 }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    try {
+      await expect(
+        completeOnboarding(verifiedCaller, validSubmission, 'raw_token')
+      ).rejects.toMatchObject({
+        status: 400,
+        code: 'FAILED_PRECONDITION',
+      });
+
+      const loggedPayload = JSON.stringify(warnSpy.mock.calls);
+      expect(loggedPayload).toContain('FAILED_PRECONDITION');
+      expect(loggedPayload).toContain('churches/{id}/members/{id}');
+      expect(loggedPayload).not.toContain(verifiedCaller.uid);
+      expect(loggedPayload).not.toContain(verifiedCaller.email);
+      expect(loggedPayload).not.toContain('church-secret123456789');
+    } finally {
+      fetchSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('falls back to deterministic church ownership check when ALREADY_EXISTS idempotency GET returns 403', async () => {
+    mockRunTransaction.mockRejectedValueOnce(new Error('Could not load the default credentials.'));
+
+    let expectedChurchId = '';
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes(`/documents/users/${verifiedCaller.uid}`)) {
+        return new Response(JSON.stringify({ error: { status: 'NOT_FOUND' } }), { status: 404 });
+      }
+      if (url.includes('/documents:commit')) {
+        const parsed = JSON.parse(String(init?.body || '{}')) as {
+          writes?: Array<{ update?: { name?: string; fields?: Record<string, { stringValue?: string }> } }>;
+        };
+        const churchWrite = parsed.writes?.find((w) =>
+          w.update?.name?.match(/\/documents\/churches\/[^/]+$/)
+        );
+        expectedChurchId = churchWrite?.update?.fields?.id?.stringValue || '';
+        return new Response(JSON.stringify({ error: { status: 'ALREADY_EXISTS' } }), { status: 409 });
+      }
+      if (url.includes('/documents/onboardingIdempotency/')) {
+        return new Response(JSON.stringify({ error: { status: 'PERMISSION_DENIED' } }), { status: 403 });
+      }
+      if (expectedChurchId && url.endsWith(`/documents/churches/${expectedChurchId}`)) {
+        return new Response(
+          JSON.stringify({
+            fields: {
+              id: { stringValue: expectedChurchId },
+              overseerUid: { stringValue: verifiedCaller.uid },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    try {
+      const result = await completeOnboarding(verifiedCaller, validSubmission, 'raw_token');
+      expect(result.alreadyExisted).toBe(true);
+      expect(result.churchId).toBe(expectedChurchId);
     } finally {
       fetchSpy.mockRestore();
     }

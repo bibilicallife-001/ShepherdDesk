@@ -778,6 +778,68 @@ async function restQueryUserMemberships(
   return docs;
 }
 
+function sanitizeFirestoreErrorMessage(raw: string): {
+  sanitizedMessage: string;
+  collectionPattern?: string;
+} {
+  let collectionPattern: string | undefined;
+  const maskedPaths = raw.replace(
+    /projects\/[^/\s,;]+\/databases\/[^/\s,;]+\/documents\/([^\s,;'"\])]+)/g,
+    (_full, docPath: string) => {
+      const segments = docPath.split('/').filter(Boolean);
+      const pattern = segments
+        .map((seg, idx) => (idx % 2 === 1 ? '{id}' : seg))
+        .join('/');
+      if (!collectionPattern && pattern) {
+        collectionPattern = pattern;
+      }
+      return `documents/${pattern}`;
+    }
+  );
+  const redacted = maskedPaths
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[redacted-email]')
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [redacted-token]')
+    .replace(/[A-Za-z0-9_-]{20,}/g, '[redacted-id]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 240);
+  return {
+    sanitizedMessage: redacted,
+    ...(collectionPattern ? { collectionPattern } : {}),
+  };
+}
+
+function parseFirestoreRestError(bodyText: string): {
+  grpcStatus: string;
+  lowerMessage: string;
+  sanitizedMessage: string;
+  collectionPattern?: string;
+} {
+  let grpcStatus = '';
+  let rawMessage = '';
+  try {
+    const parsed = JSON.parse(bodyText) as {
+      error?: { status?: unknown; message?: unknown };
+    };
+    if (typeof parsed?.error?.status === 'string') {
+      grpcStatus = parsed.error.status;
+    }
+    if (typeof parsed?.error?.message === 'string') {
+      rawMessage = parsed.error.message;
+    }
+  } catch {
+    rawMessage = bodyText;
+  }
+
+  const { sanitizedMessage, collectionPattern } = sanitizeFirestoreErrorMessage(rawMessage);
+  return {
+    grpcStatus,
+    lowerMessage: rawMessage.toLowerCase(),
+    sanitizedMessage,
+    ...(collectionPattern ? { collectionPattern } : {}),
+  };
+}
+
 async function restCommitWrites(
   writes: Array<{
     relativePath: string;
@@ -859,18 +921,43 @@ async function restCommitWrites(
 
   if (!res.ok) {
     const bodyText = await res.text().catch(() => '');
-    if (res.status === 409 || bodyText.includes('ALREADY_EXISTS') || bodyText.includes('FAILED_PRECONDITION')) {
+    const { grpcStatus, lowerMessage, sanitizedMessage, collectionPattern } =
+      parseFirestoreRestError(bodyText);
+    const logContext = {
+      httpStatus: res.status,
+      ...(grpcStatus ? { grpcStatus } : {}),
+      ...(collectionPattern ? { collectionPattern } : {}),
+      ...(sanitizedMessage ? { message: sanitizedMessage } : {}),
+    };
+    const isAlreadyExists =
+      res.status === 409 ||
+      grpcStatus === 'ALREADY_EXISTS' ||
+      lowerMessage.includes('already exists');
+    if (isAlreadyExists) {
+      console.warn('[onboardingService] Firestore REST commit ALREADY_EXISTS', logContext);
       throw new OnboardingApiError(409, 'ALREADY_EXISTS', 'Workspace or onboarding record already exists.');
     }
-    if (res.status === 403 || bodyText.includes('PERMISSION_DENIED')) {
-      console.warn('[onboardingService] Firestore REST commit 403 PERMISSION_DENIED');
+    if (grpcStatus === 'FAILED_PRECONDITION') {
+      console.warn('[onboardingService] Firestore REST commit FAILED_PRECONDITION', logContext);
+      throw new OnboardingApiError(
+        400,
+        'FAILED_PRECONDITION',
+        'Unable to save workspace records because a database precondition failed. Please try again.'
+      );
+    }
+    if (res.status === 403 || grpcStatus === 'PERMISSION_DENIED') {
+      console.warn('[onboardingService] Firestore REST commit 403 PERMISSION_DENIED', {
+        httpStatus: res.status,
+        ...(grpcStatus ? { grpcStatus } : {}),
+        ...(collectionPattern ? { collectionPattern } : {}),
+      });
       throw new OnboardingApiError(
         403,
         'FIRESTORE_RULES_REQUIRED',
         'Access denied while saving workspace records under security rules.'
       );
     }
-    console.error('[onboardingService] Firestore REST commit failed', { status: res.status });
+    console.error('[onboardingService] Firestore REST commit failed', logContext);
     throw new OnboardingApiError(
       502,
       'FIRESTORE_COMMIT_FAILED',
@@ -1215,69 +1302,102 @@ export async function completeOnboarding(
     // Preview fallback when AI Studio preview SA lacks project IAM:
     // Use caller's verified Firebase ID token via atomic Firestore REST :commit,
     // strictly enforced by Google Cloud Firestore Security Rules & preconditions.
-    const existingIdemp = await restGetDocument(`onboardingIdempotency/${idempotencyDocId}`, rawToken);
-    if (existingIdemp && existingIdemp.churchId) {
-      alreadyExisted = true;
-    } else {
-      const existingUser = await restGetDocument(`users/${caller.uid}`, rawToken);
-      try {
-        await restCommitWrites(
-          [
-            {
-              relativePath: `users/${caller.uid}`,
-              data: userAccountData,
-              ...(typeof existingUser?.createdAt === 'string' && existingUser.createdAt
-                ? { rawTimestampFields: { createdAt: existingUser.createdAt } }
-                : {}),
-              timestampFields:
-                typeof existingUser?.createdAt === 'string' && existingUser.createdAt
-                  ? ['updatedAt']
-                  : ['createdAt', 'updatedAt'],
-            },
-            {
-              relativePath: `users/${caller.uid}/private/profile`,
-              data: userPrivateData,
-              timestampFields: ['updatedAt'],
-            },
-            {
-              relativePath: `churches/${churchId}`,
-              data: churchWorkspaceData,
-              timestampFields: ['createdAt', 'updatedAt'],
-              preconditionExists: false,
-            },
-            {
-              relativePath: `churches/${churchId}/members/${caller.uid}`,
-              data: churchMembershipData,
-              timestampFields: ['joinedAt', 'updatedAt'],
-              preconditionExists: false,
-            },
-            {
-              relativePath: `users/${caller.uid}/memberships/${churchId}`,
-              data: userMembershipIndexData,
-              timestampFields: ['joinedAt', 'updatedAt'],
-              preconditionExists: false,
-            },
-            {
-              relativePath: `churches/${churchId}/settings/default`,
-              data: churchSettingsData,
-              timestampFields: ['updatedAt'],
-              preconditionExists: false,
-            },
-            {
-              relativePath: `onboardingIdempotency/${idempotencyDocId}`,
-              data: idempotencyData,
-              timestampFields: ['createdAt'],
-              preconditionExists: false,
-            },
-          ],
-          rawToken
-        );
-      } catch (commitErr) {
-        if (commitErr instanceof OnboardingApiError && commitErr.code === 'ALREADY_EXISTS') {
+    // Skip pre-commit GET on onboardingIdempotency/{id}: rules checking
+    // existing().uid on a non-existent doc return 403 instead of 404.
+    const existingUser = await restGetDocument(`users/${caller.uid}`, rawToken, {
+      pathPattern: 'users/{uid}',
+    });
+    try {
+      await restCommitWrites(
+        [
+          {
+            relativePath: `users/${caller.uid}`,
+            data: userAccountData,
+            ...(typeof existingUser?.createdAt === 'string' && existingUser.createdAt
+              ? { rawTimestampFields: { createdAt: existingUser.createdAt } }
+              : {}),
+            timestampFields:
+              typeof existingUser?.createdAt === 'string' && existingUser.createdAt
+                ? ['updatedAt']
+                : ['createdAt', 'updatedAt'],
+          },
+          {
+            relativePath: `users/${caller.uid}/private/profile`,
+            data: userPrivateData,
+            timestampFields: ['updatedAt'],
+          },
+          {
+            relativePath: `churches/${churchId}`,
+            data: churchWorkspaceData,
+            timestampFields: ['createdAt', 'updatedAt'],
+            preconditionExists: false,
+          },
+          {
+            relativePath: `churches/${churchId}/members/${caller.uid}`,
+            data: churchMembershipData,
+            timestampFields: ['joinedAt', 'updatedAt'],
+            preconditionExists: false,
+          },
+          {
+            relativePath: `users/${caller.uid}/memberships/${churchId}`,
+            data: userMembershipIndexData,
+            timestampFields: ['joinedAt', 'updatedAt'],
+            preconditionExists: false,
+          },
+          {
+            relativePath: `churches/${churchId}/settings/default`,
+            data: churchSettingsData,
+            timestampFields: ['updatedAt'],
+            preconditionExists: false,
+          },
+          {
+            relativePath: `onboardingIdempotency/${idempotencyDocId}`,
+            data: idempotencyData,
+            timestampFields: ['createdAt'],
+            preconditionExists: false,
+          },
+        ],
+        rawToken
+      );
+    } catch (commitErr) {
+      if (commitErr instanceof OnboardingApiError && commitErr.code === 'ALREADY_EXISTS') {
+        let existingIdemp: Record<string, unknown> | null = null;
+        try {
+          existingIdemp = await restGetDocument(
+            `onboardingIdempotency/${idempotencyDocId}`,
+            rawToken,
+            { pathPattern: 'onboardingIdempotency/{idempotencyDocId}' }
+          );
+        } catch {
+          existingIdemp = null;
+        }
+        if (existingIdemp && existingIdemp.uid === caller.uid && existingIdemp.churchId === churchId) {
           alreadyExisted = true;
         } else {
-          throw commitErr;
+          // Fallback: confirm ownership directly on the deterministic church workspace,
+          // which succeeds for active members under both old and new security rules.
+          let existingChurch: Record<string, unknown> | null = null;
+          try {
+            existingChurch = await restGetDocument(
+              `churches/${churchId}`,
+              rawToken,
+              { pathPattern: 'churches/{churchId}' }
+            );
+          } catch {
+            existingChurch = null;
+          }
+          if (
+            existingChurch &&
+            existingChurch.overseerUid === caller.uid &&
+            existingChurch.id === churchId
+          ) {
+            alreadyExisted = true;
+          } else {
+            throw commitErr;
+          }
         }
+      } else {
+        throw commitErr;
       }
     }
   }

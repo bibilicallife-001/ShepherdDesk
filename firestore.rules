@@ -1531,7 +1531,14 @@ service cloud.firestore {
     match /onboardingIdempotency/{idempotencyDocId} {
       allow get: if isValidId(idempotencyDocId)
         && isSignedIn()
-        && existing().uid == request.auth.uid;
+        && (
+          (resource != null && existing().uid == request.auth.uid)
+          || (
+            resource == null
+            && idempotencyDocId.size() > request.auth.uid.size() + 1
+            && idempotencyDocId[0:request.auth.uid.size() + 1] == request.auth.uid + '_'
+          )
+        );
 
       allow list: if isSignedIn() && existing().uid == request.auth.uid;
 

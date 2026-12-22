@@ -224,6 +224,12 @@ describe('Firestore Security Rules — Dirty Dozen Invariant Audit', () => {
     expect(rulesText).toContain('data.summaryMetrics.keys().hasOnly([');
     expect(rulesText).toContain('data.summaryMetrics.serviceReadinessPct <= 100');
   });
+
+  it('safely allows owner 404 checks on non-existent onboardingIdempotency docs without leaking cross-user keys', () => {
+    expect(rulesText).toMatch(
+      /match \/onboardingIdempotency\/\{idempotencyDocId\}[\s\S]*?allow get:[\s\S]*?resource != null && existing\(\)\.uid == request\.auth\.uid[\s\S]*?resource == null[\s\S]*?idempotencyDocId\[0:request\.auth\.uid\.size\(\) \+ 1\] == request\.auth\.uid \+ '_'/
+    );
+  });
 });
 
 
