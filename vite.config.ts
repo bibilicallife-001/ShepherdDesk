@@ -118,16 +118,42 @@ export default defineConfig(() => {
             if (normalized.includes('country-state-city') || normalized.includes('/src/utils/locations')) {
               return 'vendor-locations';
             }
-            if (normalized.includes('node_modules/firebase') || normalized.includes('node_modules/@firebase')) {
-              return 'vendor-firebase';
+            if (
+              normalized.includes('/node_modules/react/') ||
+              normalized.includes('/node_modules/react-dom/') ||
+              normalized.includes('/node_modules/scheduler/')
+            ) {
+              return 'vendor-react';
             }
-            if (normalized.includes('node_modules/motion') || normalized.includes('node_modules/framer-motion')) {
-              return 'vendor-motion';
+            if (
+              normalized.includes('/node_modules/@firebase/firestore') ||
+              normalized.includes('/node_modules/firebase/firestore') ||
+              normalized.includes('/node_modules/@firebase/webchannel-wrapper')
+            ) {
+              return 'vendor-firebase-firestore';
             }
-            if (normalized.includes('node_modules/lucide-react')) {
+            if (
+              normalized.includes('/node_modules/@firebase/auth') ||
+              normalized.includes('/node_modules/firebase/auth')
+            ) {
+              return 'vendor-firebase-auth';
+            }
+            if (
+              normalized.includes('/node_modules/@firebase/messaging') ||
+              normalized.includes('/node_modules/firebase/messaging')
+            ) {
+              return 'vendor-firebase-messaging';
+            }
+            if (
+              normalized.includes('/node_modules/firebase/') ||
+              normalized.includes('/node_modules/@firebase/')
+            ) {
+              return 'vendor-firebase-core';
+            }
+            if (normalized.includes('/node_modules/lucide-react/')) {
               return 'vendor-icons';
             }
-            if (normalized.includes('node_modules/zod')) {
+            if (normalized.includes('/node_modules/zod/')) {
               return 'vendor-validation';
             }
             return undefined;

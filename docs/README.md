@@ -13,6 +13,7 @@ This directory provides deployment, environment, security operations, recovery, 
 | [OPERATIONS_AND_RECOVERY.md](./OPERATIONS_AND_RECOVERY.md) | Firestore backup/export/import & PITR recovery procedures, monitoring/logging & error diagnosis, incident response playbook, rollback procedures, and disaster recovery plan. |
 | [RELEASE_CHECKLIST.md](./RELEASE_CHECKLIST.md) | Production deployment checklist organized into explicit Go/No-Go approval gates. |
 | [TECHNICAL_HANDOVER.md](./TECHNICAL_HANDOVER.md) | End-to-end architecture, authority & security model, API endpoint inventory, data collections & indexes, client reliability patterns, testing matrix, and outstanding work. |
+| [PHASE_7H_REMEDIATION_PLAN.md](./PHASE_7H_REMEDIATION_PLAN.md) | Read-only diagnosis of all five Firebase/IAM/emulator/auth/backend blockers, least-privilege runtime service account design, Cloud Shell emulator runbook, verified `authorizedDomains` findings, and approval-gated remediation plan. |
 
 Existing root-level security references (kept unchanged):
 - `../security_spec.md` — Phase 4 security & authority invariants and adversarial scenarios.
